@@ -9,12 +9,15 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from dsl.registry import REGISTRY, resolve_indicator
+
 StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CALL"]
 Operand = str | float
 ENTRY = "ema50 > ema200"
 EXIT = "ema50 < ema200"
 _IDEA = re.compile(r"(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when\s*:?\s*(.+)", re.S)
-_INDICATOR = re.compile(r"(ema|sma|rsi|atr|rolling_low_|rolling_high_|donchian_lower_|donchian_upper_)(-?\d+)(_slope)?")
+OPERATORS = {"<": "Is below", ">": "Is above", "<=": "Is at or below", ">=": "Is at or above",
+             "==": "Equals", "crosses above": "Crosses above", "crosses below": "Crosses below"}
 
 
 class Parameters(BaseModel):
@@ -36,7 +39,15 @@ class Strategy(BaseModel):
     strategy_type: StrategyType = "LONG_EQUITY"
     entry_conditions: tuple[str, ...] = (ENTRY,)
     exit_conditions: tuple[str, ...] = (EXIT,)
+    entry_alternatives: tuple[tuple[str, ...], ...] = ()
+    exit_alternatives: tuple[tuple[str, ...], ...] = ()
     parameters: Parameters = Field(default_factory=Parameters)
+
+    def branches(self, side: Literal["entry", "exit"]) -> tuple[tuple[str, ...], ...]:
+        """Return the primary conjunction followed by OR alternatives."""
+        if side == "entry":
+            return (self.entry_conditions, *self.entry_alternatives)
+        return (self.exit_conditions, *self.exit_alternatives)
 
 
 @dataclass(frozen=True)
@@ -83,7 +94,8 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
                         exit_conditions=(f"{left} {opposite} {right}",))
     match = _IDEA.fullmatch(text)
     if match is None:
-        raise ValueError("Idea does not match the supported daily strategy grammar")
+        raise ValueError("Expected a supported entry such as 'Buy NIFTY when RSI < 30; exit when RSI > 65'. "
+                         "Use the Strategy Builder to select rules.")
     verb, asset, option, conditions = match.groups()
     if asset_override is not None and asset.upper() != asset_override:
         raise ValueError(f"The idea names {asset.upper()}, but the scrip field selects {asset_override}")
@@ -93,28 +105,28 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
             raise ValueError("Only long options are supported")
         kind = "OPTIONS_PUT" if option.startswith("put") else "OPTIONS_CALL"
     sides = re.split(r"\s*;?\s*exit when\s*:?\s*", conditions, maxsplit=1)
-    entries = _conditions(sides[0])
+    entries, *entry_alternatives = map(_conditions, sides[0].split(" or "))
+    exit_alternatives: list[tuple[str, ...]] = []
     if len(sides) == 2:
-        exits = _conditions(sides[1])
+        exits, *exit_alternatives = map(_conditions, sides[1].split(" or "))
     elif kind == "OPTIONS_PUT" and EXIT in entries:
         exits = (ENTRY,)
     else:
         raise ValueError("Specify an exit with 'exit when'")
     return Strategy(asset=asset.upper(), strategy_type=kind,
-                    entry_conditions=entries, exit_conditions=exits)
+                    entry_conditions=entries, exit_conditions=exits,
+                    entry_alternatives=tuple(entry_alternatives), exit_alternatives=tuple(exit_alternatives))
 
 
 def _operand(text: str) -> Operand:
     if text in {"rsi", "atr"}:
         return text + "14"
-    if text in {"open", "high", "low", "close", "volume"}:
-        return text
-    indicator = _INDICATOR.fullmatch(text)
+    indicator = resolve_indicator(text)
     if indicator is not None:
-        if not 1 <= int(indicator[2]) <= 1000:
+        identifier, _, period = indicator
+        params = REGISTRY[identifier].parameters
+        if period is not None and not params[0].min <= period <= params[0].max:
             raise ValueError(f"Invalid indicator window in {text}")
-        if indicator[3] and indicator[1] != "ema":
-            raise ValueError(f"Found unknown indicator: {text}")
         return text
     if re.fullmatch(r"-?(?:\d+(?:\.\d*)?|\.\d+)", text):
         value = float(text)
@@ -125,11 +137,15 @@ def _operand(text: str) -> Operand:
 
 def parse_comparison(condition: str) -> Comparison:
     """Parse an allowlisted binary comparison with no arbitrary expressions."""
-    match = re.fullmatch(r"\s*([\w.-]+)\s*(<=|>=|==|<|>)\s*([\w.-]+)\s*", condition.lower())
+    operators = "|".join(re.escape(value) for value in sorted(OPERATORS, key=len, reverse=True))
+    match = re.fullmatch(rf"\s*([\w.-]+)\s*({operators})\s*([\w.-]+)\s*", condition.lower())
     if match is None:
         raise ValueError(f"Expected a supported comparison: {condition}")
     lhs, operation, rhs = match.groups()
-    return Comparison(_operand(lhs), operation, _operand(rhs))
+    rule = Comparison(_operand(lhs), operation, _operand(rhs))
+    if operation.startswith("crosses") and not any(isinstance(value, str) for value in (rule.left, rule.right)):
+        raise ValueError("A crossover needs at least one indicator")
+    return rule
 
 
 def _order_edges(rules: list[Comparison]) -> list[tuple[Operand, Operand, bool]]:
@@ -167,29 +183,43 @@ def _contradictory(rules: list[Comparison]) -> bool:
 
 def validate(strategy: Strategy) -> Validation:
     """Reject missing rules, invalid operands and impossible conjunctions."""
-    for label, group in (("entry", strategy.entry_conditions), ("exit", strategy.exit_conditions)):
-        if not group:
-            return Validation(False, f"Missing {label} conditions")
-        try:
-            if _contradictory([parse_comparison(condition) for condition in group]):
-                return Validation(False, f"Found contradictory {label} conditions")
-        except ValueError as error:
-            return Validation(False, str(error))
+    for label in ("entry", "exit"):
+        groups = strategy.branches(label)
+        if sum(map(len, groups)) > 48:
+            return Validation(False, f"Too many {label} conditions")
+        for group in groups:
+            outcome = _validate_group(group, label)
+            if not outcome.valid:
+                return outcome
     parameters = strategy.parameters
     if parameters.costs_bps + parameters.slippage_bps >= 10_000:
         return Validation(False, "Total trading costs must be below 100%")
     return Validation(True)
 
 
+def _validate_group(group: tuple[str, ...], label: str) -> Validation:
+    if not group:
+        return Validation(False, f"Missing {label} conditions")
+    try:
+        if _contradictory([parse_comparison(condition) for condition in group]):
+            return Validation(False, f"Found contradictory {label} conditions")
+    except ValueError as error:
+        return Validation(False, str(error))
+    return Validation(True)
+
+
 def vary_windows(strategy: Strategy, scale: float) -> Strategy:
     """Scale only explicit indicator lookbacks, leaving thresholds and costs stable."""
     def operand(value: Operand) -> str:
-        indicator = _INDICATOR.fullmatch(value) if isinstance(value, str) else None
+        indicator = resolve_indicator(value) if isinstance(value, str) else None
         if indicator is None:
             return value if isinstance(value, str) else format(Decimal(str(value)), "f")
-        prefix, window, suffix = indicator.groups()
-        resized = min(1000, max(1, round(int(window) * scale)))
-        return f"{prefix}{resized}{suffix or ''}"
+        identifier, line, window = indicator
+        if window is None:
+            return str(value)
+        parameter = REGISTRY[identifier].parameters[0]
+        resized = min(parameter.max, max(parameter.min, round(window * scale)))
+        return REGISTRY[identifier].lines[line].format(id=identifier, period=resized)
 
     def comparison(text: str) -> str:
         rule = parse_comparison(text)
@@ -198,4 +228,6 @@ def vary_windows(strategy: Strategy, scale: float) -> Strategy:
     return strategy.model_copy(update={
         "entry_conditions": tuple(map(comparison, strategy.entry_conditions)),
         "exit_conditions": tuple(map(comparison, strategy.exit_conditions)),
+        "entry_alternatives": tuple(tuple(map(comparison, branch)) for branch in strategy.entry_alternatives),
+        "exit_alternatives": tuple(tuple(map(comparison, branch)) for branch in strategy.exit_alternatives),
     })

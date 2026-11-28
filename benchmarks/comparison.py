@@ -129,11 +129,14 @@ def _ema(strategy: Strategy, bars: Sequence[Bar], seed: int) -> Metrics | None:
     negative = strategy.strategy_type in {"SHORT_EQUITY", "OPTIONS_PUT"}
     entry, exit_ = (EXIT, ENTRY) if negative else (ENTRY, EXIT)
     pairs = (strategy.entry_conditions, strategy.exit_conditions)
-    if tuple(tuple(map(parse_comparison, group)) for group in pairs) == (
+    if not strategy.entry_alternatives and not strategy.exit_alternatives and tuple(
+        tuple(map(parse_comparison, group)) for group in pairs
+    ) == (
         (parse_comparison(entry),), (parse_comparison(exit_),),
     ):
         return None
-    baseline = strategy.model_copy(update={"entry_conditions": (entry,), "exit_conditions": (exit_,)})
+    baseline = strategy.model_copy(update={"entry_conditions": (entry,), "exit_conditions": (exit_,),
+                                           "entry_alternatives": (), "exit_alternatives": ()})
     return run_backtest(baseline, bars, seed).metrics
 
 

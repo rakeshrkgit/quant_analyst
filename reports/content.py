@@ -190,8 +190,8 @@ def sections(result: Research) -> tuple[Section, ...]:
                 f"Benchmark verdict — {result.benchmarks.verdict}. Overfit risk — {result.overfit.score}/100.")),
         Section("Strategy Description", (result.idea, f"{strategy.asset} · {strategy.strategy_type}.")),
         Section("Trading Rules", (
-            "Entry — " + " AND ".join(strategy.entry_conditions),
-            "Exit — " + " AND ".join(strategy.exit_conditions),
+            "Entry — " + " OR ".join(" AND ".join(branch) for branch in strategy.branches("entry")),
+            "Exit — " + " OR ".join(" AND ".join(branch) for branch in strategy.branches("exit")),
             f"Next open. Fees {strategy.parameters.costs_bps:g} bps. "
             f"Slippage {strategy.parameters.slippage_bps:g} bps per fill. "
             "One unlevered long or one 50% notional collateralized short. Terminal liquidation at the close.",

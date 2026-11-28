@@ -21,11 +21,20 @@ class SignalProgram:
 
 
 def _expression(rule: Comparison, slots: dict[str, int]) -> str:
+    if rule.operator.startswith("crosses"):
+        above = rule.operator == "crosses above"
+        current = Comparison(rule.left, ">" if above else "<", rule.right)
+        prior = Comparison(_previous(rule.left), "<=" if above else ">=", _previous(rule.right))
+        return f"({_expression(prior, slots)} and {_expression(current, slots)})"
     parts = (rule.left, rule.right)
     references = [f"values[{slots[item]}]" for item in parts if isinstance(item, str)]
     guards = [f"{reference} is not None" for reference in references]
     left, right = (_literal_or_slot(item, slots) for item in parts)
     return "(" + " and ".join([*guards, f"{left} {rule.operator} {right}"]) + ")"
+
+
+def _previous(operand: Operand) -> Operand:
+    return "previous:" + operand if isinstance(operand, str) else operand
 
 
 def _literal_or_slot(operand: Operand, slots: dict[str, int]) -> str:
@@ -36,14 +45,17 @@ def _template(strategy: Strategy) -> tuple[str, tuple[str, ...]]:
     outcome = validate(strategy)
     if not outcome.valid:
         raise ValueError(outcome.reason)
-    groups = tuple(tuple(map(parse_comparison, group)) for group in
-                   (strategy.entry_conditions, strategy.exit_conditions))
+    groups = tuple(tuple(tuple(map(parse_comparison, branch)) for branch in strategy.branches(side))
+                   for side in ("entry", "exit"))
     names = tuple(sorted({
-        item for rules in groups for rule in rules for item in (rule.left, rule.right)
+        item for side in groups for rules in side for rule in rules
+        for item in ((rule.left, rule.right, _previous(rule.left), _previous(rule.right))
+                     if rule.operator.startswith("crosses") else (rule.left, rule.right))
         if isinstance(item, str)
     }))
     slots = {name: index for index, name in enumerate(names)}
-    entry, exit_ = (" and ".join(_expression(rule, slots) for rule in rules) for rules in groups)
+    entry, exit_ = (" or ".join("(" + " and ".join(_expression(rule, slots) for rule in rules) + ")"
+                               for rules in side) for side in groups)
     return f"def compare(values):\n    return ({entry}, {exit_})\n", names
 
 
@@ -62,7 +74,11 @@ def compile_strategy(strategy: Strategy) -> SignalProgram:
 
 def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
     """Apply compiled signals to causal indicators for every bar."""
-    columns = [indicator_values(name, bars) for name in program.operands]
+    data = {name: indicator_values(name, bars) for name in program.operands if not name.startswith("previous:")}
+    columns = [[None, *data[name.removeprefix("previous:")][:-1]] if name.startswith("previous:") else data[name]
+               for name in program.operands]
+    if not bars:
+        return []
     if not columns:
         return [program.compare(())] * len(bars)
     return [program.compare(row) for row in zip(*columns, strict=True)]

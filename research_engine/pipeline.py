@@ -53,6 +53,10 @@ class Research:
 def _strategy_key(strategy: Strategy) -> str:
     groups = tuple(tuple(sorted(repr(parse_comparison(rule)) for rule in group))
                    for group in (strategy.entry_conditions, strategy.exit_conditions))
+    if strategy.entry_alternatives or strategy.exit_alternatives:
+        branches = tuple(tuple(sorted(tuple(sorted(repr(parse_comparison(rule)) for rule in branch))
+                                      for branch in strategy.branches(side))) for side in ("entry", "exit"))
+        return repr((strategy.parameters.model_dump_json(), branches))
     return repr((strategy.parameters.model_dump_json(), groups))
 
 
