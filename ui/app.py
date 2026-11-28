@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from dsl.builder import Draft, compile_draft, import_text, schema
@@ -88,6 +89,7 @@ def create_app(
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
     app.include_router(context_routes(database))
+    app.mount("/ui-assets", StaticFiles(directory=Path(__file__).with_name("assets")), name="ui-assets")
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:

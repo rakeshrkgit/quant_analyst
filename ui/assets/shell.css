@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  --bg:#eef3f5; --surface:#fff; --soft:#f4f7f8; --line:#c9d6dc;
+  --ink:#142735; --muted:#415865; --accent:#075f52; --fill:#087064; --on-accent:#fff;
+  --tint:#e0f2ed; --positive:#136149; --caution:#754100; --danger:#9a3036;
+  --s4:4px; --s8:8px; --s12:12px; --s16:16px; --s24:24px; --r:10px;
+  --shadow:0 2px 6px #193b4810; --nav:60px; --footer:32px; --layer:5;
+  font:14px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+@media(prefers-color-scheme:dark) {
+  :root:not([data-theme]) {
+    --bg:#101a22; --surface:#182630; --soft:#20313c; --line:#415663;
+    --ink:#eaf3f6; --muted:#b4c7d0; --accent:#80dfcb; --fill:#80dfcb; --on-accent:#102c25;
+    --tint:#223e3d; --positive:#9ce7bb; --caution:#ffd28b; --danger:#ffadb2; --shadow:none;
+  }
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --bg:#101a22; --surface:#182630; --soft:#20313c; --line:#415663;
+  --ink:#eaf3f6; --muted:#b4c7d0; --accent:#80dfcb; --fill:#80dfcb; --on-accent:#102c25;
+  --tint:#223e3d; --positive:#9ce7bb; --caution:#ffd28b; --danger:#ffadb2; --shadow:none;
+}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body{margin:0;background:var(--bg);color:var(--ink)}
+body,h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:22px;line-height:1.2} h2{font-size:17px} h3{font-size:14px}
+p+ p{margin-top:var(--s8)}
+a{color:var(--accent);text-underline-offset:3px}
+button,input,select,textarea{font:inherit;color:inherit}
+button,input,select,textarea,.button{border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+input,select,textarea{padding:7px 9px;max-width:100%}
+button,.button{padding:7px 10px;cursor:pointer;font-weight:650;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:not(:disabled):hover,.button:hover{background:var(--tint)}
+button:disabled{opacity:.68;cursor:not-allowed}
+button.primary{background:var(--fill);color:var(--on-accent);border-color:var(--fill)}
+button.primary:not(:disabled):hover{filter:brightness(.92);background:var(--fill)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button,a,input,select{transition:background-color 160ms,border-color 160ms}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+summary{cursor:pointer;color:var(--accent)}
+small,.hint,.muted{color:var(--muted);font-size:12px}
+.topbar{position:sticky;top:0;z-index:var(--layer);background:var(--surface);border-bottom:1px solid var(--line)}
+.top-inner{max-width:1648px;margin:auto;min-height:var(--nav);padding:0 var(--s24);display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:9px;color:var(--ink);font-weight:730;text-decoration:none;font-size:20px;line-height:1.15}
+.brand svg{flex:none;color:var(--accent)}
+.site-nav{display:flex;align-items:center;gap:4px;margin-right:auto}
+.site-nav a{padding:8px 10px;border-radius:8px;color:var(--muted);text-decoration:none;white-space:nowrap;font-weight:630}
+.site-nav a[aria-current=page],.site-nav a:hover{background:var(--tint);color:var(--accent)}
+.theme-button{white-space:nowrap}
+.site-footer{min-height:var(--footer);display:flex;align-items:center;justify-content:center;padding:4px 12px;border-top:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;text-align:center}
+.shell-content{width:min(100%,1648px);margin:auto;padding:var(--s24)}
+.surface{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+@media(max-width:767px){
+  .top-inner{padding:6px var(--s12);flex-wrap:wrap;gap:0 8px;justify-content:space-between}
+  .brand{font-size:15px;max-width:calc(100% - 95px)}
+  .site-nav{order:3;flex-basis:100%;overflow-x:auto;min-width:0}
+  button,.button,input,select,summary,.site-nav a{min-height:44px}
+  summary{align-content:center}
+  .shell-content{padding:var(--s12)}
+}

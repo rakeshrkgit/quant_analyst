@@ -1,0 +1,40 @@
+(() => {
+  const root = document.documentElement;
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  try {
+    const saved = localStorage.getItem("research-theme");
+    if (saved === "dark" || saved === "light") root.dataset.theme = saved;
+  } catch {}
+  document.addEventListener("DOMContentLoaded", () => {
+    const container = document.querySelector("[data-app-shell]");
+    if (!container) return;
+    const path = location.pathname;
+    container.className = "topbar";
+    container.innerHTML = `<div class="top-inner">
+      <a class="brand" href="/" title="Test daily NSE strategies against benchmarks and held-out data">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M6 15l5-5 4 3 6-7"/></svg>
+        <span>AI Quant Research Analyst</span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="/">Research</a><a href="/market-context">Market Context Monitor</a><a href="/market-context/nse">NSE Explorer</a>
+      </nav>
+      <button class="theme-button" type="button" data-testid="theme-toggle">Theme</button>
+    </div>`;
+    for (const link of container.querySelectorAll("nav a")) {
+      if (new URL(link.href).pathname === path) link.setAttribute("aria-current", "page");
+    }
+    const button = container.querySelector("button");
+    const current = () => root.dataset.theme || (media.matches ? "dark" : "light");
+    function update() {
+      button.textContent = current() === "dark" ? "☀ Light" : "◐ Dark";
+      button.setAttribute("aria-label", current() === "dark" ? "Switch to light theme" : "Switch to dark theme");
+    }
+    button.onclick = () => {
+      root.dataset.theme = current() === "dark" ? "light" : "dark";
+      try { localStorage.setItem("research-theme", root.dataset.theme); } catch {}
+      update();
+    };
+    media.addEventListener("change", update);
+    update();
+  });
+})();

@@ -3,24 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NSE Data Explorer</title>
-<style>
-  body { margin:0; background:#f2f5f4; color:#142b28; font:16px system-ui,sans-serif }
-  main { width:min(1180px,calc(100% - 2rem)); margin:2rem auto }
-  a { color:#125f51 } h1 { font-size:clamp(2rem,5vw,3rem); margin:.4em 0 }
-  section, form { background:white; border:1px solid #cbd9d5; padding:1.15rem; border-radius:.65rem; margin:1rem 0 }
-  label { display:grid; gap:.35rem; min-width:0 } input,select,button { font:inherit; padding:.5rem; max-width:100% }
-  button { background:#125f51; color:white; border:0; border-radius:.35rem; margin:.9rem .5rem 0 0 }
-  button:disabled { opacity:.55 } small { color:#47615b }
-  .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:1rem; margin-top:1rem }
-  .scroll { overflow:auto } table { border-collapse:collapse; width:100%; text-align:left }
-  th,td { padding:.45rem; border-bottom:1px solid #dce6e3; vertical-align:top }
-  pre { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
-  #filters { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)) }
-</style>
-<main>
-  <a href="/market-context">Market Context Monitor</a>
+<link rel="stylesheet" href="/ui-assets/shell.css">
+<link rel="stylesheet" href="/ui-assets/market.css">
+<script src="/ui-assets/shell.js"></script>
+<header data-app-shell></header>
+<main class="shell-content market-page nse-page">
   <h1>NSE Data Explorer</h1>
-  <p>Research output only. Not investment advice. Cash-market quotes can be delayed.</p>
+  <p>Cash-market quotes can be delayed.</p>
   <form id="form">
     <div id="filters">
       <label>Source<select id="server"><option value="bhavcopy">Bhavcopy · end of day</option>
@@ -41,6 +30,7 @@
     <button id="download" type="button">Download JSON</button>
   </section>
 </main>
+<footer class="site-footer">Research output only. Not investment advice.</footer>
 <script defer src="/market-context/plotly.js"></script>
 <script>
   const $ = id => document.getElementById(id);
