@@ -1,0 +1,127 @@
+"""Generate a daily NSE research brief and manage follow-up hypotheses."""
+
+from argparse import ArgumentParser
+from collections.abc import Sequence
+from csv import writer
+from datetime import date, timedelta
+from html import escape
+from pathlib import Path
+
+from reports.content import NOTICE
+from research_engine.market_data import (
+    SYNTHETIC_BANNER,
+    MarketData,
+    YahooProvider,
+    synthetic_market,
+)
+from research_engine.research_desk import DeskBrief, DeskJournal, Hypothesis, scan
+from research_engine.service import DEFAULT_OUTPUT, research_storage
+from scripts.universe_study import UNIVERSE
+
+
+def _fmt(value: float | None) -> str:
+    return "—" if value is None else f"{value:.2f}"
+
+
+def write_brief(brief: DeskBrief, due: Sequence[Hypothesis], directory: Path) -> Path:
+    """Write a readable daily briefing and the matching machine-readable universe."""
+    mode = "synthetic" if brief.synthetic else "market"
+    output = directory / f"{brief.session}-{mode}"
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "stocks.csv").open("w", newline="", encoding="utf-8") as handle:
+        csv = writer(handle)
+        csv.writerow(("session", "synthetic", "asset", "daily_return", "relative_20", "move_z",
+                      "volume_ratio", "above_sma50", "flags"))
+        for stock in brief.stocks:
+            csv.writerow((brief.session, brief.synthetic, stock.asset, stock.daily_return,
+                          stock.relative_20, stock.move_z, stock.volume_ratio, stock.above_sma50,
+                          "; ".join(stock.flags)))
+    breadth_total = len(brief.stocks)
+    unchanged = breadth_total - brief.advance_count - brief.decline_count
+    lines = [
+        "---", "type: Research Brief", f'title: "NSE Research Desk {brief.session}"', "---",
+        f"# NSE Research Desk — {brief.session}", "", NOTICE, "",
+        *([f"**{SYNTHETIC_BANNER}**", ""] if brief.synthetic else []),
+        f"Source: {', '.join(brief.providers)}. Latest common completed session: {brief.session}.",
+        f"Price adjustments: {', '.join(brief.adjustments)}.",
+        f"{brief.benchmark} session return: **{brief.benchmark_return:+.2%}**. "
+        f"Benchmark {'above' if brief.benchmark_above_sma50 else 'at or below'} its 50-session average.",
+        f"Breadth: **{brief.advance_count} up / {brief.decline_count} down / {unchanged} unchanged**. "
+        f"{brief.above_sma50_count} of {breadth_total} above SMA50. "
+        f"Cross-stock daily dispersion: {brief.dispersion:.2%}.", "",
+        "## Relative strength and unusual activity", "",
+        "| Stock | Session return | 20-session relative | Move z-score | Volume multiple | Flags |",
+        "|---|---:|---:|---:|---:|---|",
+    ]
+    for stock in brief.stocks:
+        lines.append(
+            f"| {stock.asset} | {stock.daily_return:+.2%} | {stock.relative_20:+.2%} | "
+            f"{_fmt(stock.move_z)} | {_fmt(stock.volume_ratio)} | {', '.join(stock.flags) or '—'} |"
+        )
+    lines.extend(("", "Relative return divides stock growth by benchmark growth. Move z-scores use "
+                  "the prior 20 returns and flag absolute values of at least 2. Volume flags start at "
+                  "twice the median of the previous positive-volume sessions in that window, with "
+                  "at least 10 observations. Flags identify moves to investigate.", "",
+                  "## Research reviews due", ""))
+    lines.extend(f"- #{item.id} · {escape(item.asset)} · {item.due} · "
+                 f"{escape(' '.join(item.question.split()))}" for item in due)
+    if not due:
+        lines.append("No research reviews due.")
+    lines.extend(("", "[Download stock diagnostics](stocks.csv)"))
+    path = output / "brief.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _load(end: date, offline: bool) -> tuple[MarketData, list[MarketData]]:
+    names = ("NIFTY", *UNIVERSE)
+    if offline:
+        panel = [synthetic_market(asset, end - timedelta(days=1), 70, 42) for asset in names]
+    else:
+        provider = YahooProvider()
+        panel = [provider.fetch_range(asset, end - timedelta(days=115), end) for asset in names]
+    return panel[0], panel[1:]
+
+
+def main() -> None:
+    """Run the desk briefing or update a persistent research question."""
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, default=research_storage())
+    commands = parser.add_subparsers(dest="command", required=True)
+    brief = commands.add_parser("brief")
+    brief.add_argument("--end-date", type=date.fromisoformat, default=date.today(),
+                       help="Exclusive cutoff, defaults to today.")
+    brief.add_argument("--output", type=Path, default=DEFAULT_OUTPUT / "research-desk")
+    brief.add_argument("--offline", action="store_true")
+    note = commands.add_parser("note")
+    note.add_argument("asset")
+    note.add_argument("question")
+    note.add_argument("--session", type=date.fromisoformat, default=date.today())
+    note.add_argument("--due", type=date.fromisoformat, required=True)
+    resolve = commands.add_parser("resolve")
+    resolve.add_argument("identifier", type=int)
+    resolve.add_argument("outcome")
+    resolve.add_argument("--reviewed", type=date.fromisoformat, default=date.today())
+    commands.add_parser("journal")
+    args = parser.parse_args()
+    try:
+        with DeskJournal(args.database) as journal:
+            if args.command == "brief":
+                benchmark, stocks = _load(args.end_date, args.offline)
+                result = scan(benchmark, stocks, cutoff=args.end_date)
+                print(write_brief(result, journal.due(result.session), args.output).resolve())
+            elif args.command == "note":
+                print(f"Recorded hypothesis #{journal.record(args.session, args.asset, args.question, args.due).id}")
+            elif args.command == "resolve":
+                journal.resolve(args.identifier, args.reviewed, args.outcome)
+                print(f"Reviewed hypothesis #{args.identifier}")
+            else:
+                for entry in journal.list():
+                    state = f"reviewed {entry.reviewed}: {entry.outcome}" if entry.reviewed else "open"
+                    print(f"#{entry.id} {entry.asset} | due {entry.due} | {state} | {entry.question}")
+    except ValueError as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

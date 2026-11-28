@@ -52,6 +52,20 @@ Run `& $python -m scripts.catalog_study --end-date 2026-11-28` to audit the 1,00
 
 The catalog interpreter supports daily swing structures, classical chart patterns, harmonic ratios, mechanical Elliott patterns, Ichimoku, Supertrend, and breakout and oscillator signals. Chart patterns use confirmed pivots with three bars on each side where the rule omits a window. Strategy rows that require intraday, option-chain or volume-at-price inputs remain feed-dependent.
 
+## Daily research desk
+
+The desk writes a dated market brief and stock diagnostics CSV under `reports_output/research-desk/`. It uses NIFTY 50 and the ten-stock research universe. The brief requires all histories to agree on the latest session and rejects data older than seven calendar days relative to the exclusive cutoff. `--offline` produces a separately labeled synthetic brief. Use `--database` before the subcommand to keep a fixture journal isolated.
+
+```powershell
+& $python -m scripts.research_desk brief --end-date 2026-11-28
+& $python -m scripts.research_desk --database reports_output/desk-demo.sqlite3 brief --offline --end-date 2026-11-28
+& $python -m scripts.research_desk note INFY.NS "Check whether unusual volume persists" --session 2026-11-27 --due 2026-11-30
+& $python -m scripts.research_desk journal
+& $python -m scripts.research_desk resolve 1 "Volume normalized after reviewing the next session" --reviewed 2026-11-30
+```
+
+Use the identifier returned by `note` when recording an outcome. Omit the brief's `--end-date` to use today as the exclusive cutoff. Historical briefs show the reviews outstanding on their session date and hide later outcomes.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.
