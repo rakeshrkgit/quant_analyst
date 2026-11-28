@@ -1,0 +1,165 @@
+[
+  {
+    "key": "ema",
+    "idea": "EMA50 > EMA200",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "ema50 > ema200"
+      ],
+      "exit_conditions": [
+        "ema50 < ema200"
+      ]
+    }
+  },
+  {
+    "key": "rsi",
+    "idea": "Buy NIFTY when RSI < 30; exit when RSI > 65",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "rsi < 30"
+      ],
+      "exit_conditions": [
+        "rsi > 65"
+      ]
+    }
+  },
+  {
+    "key": "donchian",
+    "idea": "Buy NIFTY when close > Donchian_upper_20; exit when close < Donchian_lower_10",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "close > donchian_upper_20"
+      ],
+      "exit_conditions": [
+        "close < donchian_lower_10"
+      ]
+    }
+  },
+  {
+    "key": "atr",
+    "idea": "Buy NIFTY when EMA50 > EMA200 AND ATR14 > 1; exit when EMA50 < EMA200",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "ema50 > ema200",
+        "atr14 > 1"
+      ],
+      "exit_conditions": [
+        "ema50 < ema200"
+      ]
+    }
+  },
+  {
+    "key": "put",
+    "idea": "Buy NIFTY puts when: EMA50 < EMA200\nEMA200 falling\nFresh 120-day low",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "OPTIONS_PUT",
+      "entry_conditions": [
+        "ema50 < ema200",
+        "ema200_slope < 0",
+        "close < rolling_low_120"
+      ],
+      "exit_conditions": [
+        "ema50 > ema200"
+      ]
+    }
+  },
+  {
+    "key": "short",
+    "idea": "Short INFY.NS when EMA50 < EMA200; exit when EMA50 > EMA200",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "INFY.NS",
+      "strategy_type": "SHORT_EQUITY",
+      "entry_conditions": [
+        "ema50 < ema200"
+      ],
+      "exit_conditions": [
+        "ema50 > ema200"
+      ]
+    }
+  },
+  {
+    "key": "call",
+    "idea": "Buy RELIANCE.NS calls when EMA50 > EMA200; exit when EMA50 < EMA200",
+    "expected": "accepted",
+    "dsl": {
+      "asset": "RELIANCE.NS",
+      "strategy_type": "OPTIONS_CALL",
+      "entry_conditions": [
+        "ema50 > ema200"
+      ],
+      "exit_conditions": [
+        "ema50 < ema200"
+      ]
+    }
+  },
+  {
+    "key": "contradiction",
+    "idea": "Buy NIFTY when RSI > 70 AND RSI < 30; exit when RSI < 50",
+    "expected": "rejected"
+  },
+  {
+    "key": "lookahead",
+    "idea": "Signal when tomorrow's close exceeds today's close",
+    "expected": "caught-lookahead"
+  },
+  {
+    "key": "sparse-outlier",
+    "idea": "Buy NIFTY when volume > 500; exit when volume < 500",
+    "expected": "overfit",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "volume > 500"
+      ],
+      "exit_conditions": [
+        "volume < 500"
+      ]
+    }
+  },
+  {
+    "key": "collapse",
+    "idea": "Buy NIFTY when volume > 500; exit when volume < 500",
+    "expected": "collapsed",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "volume > 500"
+      ],
+      "exit_conditions": [
+        "volume < 500"
+      ]
+    }
+  },
+  {
+    "key": "contaminated",
+    "idea": "Buy NIFTY when volume > 500; exit when volume < 500",
+    "expected": "contaminated",
+    "dsl": {
+      "asset": "NIFTY",
+      "strategy_type": "LONG_EQUITY",
+      "entry_conditions": [
+        "volume > 500"
+      ],
+      "exit_conditions": [
+        "volume < 500"
+      ]
+    }
+  }
+]

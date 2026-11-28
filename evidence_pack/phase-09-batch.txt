@@ -1,0 +1,12 @@
+ema: accepted
+rsi: accepted
+donchian: accepted
+atr: accepted
+put: accepted
+short: accepted
+call: accepted
+contradiction: rejected
+lookahead: caught-lookahead
+sparse-outlier: overfit
+collapse: collapsed
+contaminated: contaminated

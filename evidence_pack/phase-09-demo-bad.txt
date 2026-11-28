@@ -1,0 +1,9 @@
+python demo.py --offline --output reports_output/evidence-run --cache reports_output\evidence-run\empty-cache --bad
+Research output only. Not investment advice.
+SYNTHETIC DATA - results are not evidence of real-market performance.
+insufficient evidence | Outperforms | 18 development trades
+Likely Overfit: 100/100 | seed 42
+C:\Users\rakes\OneDrive\Documents\ChatGPT\quant_analyst\reports_output\evidence-run\demo-bad\run-1\report.md
+C:\Users\rakes\OneDrive\Documents\ChatGPT\quant_analyst\reports_output\evidence-run\demo-bad\run-1\report.html
+C:\Users\rakes\OneDrive\Documents\ChatGPT\quant_analyst\reports_output\evidence-run\demo-bad\run-1\report.pdf
+Elapsed seconds: 3.804

@@ -1,0 +1,54 @@
+"""Run one fully reproducible quantitative research analysis and export it."""
+
+from argparse import ArgumentParser
+from pathlib import Path
+
+from examples.fixtures import engineered_market, load_fixtures
+from reports.content import NOTICE
+from research_engine.market_data import SYNTHETIC_BANNER
+from research_engine.service import (
+    DEFAULT_CACHE,
+    DEFAULT_IDEA,
+    DEFAULT_OUTPUT,
+    research_and_export,
+    sample_settings,
+)
+from risk.overfit import HIGH_RISK_SCORE
+
+
+def main() -> None:
+    """Run the default strategy or the engineered evidence-sparsity fixture."""
+    parser = ArgumentParser(description=__doc__)
+    ideas = parser.add_mutually_exclusive_group()
+    ideas.add_argument("--idea", default=DEFAULT_IDEA, help="Supported plain-English strategy idea.")
+    ideas.add_argument("--bad", action="store_true", help="Run the deliberately overfit fixture.")
+    parser.add_argument("--offline", action="store_true", help="Use only a local cache or synthetic input.")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Report and ledger directory.")
+    parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Adjusted-price cache directory.")
+    args = parser.parse_args()
+    market = None
+    idea = args.idea
+    output = args.output
+    if args.bad:
+        fixture = next(item for item in load_fixtures() if item.key == "sparse-outlier")
+        config = sample_settings()
+        market = engineered_market(config.end, config.seed)
+        idea = fixture.idea
+        output = output / "demo-bad"
+    try:
+        result, paths = research_and_export(idea, output, offline=args.offline, cache=args.cache, market=market)
+    except ValueError as error:
+        parser.error(str(error))
+    print(NOTICE)
+    if result.market.synthetic:
+        print(SYNTHETIC_BANNER)
+    label = "Likely Overfit" if result.overfit.score >= HIGH_RISK_SCORE else "Overfit assessment"
+    metrics = result.development.metrics
+    print(f"{result.grade} | {result.benchmarks.verdict} | {metrics.trade_count} development trades")
+    print(f"{label}: {result.overfit.score}/100 | seed {result.development.seed}")
+    for path in (paths.markdown, paths.html, paths.pdf):
+        print(path.resolve())
+
+
+if __name__ == "__main__":
+    main()

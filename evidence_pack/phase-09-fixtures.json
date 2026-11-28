@@ -1,0 +1,126 @@
+{
+  "notice": "Research output only. Not investment advice.",
+  "seed": 42,
+  "outcomes": [
+    {
+      "key": "ema",
+      "status": "accepted",
+      "report": "ema/run-1/report.md",
+      "trades": 1,
+      "profit_factor": null,
+      "score": 100,
+      "oos_cagr": -0.3063487519054825,
+      "reason": null
+    },
+    {
+      "key": "rsi",
+      "status": "accepted",
+      "report": "rsi/run-1/report.md",
+      "trades": 1,
+      "profit_factor": null,
+      "score": 100,
+      "oos_cagr": 0.004913716082484143,
+      "reason": null
+    },
+    {
+      "key": "donchian",
+      "status": "accepted",
+      "report": "donchian/run-1/report.md",
+      "trades": 7,
+      "profit_factor": 0.7139014932639002,
+      "score": 85,
+      "oos_cagr": -0.31483430102292764,
+      "reason": null
+    },
+    {
+      "key": "atr",
+      "status": "accepted",
+      "report": "atr/run-1/report.md",
+      "trades": 1,
+      "profit_factor": null,
+      "score": 100,
+      "oos_cagr": -0.3063487519054825,
+      "reason": null
+    },
+    {
+      "key": "put",
+      "status": "accepted",
+      "report": "put/run-1/report.md",
+      "trades": 0,
+      "profit_factor": null,
+      "score": 80,
+      "oos_cagr": 0.7657854684215906,
+      "reason": null
+    },
+    {
+      "key": "short",
+      "status": "accepted",
+      "report": "short/run-1/report.md",
+      "trades": 1,
+      "profit_factor": 0.0,
+      "score": 100,
+      "oos_cagr": -0.09988151945130674,
+      "reason": null
+    },
+    {
+      "key": "call",
+      "status": "accepted",
+      "report": "call/run-1/report.md",
+      "trades": 0,
+      "profit_factor": null,
+      "score": 80,
+      "oos_cagr": 0.5337324286074767,
+      "reason": null
+    },
+    {
+      "key": "contradiction",
+      "status": "rejected",
+      "report": null,
+      "trades": null,
+      "profit_factor": null,
+      "score": null,
+      "oos_cagr": null,
+      "reason": "Found contradictory entry conditions"
+    },
+    {
+      "key": "lookahead",
+      "status": "caught-lookahead",
+      "report": null,
+      "trades": null,
+      "profit_factor": null,
+      "score": null,
+      "oos_cagr": null,
+      "reason": null
+    },
+    {
+      "key": "sparse-outlier",
+      "status": "overfit",
+      "report": "sparse-outlier/run-1/report.md",
+      "trades": 18,
+      "profit_factor": 3.4999999999999845,
+      "score": 100,
+      "oos_cagr": 0.0,
+      "reason": null
+    },
+    {
+      "key": "collapse",
+      "status": "collapsed",
+      "report": "collapse/run-1/report.md",
+      "trades": 18,
+      "profit_factor": null,
+      "score": 100,
+      "oos_cagr": -0.5195902258559946,
+      "reason": null
+    },
+    {
+      "key": "contaminated",
+      "status": "contaminated",
+      "report": "contaminated/run-1/report.md",
+      "trades": 18,
+      "profit_factor": 3.4999999999999845,
+      "score": 100,
+      "oos_cagr": null,
+      "reason": null
+    }
+  ]
+}
