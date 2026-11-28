@@ -7,7 +7,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from research_engine.service import DEFAULT_CACHE, DEFAULT_OUTPUT, research_and_export
+from research_engine.service import (
+    DEFAULT_CACHE,
+    DEFAULT_OUTPUT,
+    research_and_export,
+    research_storage,
+)
+from ui.context import context_routes
 
 ReportFormat = Literal["md", "html", "pdf"]
 _MEDIA: dict[ReportFormat, str] = {"md": "text/markdown", "html": "text/html", "pdf": "application/pdf"}
@@ -39,6 +45,7 @@ def create_app(
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
     app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
+    app.include_router(context_routes(storage or research_storage()))
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:

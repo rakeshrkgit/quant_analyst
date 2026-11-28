@@ -66,6 +66,43 @@ The desk writes a dated market brief and stock diagnostics CSV under `reports_ou
 
 Use the identifier returned by `note` when recording an outcome. Omit the brief's `--end-date` to use today as the exclusive cutoff. Historical briefs show the reviews outstanding on their session date and hide later outcomes.
 
+### NIFTY Market Context Monitor
+
+The monitor shares the desk's SQLite journal. Use the **NIFTY Market Context Monitor** link in the local app to select an as-of timestamp and expiry, inspect the diagnostics and alerts, and record a hypothesis for review.
+
+```powershell
+$env:QUANT_RESEARCH_DB = "reports_output/market-context/archive.sqlite3"
+& $python -m scripts.market_context refresh-prices --end-date 2026-11-28
+& $python -m scripts.market_context refresh-nse --session 2026-11-27
+& $python -m scripts.market_context brief --as-of ([DateTimeOffset]::UtcNow.ToString("o")) --output reports_output/market-context/real
+& $python -m scripts.market_context import examples/market_context.json
+& $python -m scripts.market_context brief --as-of 2026-11-28T14:00:00Z --synthetic --output reports_output/market-context/synthetic
+& $python -m scripts.market_context replay reports_output/market-context/synthetic/context.json --output reports_output/market-context/replay
+& $python -m pytest tests/test_market_context.py tests/test_nse_data.py tests/test_api.py
+& $python -m uvicorn ui.app:app
+```
+
+Refresh captures adjusted daily Yahoo closes through an exclusive end date. Use the timestamp printed after refresh or a later cutoff. The archive records when prices were collected, even when the underlying bars are older. Briefs and replay run offline. Each brief writes `brief.md` and `context.json`, which includes the exact observations used.
+
+`refresh-nse` uses the [official NSE Bhavcopy MCP API](https://www.nseindia.in/nse-mcp) for informational, noncommercial research. Request a completed session explicitly. The desk reports exchange-wide breadth separately from the ten-stock or imported NIFTY 100 breadth. It rejects fallback dates returned by the API and leaves archived data intact if a refresh fails.
+
+To include the same archived observation in the Daily Research Desk brief, run
+`& $python -m scripts.research_desk brief --end-date 2026-11-28 --context-as-of ([DateTimeOffset]::UtcNow.ToString("o"))`
+with the same database. The NSE section requires an exact session match and an observation available by the supplied cutoff.
+
+Import a JSON array following the [working fixture](examples/market_context.json). Supply data you are authorized to store and use.
+
+| Record kind | Required payload beyond common fields |
+|---|---|
+| `options` | `expiry`, `spot`, and unique `strikes` with `strike`, `call_oi`, `put_oi`. Optional `call_iv` and `put_iv` use percent units (e.g. 20 for 20%). Optional `call_price` and `put_price` are comparable premiums. Use consistent OI and premium units from the provider. |
+| `flows` | `segment`, `unit`, `publication` (`provisional` or `final`), signed net `fii` and `dii`. |
+| `breadth` | `universe` (`NIFTY 100` or `Research basket`), `effective` membership date, and `members` mapping symbols to decimal returns or null. Include all 100 symbols for NIFTY 100. |
+| `prices` | `symbol` (`NIFTY` for the benchmark), `adjustment`, and `closes` mapping ISO session dates to adjusted closing values. |
+
+Each record also requires `kind`, `provider`, `session`, offset-aware `observed_at`, and a `synthetic` boolean. Use the original documented availability time for imported historical releases and preserve revisions as separate observations. Use consistent source definitions over time.
+
+Option comparisons require the same provider, expiry and complete strike set. The PCR percentile compares the current ratio with at least five earlier valid ratios. ATM IV averages the call and put IV at the strike nearest spot. Flow totals and streaks use reported sessions within one provider, segment and unit. Sector returns subtract the benchmark return over identical dates. During weekdays the weekly comparison uses the previous Monday–Sunday week, and on weekends it includes the week just ended. A snapshot is stale after seven calendar days. The desk uses its ten-stock basket when no breadth file is available. Live option chains, institutional flows and NIFTY 100 membership require authorized input files.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.

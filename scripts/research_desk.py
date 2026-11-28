@@ -3,11 +3,12 @@
 from argparse import ArgumentParser
 from collections.abc import Sequence
 from csv import writer
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
 from reports.content import NOTICE
+from research_engine.context_data import ContextStore, ExchangeBreadth
 from research_engine.market_data import (
     SYNTHETIC_BANNER,
     MarketData,
@@ -23,7 +24,9 @@ def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.2f}"
 
 
-def write_brief(brief: DeskBrief, due: Sequence[Hypothesis], directory: Path) -> Path:
+def write_brief(
+    brief: DeskBrief, due: Sequence[Hypothesis], directory: Path, exchange: ExchangeBreadth | None = None,
+) -> Path:
     """Write a readable daily briefing and the matching machine-readable universe."""
     mode = "synthetic" if brief.synthetic else "market"
     output = directory / f"{brief.session}-{mode}"
@@ -61,8 +64,13 @@ def write_brief(brief: DeskBrief, due: Sequence[Hypothesis], directory: Path) ->
     lines.extend(("", "Relative return divides stock growth by benchmark growth. Move z-scores use "
                   "the prior 20 returns and flag absolute values of at least 2. Volume flags start at "
                   "twice the median of the previous positive-volume sessions in that window, with "
-                  "at least 10 observations. Flags identify moves to investigate.", "",
-                  "## Research reviews due", ""))
+                  "at least 10 observations. Flags identify moves to investigate.", ""))
+    if exchange is not None and not brief.synthetic and exchange.session == brief.session:
+        lines.extend(("## NSE exchange-wide breadth", "",
+                      f"{exchange.advances} up / {exchange.declines} down / {exchange.unchanged} unchanged "
+                      f"across {exchange.total_stocks} stocks.",
+                      f"Source: {exchange.provider}, observed {exchange.observed_at.isoformat()}.", ""))
+    lines.extend(("## Research reviews due", ""))
     lines.extend(f"- #{item.id} · {escape(item.asset)} · {item.due} · "
                  f"{escape(' '.join(item.question.split()))}" for item in due)
     if not due:
@@ -93,6 +101,8 @@ def main() -> None:
                        help="Exclusive cutoff, defaults to today.")
     brief.add_argument("--output", type=Path, default=DEFAULT_OUTPUT / "research-desk")
     brief.add_argument("--offline", action="store_true")
+    brief.add_argument("--context-as-of", type=datetime.fromisoformat,
+                       help="Include matching archived NSE breadth available by this offset-aware timestamp.")
     note = commands.add_parser("note")
     note.add_argument("asset")
     note.add_argument("question")
@@ -109,7 +119,12 @@ def main() -> None:
             if args.command == "brief":
                 benchmark, stocks = _load(args.end_date, args.offline)
                 result = scan(benchmark, stocks, cutoff=args.end_date)
-                print(write_brief(result, journal.due(result.session), args.output).resolve())
+                exchange = None
+                if args.context_as_of and not result.synthetic:
+                    records = ContextStore(args.database).as_of(args.context_as_of)
+                    exchange = next((item for item in reversed(records)
+                                     if isinstance(item, ExchangeBreadth) and item.session == result.session), None)
+                print(write_brief(result, journal.due(result.session), args.output, exchange).resolve())
             elif args.command == "note":
                 print(f"Recorded hypothesis #{journal.record(args.session, args.asset, args.question, args.due).id}")
             elif args.command == "resolve":

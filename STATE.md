@@ -13,3 +13,9 @@ title: Build state
 - Final summary — the offline pipeline and local UI produce Markdown, interactive HTML and PDF, with a persistent protected holdout and verified adverse fixtures.
 - Known limitations — Yahoo automated data authorization remains unverified. Live data was not used. GitHub Actions is configured and the equivalent checks ran locally. Keep the same SQLite database across related runs.
 - Deferred items — optional LLM parsing, automated improvement-variant selection and more advanced options.
+
+## Research Desk extension
+
+- The Market Context Monitor archives adjusted Yahoo closes and derives its diagnostics from point-in-time observations. The official NSE Bhavcopy MCP endpoint supplied exchange-wide breadth for 2026-11-27 in the local verification.
+- The Daily Research Desk can join exchange breadth by exact session and an explicit as-of cutoff. See the README for refresh and replay commands.
+- Live option chains, FII/DII flows and point-in-time NIFTY 100 membership still require authorized source records.

@@ -7,6 +7,7 @@ import pytest
 from starlette.types import ASGIApp, Message
 
 from research_engine import service
+from research_engine.research_desk import DeskJournal
 from research_engine.service import Sample
 from ui.app import create_app
 
@@ -22,10 +23,11 @@ async def _request(
     async def send(message: Message) -> None:
         messages.append(message)
 
+    path, _, query = path.partition("?")
     await app({
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
         "method": method, "headers": [(b"content-type", b"application/json")],
-        "path": path, "raw_path": path.encode(), "query_string": b"",
+        "path": path, "raw_path": path.encode(), "query_string": query.encode(),
         "server": ("local", 80), "scheme": "http",
     }, receive, send)
     return int(messages[0]["status"]), b"".join(
@@ -65,3 +67,22 @@ def test_api_rejects_unsupported_ideas_and_formats(tmp_path: Path) -> None:
     assert code == 422 and b"supported" in body
     code, _ = run(_request(app, "/reports/1/sqlite3"))
     assert code == 422
+
+
+def test_context_page_and_shared_journal(tmp_path: Path) -> None:
+    storage = tmp_path / "runs.sqlite3"
+    app = create_app(tmp_path / "out", tmp_path / "cache", offline=True, storage=storage)
+    status, page = run(_request(app, "/market-context"))
+    assert status == 200 and b"NIFTY Market Context Monitor" in page
+    assert run(_request(app, "/market-context/plotly.js"))[0] == 200
+    status, body = run(_request(app, "/api/market-context?as_of=2026-11-26T12:00:00Z"))
+    assert status == 200 and loads(body)["options"]["status"] == "missing"
+    assert run(_request(app, "/api/market-context?as_of=2026-11-26T12:00:00"))[0] == 422
+    entry: dict[str, object] = {"asset": "NIFTY", "question": "Did the breadth divergence persist?",
+             "session": "2026-11-26", "due": "2026-11-30"}
+    status, body = run(_request(app, "/api/market-context/hypotheses", "POST", entry))
+    assert status == 201
+    with DeskJournal(storage) as journal:
+        assert journal.list()[0].id == loads(body)["id"]
+        assert journal.list()[0].question == entry["question"]
+    assert run(_request(app, "/api/market-context/hypotheses", "POST", dict(entry, due="2026-11-25")))[0] == 422

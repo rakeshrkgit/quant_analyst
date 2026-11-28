@@ -2,14 +2,16 @@ import subprocess
 import sys
 from csv import DictReader
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from statistics import fmean, median, stdev
 
 import pytest
 
+from research_engine.context_data import ContextStore, ExchangeBreadth
 from research_engine.market_data import synthetic_market
 from research_engine.research_desk import DeskJournal, scan
+from scripts import research_desk
 
 
 def test_scan_aligns_market_and_flags_an_unusual_move() -> None:
@@ -77,3 +79,26 @@ def test_offline_cli_round_trip(tmp_path: Path) -> None:
         rows = list(DictReader(file))
     assert len(rows) == 10
     assert all(row["session"] == "2026-01-07" and row["synthetic"] == "True" for row in rows)
+
+
+def test_real_desk_brief_joins_nse_only_after_availability(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = date(2025, 12, 31)
+    benchmark = replace(synthetic_market("NIFTY", session, 70, 42), synthetic=False)
+    stock = replace(benchmark, asset="INFY.NS")
+    monkeypatch.setattr(research_desk, "_load", lambda end, offline: (benchmark, [stock]))
+    path = tmp_path / "research.sqlite3"
+    store = ContextStore(path)
+    store.insert([ExchangeBreadth(kind="exchange_breadth", provider="NSE fixture", session=session,
+                                  observed_at=datetime.fromisoformat("2025-12-31T12:00:00Z"), synthetic=False,
+                                  advances=3, declines=2, unchanged=1, total_stocks=6)])
+    base = ["research_desk", "--database", str(path), "brief", "--end-date", "2026-01-01",
+            "--output", str(tmp_path), "--context-as-of"]
+    report = tmp_path / "2025-12-31-market" / "brief.md"
+    monkeypatch.setattr(sys, "argv", [*base, "2025-12-31T11:00:00Z"])
+    research_desk.main()
+    assert "exchange-wide" not in report.read_text(encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [*base, "2025-12-31T13:00:00Z"])
+    research_desk.main()
+    assert "3 up / 2 down / 1 unchanged across 6 stocks" in report.read_text(encoding="utf-8")

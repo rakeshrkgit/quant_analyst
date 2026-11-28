@@ -1,0 +1,108 @@
+import json
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from research_engine.context_data import ContextStore, parse_import
+from research_engine.market_context import build_context
+from scripts import market_context
+
+SESSION = date(2026, 11, 26)
+
+
+def _options(observed: str, expiry: str = "2026-12-01", call_oi: int = 100) -> dict[str, object]:
+    return {
+        "kind": "options", "provider": "fixture", "session": "2026-11-26",
+        "observed_at": observed, "synthetic": False, "expiry": expiry, "spot": 100,
+        "strikes": [
+            {"strike": 95, "call_oi": call_oi, "put_oi": 80, "call_iv": 18, "put_iv": 20},
+            {"strike": 100, "call_oi": call_oi, "put_oi": 120, "call_iv": 19, "put_iv": 22},
+            {"strike": 105, "call_oi": call_oi, "put_oi": 100, "call_iv": 20, "put_iv": 24},
+        ],
+    }
+
+
+def test_as_of_excludes_future_revisions_and_keeps_expiries_separate(tmp_path: Path) -> None:
+    cutoff = datetime(2026, 11, 26, 12, tzinfo=timezone.utc)
+    data = parse_import([
+        _options("2026-11-26T11:00:00Z"),
+        _options("2026-11-26T13:00:00Z", call_oi=0),
+        _options("2026-11-26T11:00:00Z", expiry="2026-12-08", call_oi=0),
+    ])
+    store = ContextStore(tmp_path / "context.sqlite3")
+    assert store.insert(data) == 3
+    assert store.insert(data) == 0
+    report = build_context(store.as_of(cutoff), cutoff, date(2026, 12, 1))
+    selected = report["options"]["data"]
+    assert selected["pcr"] == pytest.approx(1)
+    assert selected["max_pain"] == [100]
+    assert selected["skew_pp"] == pytest.approx(3)
+    assert report["flows"]["status"] == "missing"
+    other = build_context(store.as_of(cutoff), cutoff, date(2026, 12, 8))
+    assert other["options"]["data"]["pcr"] is None
+
+
+def test_import_requires_timezone_and_observation_after_session() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        parse_import([_options("2026-11-26T11:00:00")])
+    with pytest.raises(ValueError, match="session"):
+        parse_import([_options("2026-11-25T11:00:00Z")])
+
+
+def test_fixture_analytics_and_offline_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = tmp_path / "archive.sqlite3"
+    prefix = ["market_context", "--database", str(database)]
+    cutoff = "2026-11-28T14:00:00Z"
+    source = Path(__file__).resolve().parents[1] / "examples" / "market_context.json"
+    monkeypatch.setattr("sys.argv", [*prefix, "import", str(source)])
+    market_context.main()
+    output = tmp_path / "synthetic"
+    monkeypatch.setattr("sys.argv", [*prefix, "brief", "--as-of", cutoff, "--synthetic", "--output", str(output)])
+    market_context.main()
+    exported = output / "context.json"
+    result = json.loads(exported.read_text(encoding="utf-8"))
+    assert "SYNTHETIC DATA" in (output / "brief.md").read_text(encoding="utf-8")
+    options = result["options"]["data"]
+    assert options["pcr"] == pytest.approx(216 / 207)
+    assert options["pcr_5"] == pytest.approx(216 / 207 - 351 / 327)
+    assert options["skew_pp"] == 6 and options["term"][1]["skew_pp"] == 7
+    assert options["strikes"][0]["call_oi_change"] == -44
+    assert options["strikes"][0]["call_position"] == "price up / short covering proxy"
+    assert result["flows"]["data"][0]["data"]["fii_5"] == -70
+    assert result["flows"]["data"][0]["data"]["fii_streak"] == -7
+    assert result["breadth"]["data"]["covered"] == 4
+    assert result["rotation"]["data"]["sectors"][0]["five_sessions"] == pytest.approx(10 / 102 - 5 / 101)
+    assert len(result["alerts"]) == 4
+    replay = tmp_path / "replay"
+    monkeypatch.setattr("sys.argv", ["market_context", "replay", str(exported), "--output", str(replay)])
+    market_context.main()
+    assert (replay / "context.json").read_bytes() == exported.read_bytes()
+    store = ContextStore(database)
+    assert store.as_of(datetime.fromisoformat(cutoff)) == []
+
+
+def test_changed_strike_scope_prevents_oi_and_pcr_comparisons() -> None:
+    day = _options("2026-11-26T11:00:00Z")
+    previous = dict(day, session="2026-11-25", observed_at="2026-11-25T11:00:00Z",
+                    strikes=[{"strike": 100, "call_oi": 100, "put_oi": 100}])
+    cutoff = datetime.fromisoformat("2026-12-05T12:00:00Z")
+    report = build_context(parse_import([previous, day]), cutoff, date(2026, 12, 1))
+    assert report["options"]["status"] == "stale"
+    assert report["options"]["data"]["pcr_1"] is None
+    assert report["options"]["data"]["strikes"][1]["call_oi_change"] is None
+
+
+def test_nifty100_requires_effective_membership_and_discloses_incomplete_coverage() -> None:
+    members = {f"S{i}": .01 if i < 90 else None for i in range(100)}
+    item = {"kind": "breadth", "provider": "fixture", "session": "2026-11-26",
+            "observed_at": "2026-11-26T11:00:00Z", "synthetic": False,
+            "universe": "NIFTY 100", "effective": "2026-11-26", "members": members}
+    cutoff = datetime.fromisoformat("2026-11-26T12:00:00Z")
+    result = build_context(parse_import([item]), cutoff)["breadth"]
+    assert result["status"] == "insufficient history"
+    assert result["data"]["covered"] == 90 and result["data"]["ratio"] is None
+    with pytest.raises(ValueError, match="effective"):
+        parse_import([dict(item, effective="2026-11-27")])
+    with pytest.raises(ValueError, match="100 member"):
+        parse_import([dict(item, members={"A": .01})])
