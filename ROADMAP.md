@@ -7,7 +7,7 @@ title: Build phases
 | Phase | Exit criterion |
 |---|---|
 | 1. Project brain and CI | Complete locally. Requirements, handoff, workflow and local quality gate exist. |
-| 2. Vertical slice | Fixed EMA strategy crosses DSL, code generation, execution and metrics in an end-to-end test. |
+| 2. Vertical slice | Complete. Fixed EMA strategy crosses DSL, code generation, next-open execution and closed-trade return in an end-to-end test. |
 | 3. Rule layer | Supported indicators, strategy grammar, validation and restricted execution pass acceptance tests. |
 | 4. Backtest | Equity and modeled options use documented fills, costs and sizing. Metrics and runs persist. |
 | 5. Validation | Walk-forward, protected holdout, trial ledger, Monte Carlo and bootstrap pass integrity tests. |
