@@ -58,21 +58,26 @@ def label_swings(prices: Sequence[float], ratio: float = 1.10) -> list[Swing]:
     return legs
 
 
-def fills(bars: Sequence[Bar], trade: Trade, side: int) -> tuple[float, float]:
+def fills(
+    bars: Sequence[Bar], trade: Trade, side: int, *,
+    friction: float = FRICTION, long_allocation: float = 1.0,
+) -> tuple[float, float]:
     """Recover the actual pre-friction exit from the engine's net trade return."""
     entry = bars[trade.entry_bar].open
     if side == 1:
-        return entry, entry * (1 + FRICTION) * (1 + trade.net_return) / (1 - FRICTION)
-    return entry, entry * (1 - FRICTION - 2 * trade.net_return) / (1 + FRICTION)
+        return entry, entry * (1 + friction) * (1 + trade.net_return / long_allocation) / (1 - friction)
+    return entry, entry * (1 - friction - 2 * trade.net_return) / (1 + friction)
 
 
 def score_swings(
     bars: Sequence[Bar], legs: Sequence[Swing], trades: Sequence[Trade], side: int,
+    *, friction: float = FRICTION, long_allocation: float = 1.0,
 ) -> Capture:
     """Score one trade near both endpoints and the best single-trade swing fraction."""
     count = entries = exits = both = 0
     total = 0.0
-    prices = [(trade, *fills(bars, trade, side)) for trade in trades]
+    prices = [(trade, *fills(bars, trade, side, friction=friction, long_allocation=long_allocation))
+              for trade in trades]
     for leg in legs:
         if leg.side != side:
             continue

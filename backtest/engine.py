@@ -76,12 +76,13 @@ def _open(
 
 def _value(
     pos: _Position, price: float, friction: float, short: bool, closing: bool,
+    *, long_allocation: float = 1.0,
 ) -> float:
     exit_cost = friction if closing else 0.0
     if short:
         pnl = 0.5 * (pos.entry * (1 - friction) - price * (1 + exit_cost)) / pos.entry
     else:
-        allocation = OPTION_ALLOCATION if pos.contract else 1.0
+        allocation = OPTION_ALLOCATION if pos.contract else long_allocation
         pnl = allocation * (price * (1 - exit_cost) / (pos.entry * (1 + friction)) - 1)
     return max(0.0, pos.starting_equity * (1 + pnl))
 
@@ -103,6 +104,7 @@ class PreparedExecution:
     kind: StrategyType
     friction: float
     volatilities: tuple[float, ...]
+    long_allocation: float = 1.0
 
     def run(
         self, flags: Sequence[Signal], seed: int, *, liquidate_at_end: bool = True,
@@ -111,12 +113,16 @@ class PreparedExecution:
         return _execute(self, flags, seed, liquidate_at_end)
 
 
-def prepare_execution(bars: Sequence[Bar], strategy: Strategy) -> PreparedExecution:
+def prepare_execution(
+    bars: Sequence[Bar], strategy: Strategy, *, long_allocation: float = 1.0,
+) -> PreparedExecution:
     """Validate immutable inputs and compute the volatility path once."""
     friction = _check_inputs(bars, strategy)
+    if not 0 < long_allocation <= 1:
+        raise ValueError("Long allocation must be in (0, 1]")
     kind = strategy.strategy_type
     volatilities = tuple(realized_volatility(bars)) if kind.startswith("OPTIONS_") else (0.0,) * len(bars)
-    return PreparedExecution(tuple(bars), kind, friction, volatilities)
+    return PreparedExecution(tuple(bars), kind, friction, volatilities, long_allocation)
 
 
 def _execute(
@@ -136,14 +142,14 @@ def _execute(
             pos = _open(bar, index, cash, volatility, kind)
         elif pos is not None and leave:
             mark = _mark(pos, bar.open, index, volatility)
-            cash = _value(pos, mark, friction, short, closing=True)
+            cash = _value(pos, mark, friction, short, closing=True, long_allocation=market.long_allocation)
             trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
             pos = None
         if pos is not None:
             mark = _mark(pos, bar.close, index, volatility)
-            cash = _value(pos, mark, friction, short, closing=False)
+            cash = _value(pos, mark, friction, short, closing=False, long_allocation=market.long_allocation)
             if cash == 0 or _expired(pos, index) or (liquidate_at_end and index == len(bars) - 1):
-                cash = _value(pos, mark, friction, short, closing=True)
+                cash = _value(pos, mark, friction, short, closing=True, long_allocation=market.long_allocation)
                 trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
                 pos = None
         equity.append(cash)

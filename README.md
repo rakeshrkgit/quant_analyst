@@ -46,6 +46,8 @@ Run `& $python -m scripts.universe_study --end-date 2026-11-28` for the ten-stoc
 
 Run `& $python -m scripts.major_swing_study --end-date 2026-11-28` for the mirrored long and short swing-timing study. The report and per-stock CSV are under `reports_output/major-swings/`. The later-period comparison reuses a period examined earlier in the project.
 
+Run `& $python -m scripts.major_swing_ablation --end-date 2026-11-28` to isolate entry filters and exits under the [frozen swing protocol](docs/major-swing-v2.md). Outputs are under `reports_output/major-swing-ablation/`.
+
 Run `& $python -m scripts.catalog_study --end-date 2026-11-28` to audit the 1,000-strategy catalog against the same ten-stock panel. The development screen logs evaluated pairs, reports unavailable inputs or unsupported primitives, and leaves the holdout reserved. The Markdown report and pair-level CSV are under `reports_output/catalog-study/`.
 
 The catalog interpreter supports daily swing structures, classical chart patterns, harmonic ratios, mechanical Elliott patterns, Ichimoku, Supertrend, and breakout and oscillator signals. Chart patterns use confirmed pivots with three bars on each side where the rule omits a window. Strategy rows that require intraday, option-chain or volume-at-price inputs remain feed-dependent.
