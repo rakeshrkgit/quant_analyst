@@ -1,0 +1,55 @@
+{
+  "notice": "Research output only. Not investment advice.",
+  "data_status": "SYNTHETIC DATA - results are not evidence of real-market performance.",
+  "provider": "Synthetic daily OHLCV",
+  "seed": 42,
+  "development_sessions": 2450,
+  "holdout_sessions": 1050,
+  "walk_forward": [
+    {
+      "train_start": 0,
+      "test_start": 1764,
+      "test_end": 2016,
+      "metrics": {
+        "cagr": -0.19602057163820807,
+        "total_return": -0.1953241848371764,
+        "annual_return": -0.19356455265089584,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "sharpe": -0.8723384281302902,
+        "sortino": -1.1905209761255087,
+        "max_drawdown": 0.22782949200345493,
+        "mar": -0.8603827797466866,
+        "average_trade": -0.1953241848371764,
+        "trade_count": 1
+      }
+    },
+    {
+      "train_start": 252,
+      "test_start": 2016,
+      "test_end": 2268,
+      "metrics": {
+        "cagr": 0.0945118134182863,
+        "total_return": 0.09411964700578102,
+        "annual_return": 0.10251614091026492,
+        "win_rate": 0.5,
+        "profit_factor": 5.135052325218809,
+        "sharpe": 0.6548410655947647,
+        "sortino": 0.9547822673099087,
+        "max_drawdown": 0.15583804658203515,
+        "mar": 0.6064745772370425,
+        "average_trade": 0.04847098438636677,
+        "trade_count": 2
+      }
+    }
+  ],
+  "monte_carlo_paths": 2000,
+  "monte_carlo_drawdown": {
+    "low": 0.28444851642323976,
+    "high": 0.5770820368317744
+  },
+  "bootstrap_cagr": {
+    "low": -0.16236603748672157,
+    "high": 0.15931465552849616
+  }
+}
