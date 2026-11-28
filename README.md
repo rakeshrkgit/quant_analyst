@@ -1,0 +1,58 @@
+---
+type: Project Guide
+title: AI Quant Research Analyst
+---
+# AI Quant Research Analyst
+
+Most AI trading tools answer “What should I trade?” This project asks “Is this strategy statistically valid, robust, and likely to survive real-world markets?” It turns supported daily NIFTY and NSE strategy ideas into repeatable research with benchmarks, uncertainty, and held-out validation.
+
+## Run the offline demo
+
+Use Python 3.11 or newer. The locked environment was verified on Windows with Python 3.13. Run from the repository root.
+
+```powershell
+python -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install -r requirements.txt
+& $python demo.py --offline
+```
+
+If the Windows `python` launcher is unavailable, use the full path to your Python installation to create the virtual environment. For another supported Python version or platform, install the compatible dependencies from `requirements.in`. Each analysis prints its Markdown, HTML, and PDF paths under `reports_output/`. The HTML includes the Plotly runtime and works offline.
+
+```powershell
+& $python demo.py --offline --idea "Buy NIFTY when RSI < 30; exit when RSI > 65"
+& $python demo.py --offline --bad
+& $python -m scripts.batch
+& $python -m uvicorn ui.app:app --host 127.0.0.1 --port 8000
+```
+
+Open the [local research UI](http://127.0.0.1:8000) or the [API schema](http://127.0.0.1:8000/docs). Submit an `idea` and optional `seed` to `POST /api/research`. Use the returned links to open or download the reports.
+
+## How it works
+
+The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.
+
+The default research database is `reports_output/runs.sqlite3`. Choosing another report destination with `--output` preserves that database. The optional `QUANT_RESEARCH_DB` setting selects a separate workspace database. Retain the same database for an ongoing research lineage.
+
+See [architecture](ARCHITECTURE.md), [requirements](REQUIREMENTS.md), [model and workflow decisions](DECISIONS.md), and the [evidence pack](evidence_pack/final_submission.md).
+
+## Verification
+
+```powershell
+& $python -m ruff check .
+& $python -m mypy .
+& $python -m coverage run -m pytest
+& $python -m coverage combine
+& $python -m coverage report --fail-under=80
+& $python scripts/metrics.py
+```
+
+## Limitations
+
+- Synthetic prices model regimes, fat tails, and clustered volatility. They use weekday sessions and provide no evidence of real-market performance.
+- Authorized adjusted data can be cached locally. The Yahoo adapter requires explicit enablement with `QUANT_ENABLE_ONLINE_DATA=1` and authorized use. This checkout was verified offline.
+- Options use a European pricing proxy, observed volatility, and assumed execution. Option-chain quotes, short borrow costs, liquidity, and intraday execution are outside the modeled scope.
+- A universe built from current index constituents has survivorship bias. Historical point-in-time membership is unavailable in the supplied data. Reports disclose that limitation when present.
+- A trial ledger and Bonferroni adjustment address the recorded search, while unrecorded prior exploration remains outside the correction. Bootstrap intervals can be imprecise when trades are sparse or dependent.
+
+Research output only. Not investment advice.

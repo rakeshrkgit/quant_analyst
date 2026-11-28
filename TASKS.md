@@ -23,4 +23,4 @@ title: Research analyst tasks
 - [x] Phase 9b, REQ-022–023. Add deterministic fixtures, batch evaluation and a timed one-command demo.
 - [x] Phase 9c, REQ-021. Verify API submission, minimal UI and downloads.
 - [x] Phase 10a, REQ-012. Verify that changing report destinations preserves the final holdout.
-- [ ] Phase 10b, REQ-024. Verify requirements, publish local evidence pack and finalize reproduction docs.
+- [x] Phase 10b, REQ-002, REQ-024. Verify whole-conjunction rule validation, map every requirement to tests, and finalize the local evidence pack and reproduction guide.

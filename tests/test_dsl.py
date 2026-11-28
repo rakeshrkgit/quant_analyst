@@ -36,7 +36,11 @@ def test_supported_intents(idea: str, asset: str, kind: str) -> None:
     ("entries", "exits", "reason"),
     [
         (("RSI > 70", "RSI < 30"), ("RSI < 50",), "contradictory"),
+        (("RSI > 70", "RSI14 < 30"), ("RSI < 50",), "contradictory"),
         (("EMA50 > EMA200", "EMA200 > EMA50"), ("RSI < 50",), "contradictory"),
+        (("close < EMA20", "EMA20 <= EMA50", "EMA50 <= close"), ("close < 50",), "contradictory"),
+        (("close <= EMA20", "EMA20 <= EMA50", "EMA50 <= close"), ("close < 50",), ""),
+        (("close < EMA20", "EMA20 <= 30", "close >= 50"), ("close < 50",), "contradictory"),
         (("RSI >= 50", "RSI <= 50"), ("RSI < 50",), ""),
         (("close > EMA-5",), ("close > ema20",), "window"),
         (("close > nope",), ("close > ema20",), "unknown"),

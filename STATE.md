@@ -4,10 +4,12 @@ title: Build state
 ---
 # Build State
 
-- Status — IN PROGRESS, phase 10.
-- Last completed task — the persistent holdout survives changes to report delivery paths.
-- Next task — map every requirement to tests, finish reproduction docs and assemble the final evidence pack.
+- Status — COMPLETE, phase 10.
+- Last completed task — end-to-end acceptance audit, final reproduction guide and evidence-to-requirement mapping.
+- Next task — none in the MVP.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py --offline` writes Markdown, HTML and PDF. Use `python demo.py --bad` for the engineered overfit fixture.
-- Open risks — no GitHub remote for hosted CI, Yahoo automated data access remains unverified, and the final holdout must persist across runs.
+- Final summary — the offline pipeline and local UI produce Markdown, interactive HTML and PDF, with a persistent protected holdout and verified adverse fixtures.
+- Known limitations — Yahoo automated data authorization remains unverified. Live data was not used. GitHub Actions is configured and the equivalent checks ran locally. Keep the same SQLite database across related runs.
+- Deferred items — optional LLM parsing, automated improvement-variant selection and more advanced options.

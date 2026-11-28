@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from itertools import combinations
+from itertools import pairwise
 from math import isfinite
 from typing import Literal
 
@@ -13,10 +13,6 @@ StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CA
 Operand = str | float
 ENTRY = "ema50 > ema200"
 EXIT = "ema50 < ema200"
-COMPARISONS: dict[str, frozenset[int]] = {
-    "<": frozenset({-1}), "<=": frozenset({-1, 0}), "==": frozenset({0}),
-    ">=": frozenset({0, 1}), ">": frozenset({1}),
-}
 _IDEA = re.compile(r"(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when\s*:?\s*(.+)", re.S)
 _INDICATOR = re.compile(r"(ema|sma|rsi|atr|rolling_low_|rolling_high_|donchian_lower_|donchian_upper_)(-?\d+)(_slope)?")
 
@@ -103,7 +99,9 @@ def parse_idea(idea: str) -> Strategy:
 
 
 def _operand(text: str) -> Operand:
-    if text in {"open", "high", "low", "close", "volume", "rsi", "atr"}:
+    if text in {"rsi", "atr"}:
+        return text + "14"
+    if text in {"open", "high", "low", "close", "volume"}:
         return text
     indicator = _INDICATOR.fullmatch(text)
     if indicator is not None:
@@ -128,37 +126,36 @@ def parse_comparison(condition: str) -> Comparison:
     return Comparison(_operand(lhs), operation, _operand(rhs))
 
 
-def _ordered_rule(rule: Comparison) -> tuple[Operand, Operand, frozenset[int]]:
-    left, right = rule.left, rule.right
-    allowed = COMPARISONS[rule.operator]
-    if isinstance(left, float) or (isinstance(right, str) and left > right):
-        return right, left, frozenset(-direction for direction in allowed)
-    return left, right, allowed
+def _order_edges(rules: list[Comparison]) -> list[tuple[Operand, Operand, bool]]:
+    edges: list[tuple[Operand, Operand, bool]] = []
+    for rule in rules:
+        if rule.operator in {"<", "<=", "=="}:
+            edges.append((rule.left, rule.right, rule.operator == "<"))
+        if rule.operator in {">", ">=", "=="}:
+            edges.append((rule.right, rule.left, rule.operator == ">"))
+    numbers = sorted({value for left, right, _ in edges for value in (left, right)
+                      if isinstance(value, float)})
+    edges.extend((left, right, True) for left, right in pairwise(numbers))
+    return edges
 
 
 def _contradictory(rules: list[Comparison]) -> bool:
-    predicates: dict[tuple[Operand, Operand], frozenset[int]] = {}
-    for rule in rules:
-        left, right, allowed = _ordered_rule(rule)
-        if left == right and 0 not in allowed:
-            return True
-        if isinstance(left, float) and isinstance(right, float):
-            actual = (left > right) - (left < right)
-            if actual not in allowed:
+    edges = _order_edges(rules)
+    following: dict[Operand, list[Operand]] = {}
+    for left, right, _ in edges:
+        following.setdefault(left, []).append(right)
+    for left, right, strict in edges:
+        if not strict:
+            continue
+        pending = [right]
+        visited: set[Operand] = set()
+        while pending:
+            node = pending.pop()
+            if node == left:
                 return True
-        key = left, right
-        predicates[key] = allowed & predicates.get(key, allowed)
-        if not predicates[key]:
-            return True
-    return _crossed_bounds(predicates)
-
-
-def _crossed_bounds(predicates: dict[tuple[Operand, Operand], frozenset[int]]) -> bool:
-    bounds = sorted((left, right, allowed) for (left, right), allowed in predicates.items()
-                    if isinstance(left, str) and isinstance(right, float))
-    for (left, low, low_rel), (right, high, high_rel) in combinations(bounds, 2):
-        if left == right and low < high and max(low_rel) <= 0 and min(high_rel) >= 0:
-            return True
+            if node not in visited:
+                visited.add(node)
+                pending.extend(following.get(node, ()))
     return False
 
 
