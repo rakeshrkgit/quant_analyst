@@ -1,6 +1,7 @@
 import pytest
 
-from research_engine.vertical import Strategy, generate, run_ema_slice, signals
+from dsl.rules import Strategy
+from research_engine.vertical import generate, run_ema_slice, signals
 
 
 def test_ema_idea_to_executable_signal_to_next_open_trade() -> None:

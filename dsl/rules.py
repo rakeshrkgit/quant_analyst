@@ -1,0 +1,177 @@
+"""Parse and validate the supported daily strategy grammar."""
+
+import re
+from dataclasses import dataclass
+from itertools import combinations
+from math import isfinite
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CALL"]
+Operand = str | float
+ENTRY = "ema50 > ema200"
+EXIT = "ema50 < ema200"
+COMPARISONS: dict[str, frozenset[int]] = {
+    "<": frozenset({-1}), "<=": frozenset({-1, 0}), "==": frozenset({0}),
+    ">=": frozenset({0, 1}), ">": frozenset({1}),
+}
+_IDEA = re.compile(r"(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when\s*:?\s*(.+)", re.S)
+_INDICATOR = re.compile(r"(ema|sma|rsi|atr|rolling_low_|rolling_high_|donchian_lower_|donchian_upper_)(-?\d+)(_slope)?")
+
+
+class Parameters(BaseModel):
+    """Backtest execution settings attached to the strategy."""
+
+    model_config = {"frozen": True, "extra": "forbid"}
+
+    execution: Literal["next_bar_open"] = "next_bar_open"
+    costs_bps: float = Field(default=5, ge=0, allow_inf_nan=False)
+    slippage_bps: float = Field(default=5, ge=0, allow_inf_nan=False)
+
+
+class Strategy(BaseModel):
+    """Strategy intent, daily conditions and execution settings."""
+
+    model_config = {"frozen": True, "extra": "forbid"}
+
+    asset: str = Field(default="NIFTY", pattern=r"^(NIFTY|[A-Z0-9&-]+\.NS)$")
+    strategy_type: StrategyType = "LONG_EQUITY"
+    entry_conditions: tuple[str, ...] = (ENTRY,)
+    exit_conditions: tuple[str, ...] = (EXIT,)
+    parameters: Parameters = Field(default_factory=Parameters)
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """One parsed operation between a daily field and another operand."""
+
+    left: Operand
+    operator: str
+    right: Operand
+
+
+@dataclass(frozen=True)
+class Validation:
+    """Whether the strategy is usable, with a reason for rejection."""
+
+    valid: bool
+    reason: str = ""
+
+
+def _conditions(text: str) -> tuple[str, ...]:
+    return tuple(_natural_condition(part.strip()) for part in re.split(r"\s+and\s+|[\n,]+", text)
+                 if part.strip())
+
+
+def _natural_condition(part: str) -> str:
+    falling = re.fullmatch(r"(ema\d+) falling", part)
+    if falling:
+        return f"{falling[1]}_slope < 0"
+    breakout = re.fullmatch(r"(?:fresh )?(\d+)-day (low|high)", part)
+    if breakout:
+        operator = "<" if breakout[2] == "low" else ">"
+        return f"close {operator} rolling_{breakout[2]}_{breakout[1]}"
+    return part
+
+
+def parse_idea(idea: str) -> Strategy:
+    """Extract asset and direction, then construct DSL from supported idea syntax."""
+    text = idea.lower().strip()
+    if text == ENTRY:
+        return Strategy()
+    match = _IDEA.fullmatch(text)
+    if match is None:
+        raise ValueError("Idea does not match the supported daily strategy grammar")
+    verb, asset, option, conditions = match.groups()
+    kind: StrategyType = "SHORT_EQUITY" if verb == "short" else "LONG_EQUITY"
+    if option:
+        if verb == "short":
+            raise ValueError("Only long options are supported")
+        kind = "OPTIONS_PUT" if option.startswith("put") else "OPTIONS_CALL"
+    sides = re.split(r"\s*;?\s*exit when\s*:?\s*", conditions, maxsplit=1)
+    entries = _conditions(sides[0])
+    if len(sides) == 2:
+        exits = _conditions(sides[1])
+    elif kind == "OPTIONS_PUT" and EXIT in entries:
+        exits = (ENTRY,)
+    else:
+        raise ValueError("Specify an exit with 'exit when'")
+    return Strategy(asset=asset.upper(), strategy_type=kind,
+                    entry_conditions=entries, exit_conditions=exits)
+
+
+def _operand(text: str) -> Operand:
+    if text in {"open", "high", "low", "close", "volume", "rsi", "atr"}:
+        return text
+    indicator = _INDICATOR.fullmatch(text)
+    if indicator is not None:
+        if not 1 <= int(indicator[2]) <= 1000:
+            raise ValueError(f"Invalid indicator window in {text}")
+        if indicator[3] and indicator[1] != "ema":
+            raise ValueError(f"Found unknown indicator: {text}")
+        return text
+    if re.fullmatch(r"-?(?:\d+(?:\.\d*)?|\.\d+)", text):
+        value = float(text)
+        if isfinite(value):
+            return value
+    raise ValueError(f"Found unknown operand: {text}")
+
+
+def parse_comparison(condition: str) -> Comparison:
+    """Parse an allowlisted binary comparison with no arbitrary expressions."""
+    match = re.fullmatch(r"\s*([\w.-]+)\s*(<=|>=|==|<|>)\s*([\w.-]+)\s*", condition.lower())
+    if match is None:
+        raise ValueError(f"Expected a supported comparison: {condition}")
+    lhs, operation, rhs = match.groups()
+    return Comparison(_operand(lhs), operation, _operand(rhs))
+
+
+def _ordered_rule(rule: Comparison) -> tuple[Operand, Operand, frozenset[int]]:
+    left, right = rule.left, rule.right
+    allowed = COMPARISONS[rule.operator]
+    if isinstance(left, float) or (isinstance(right, str) and left > right):
+        return right, left, frozenset(-direction for direction in allowed)
+    return left, right, allowed
+
+
+def _contradictory(rules: list[Comparison]) -> bool:
+    predicates: dict[tuple[Operand, Operand], frozenset[int]] = {}
+    for rule in rules:
+        left, right, allowed = _ordered_rule(rule)
+        if left == right and 0 not in allowed:
+            return True
+        if isinstance(left, float) and isinstance(right, float):
+            actual = (left > right) - (left < right)
+            if actual not in allowed:
+                return True
+        key = left, right
+        predicates[key] = allowed & predicates.get(key, allowed)
+        if not predicates[key]:
+            return True
+    return _crossed_bounds(predicates)
+
+
+def _crossed_bounds(predicates: dict[tuple[Operand, Operand], frozenset[int]]) -> bool:
+    bounds = sorted((left, right, allowed) for (left, right), allowed in predicates.items()
+                    if isinstance(left, str) and isinstance(right, float))
+    for (left, low, low_rel), (right, high, high_rel) in combinations(bounds, 2):
+        if left == right and low < high and max(low_rel) <= 0 and min(high_rel) >= 0:
+            return True
+    return False
+
+
+def validate(strategy: Strategy) -> Validation:
+    """Reject missing rules, invalid operands and impossible conjunctions."""
+    for label, group in (("entry", strategy.entry_conditions), ("exit", strategy.exit_conditions)):
+        if not group:
+            return Validation(False, f"Missing {label} conditions")
+        try:
+            if _contradictory([parse_comparison(condition) for condition in group]):
+                return Validation(False, f"Found contradictory {label} conditions")
+        except ValueError as error:
+            return Validation(False, str(error))
+    parameters = strategy.parameters
+    if parameters.costs_bps + parameters.slippage_bps >= 10_000:
+        return Validation(False, "Total trading costs must be below 100%")
+    return Validation(True)

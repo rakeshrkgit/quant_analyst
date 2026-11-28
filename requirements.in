@@ -1,6 +1,7 @@
 # Research engine and optional online data provider
 numpy
 pandas
+pydantic
 yfinance
 
 # API and reports

@@ -3,25 +3,11 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from math import isfinite, prod
-from typing import Literal, cast
+from typing import cast
 
-from pydantic import BaseModel
+from dsl.rules import ENTRY, EXIT, Parameters, Strategy
 
-_ENTRY = "ema50 > ema200"
-_EXIT = "ema50 < ema200"
-_SIGNAL_SOURCE = f"def compare(ema50, ema200):\n    return {_ENTRY}, {_EXIT}\n"
-
-
-class Strategy(BaseModel):
-    """Typed strategy and next-open execution settings."""
-
-    asset: Literal["NIFTY"] = "NIFTY"
-    strategy_type: Literal["LONG_EQUITY"] = "LONG_EQUITY"
-    entry_conditions: tuple[str, ...] = (_ENTRY,)
-    exit_conditions: tuple[str, ...] = (_EXIT,)
-    execution: Literal["next_bar_open"] = "next_bar_open"
-    costs_bps: float = 5
-    slippage_bps: float = 5
+_SIGNAL_SOURCE = f"def compare(ema50, ema200):\n    return {ENTRY}, {EXIT}\n"
 
 
 @dataclass(frozen=True)
@@ -43,7 +29,7 @@ class SliceResult:
 
 def generate(strategy: Strategy) -> str:
     """Emit the audited fixed template after validating the supported rule pair."""
-    if strategy.entry_conditions != (_ENTRY,) or strategy.exit_conditions != (_EXIT,):
+    if strategy.entry_conditions != (ENTRY,) or strategy.exit_conditions != (EXIT,):
         raise ValueError("The fixed EMA entry and exit rules were expected")
     return _SIGNAL_SOURCE
 
@@ -85,7 +71,7 @@ def run_ema_slice(
     costs_bps: float = 5, slippage_bps: float = 5,
 ) -> tuple[Strategy, str, SliceResult]:
     """Run the supported idea and summarize closed-trade returns."""
-    if idea.strip().lower() != _ENTRY:
+    if idea.strip().lower() != ENTRY:
         raise ValueError("Only the fixed EMA idea is supported in this slice")
     if len(opens) != len(closes) or len(opens) < 2:
         raise ValueError("Open and close prices must align across at least two bars")
@@ -94,7 +80,7 @@ def run_ema_slice(
     friction = (costs_bps + slippage_bps) / 10_000
     if not (0 <= costs_bps and 0 <= slippage_bps and friction < 1):
         raise ValueError("Trading costs and slippage must be nonnegative and total below 100%")
-    strategy = Strategy(costs_bps=costs_bps, slippage_bps=slippage_bps)
+    strategy = Strategy(parameters=Parameters(costs_bps=costs_bps, slippage_bps=slippage_bps))
     trades = _trades(signals(strategy, closes), opens, friction)
     return strategy, generate(strategy), SliceResult(
         trades, prod(1 + trade.net_return for trade in trades) - 1
