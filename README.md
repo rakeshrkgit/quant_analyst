@@ -44,6 +44,8 @@ For the available NIFTY 50 Yahoo history in that window, run `& $python -m scrip
 
 Run `& $python -m scripts.universe_study --end-date 2026-11-28` for the ten-stock strategy screen. It compares three fixed candidates and two controls on a shared trading calendar. The report and per-stock CSV are under `reports_output/nse-strategy-screen/`.
 
+Run `& $python -m scripts.catalog_study --end-date 2026-11-28` to audit the 1,000-strategy catalog against the same ten-stock panel. The development screen logs evaluated pairs, reports unavailable inputs or unsupported primitives, and leaves the holdout reserved. The Markdown report and pair-level CSV are under `reports_output/catalog-study/`.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.
