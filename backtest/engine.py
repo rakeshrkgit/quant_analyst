@@ -12,7 +12,7 @@ from backtest.options import (
 )
 from backtest.statistics import Metrics, summarize
 from codegen.signals import Signal, compile_strategy, signals
-from dsl.rules import Strategy
+from dsl.rules import Strategy, StrategyType
 from research_engine.indicators import Bar
 
 
@@ -48,8 +48,8 @@ def _valid_bar(bar: Bar) -> bool:
     return all(isfinite(price) and price > 0 for price in prices)
 
 
-def _check_inputs(bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strategy) -> float:
-    if len(bars) != len(flags) or len(bars) < 2:
+def _check_inputs(bars: Sequence[Bar], strategy: Strategy) -> float:
+    if len(bars) < 2:
         raise ValueError("Prices and signals must align across at least two bars")
     if not all(map(_valid_bar, bars)):
         raise ValueError("Prices must be finite and positive")
@@ -94,21 +94,44 @@ def _expired(pos: _Position, index: int) -> bool:
     return pos.contract is not None and index >= pos.contract.expires
 
 
-def execute(
-    bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strategy, seed: int,
-    *, liquidate_at_end: bool = True,
-) -> Result:
-    """Mark daily, trade at the next open, and liquidate at the terminal close."""
-    friction = _check_inputs(bars, flags, strategy)
+
+@dataclass(frozen=True)
+class PreparedExecution:
+    """Validated market and precomputed causal inputs reusable across signal paths."""
+
+    bars: tuple[Bar, ...]
+    kind: StrategyType
+    friction: float
+    volatilities: tuple[float, ...]
+
+    def run(
+        self, flags: Sequence[Signal], seed: int, *, liquidate_at_end: bool = True,
+    ) -> Result:
+        """Mark daily, trade at the next open, and liquidate at the terminal close."""
+        return _execute(self, flags, seed, liquidate_at_end)
+
+
+def prepare_execution(bars: Sequence[Bar], strategy: Strategy) -> PreparedExecution:
+    """Validate immutable inputs and compute the volatility path once."""
+    friction = _check_inputs(bars, strategy)
     kind = strategy.strategy_type
+    volatilities = tuple(realized_volatility(bars)) if kind.startswith("OPTIONS_") else (0.0,) * len(bars)
+    return PreparedExecution(tuple(bars), kind, friction, volatilities)
+
+
+def _execute(
+    market: PreparedExecution, flags: Sequence[Signal], seed: int, liquidate_at_end: bool,
+) -> Result:
+    bars, kind, friction = market.bars, market.kind, market.friction
+    if len(flags) != len(bars):
+        raise ValueError("Prices and signals must align across at least two bars")
     short = kind == "SHORT_EQUITY"
-    volatilities = realized_volatility(bars) if kind.startswith("OPTIONS_") else [0.0] * len(bars)
     trades: list[Trade] = []
     equity = [1.0]
     pos: _Position | None = None
     for index, ((enter, leave), bar) in enumerate(zip(flags[:-1], bars[1:], strict=True), start=1):
         cash = equity[-1]
-        volatility = volatilities[index - 1]
+        volatility = market.volatilities[index - 1]
         if pos is None and enter and cash > 0:
             pos = _open(bar, index, cash, volatility, kind)
         elif pos is not None and leave:
@@ -125,6 +148,14 @@ def execute(
                 pos = None
         equity.append(cash)
     return Result(tuple(equity), tuple(trades), summarize(equity, [t.net_return for t in trades]), seed)
+
+
+def execute(
+    bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strategy, seed: int,
+    *, liquidate_at_end: bool = True,
+) -> Result:
+    """Run one signal path with validated inputs and shared execution rules."""
+    return prepare_execution(bars, strategy).run(flags, seed, liquidate_at_end=liquidate_at_end)
 
 
 def run_backtest(strategy: Strategy, bars: Sequence[Bar], seed: int = 42) -> Result:

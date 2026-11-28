@@ -1,6 +1,6 @@
 import pytest
 
-from backtest.engine import execute
+from backtest.engine import execute, prepare_execution
 from backtest.options import OPTION_EXPIRY_SESSIONS, black_scholes, realized_volatility
 from dsl.rules import Parameters, Strategy
 from research_engine.indicators import Bar
@@ -45,3 +45,14 @@ def test_put_gains_from_price_drop_but_pays_friction() -> None:
     assert 1 < paid_result.equity[-1] < free_result.equity[-1]
     assert paid_result.trades[0].entry_bar == 1
     assert paid_result.trades[0].exit_bar == 2
+
+
+def test_reused_market_preparation_keeps_option_paths_identical() -> None:
+    bars = _bars([100.0 + (i % 4) for i in range(38)])
+    strategy = Strategy(strategy_type="OPTIONS_PUT")
+    prepared = prepare_execution(bars, strategy)
+    for entry in (2, 7):
+        flags = [(index == entry, index == entry + 4) for index in range(len(bars))]
+        assert prepared.run(flags, 5) == execute(bars, flags, strategy, 5)
+    with pytest.raises(ValueError, match="align"):
+        prepared.run([], 5)

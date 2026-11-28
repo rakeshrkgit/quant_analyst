@@ -6,7 +6,7 @@ from random import Random
 from statistics import median
 from typing import Literal
 
-from backtest.engine import Result, execute, run_backtest
+from backtest.engine import Result, execute, prepare_execution, run_backtest
 from backtest.options import OPTION_EXPIRY_SESSIONS
 from backtest.statistics import Metrics
 from codegen.signals import Signal
@@ -105,10 +105,11 @@ def _random_results(strategy: Strategy, bars: Sequence[Bar], observed: Result) -
     if not durations:
         return [observed.metrics] * RANDOM_RUNS
     options = strategy.strategy_type.startswith("OPTIONS_")
+    prepared = prepare_execution(bars, strategy)
     matched = []
     for _ in range(2 * RANDOM_RUNS):
         schedule = random_schedule(durations, len(bars), rng)
-        alternative = execute(bars, _flags(schedule, len(bars), options), strategy, observed.seed)
+        alternative = prepared.run(_flags(schedule, len(bars), options), observed.seed)
         if sorted(trade.exit_bar - trade.entry_bar for trade in alternative.trades) == durations:
             matched.append(alternative.metrics)
         if len(matched) == RANDOM_RUNS:

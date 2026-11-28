@@ -19,5 +19,7 @@ title: Research analyst tasks
 - [x] Phase 7a, REQ-016–019. Test evidence gates, risk, overfit reasons and research suggestions.
 - [x] Phase 7b, REQ-008–019. Integrate development workflow, logged sensitivity checks and protected holdout.
 - [x] Phase 8, REQ-020. Verify report exports and disclosures.
-- [ ] Phase 9, REQ-021–023. Verify timed demo, fixtures, API and UI Downloads.
+- [x] Phase 9a, REQ-009, REQ-022. Reuse option volatility and validation across matched benchmark paths without changing outputs.
+- [ ] Phase 9b, REQ-022–023. Add deterministic fixtures, batch evaluation and a timed one-command demo.
+- [ ] Phase 9c, REQ-021. Verify API submission, minimal UI and downloads.
 - [ ] Phase 10, REQ-024. Verify requirements, publish local evidence pack and finalize reproduction docs.

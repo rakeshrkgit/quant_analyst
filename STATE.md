@@ -5,8 +5,8 @@ title: Build state
 # Build State
 
 - Status — IN PROGRESS, phase 9.
-- Last completed task — shared research sections export to Markdown, self-contained Plotly HTML and visually verified PDF.
-- Next task — add the timed offline demo, acceptance fixtures and local API/UI.
+- Last completed task — matched benchmarks reuse validated market inputs and causal option volatility across paths.
+- Next task — add the timed offline demo and acceptance fixture batch.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py` is tracked in phase 9.
