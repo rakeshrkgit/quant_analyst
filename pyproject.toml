@@ -27,7 +27,7 @@ exclude = '^\.venv/'
 branch = true
 parallel = true
 patch = ["subprocess"]
-source = ["scripts", "research_engine", "dsl", "codegen", "backtest", "validation", "benchmarks", "risk", "reports", "examples", "demo"]
+source = ["scripts", "research_engine", "dsl", "codegen", "backtest", "validation", "benchmarks", "risk", "reports", "examples", "demo", "ui"]
 omit = ["*/tests/*"]
 
 [tool.coverage.report]

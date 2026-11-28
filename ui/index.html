@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Quant Research Analyst</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#182636;background:#e9eff4}
+*{box-sizing:border-box}body{margin:0}main{max-width:1060px;margin:auto;padding:42px 28px 56px}
+header{padding:35px 40px;background:#122b40;color:white;border-radius:18px}
+h1{font-size:clamp(2.3rem,6vw,4rem);margin:0;letter-spacing:-.065em;line-height:1}
+header p{margin:16px 0 0;color:#c7d8e6;font-size:1.02rem;max-width:43rem}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;margin-top:18px;align-items:start}
+section{background:white;border:1px solid #d6e1eb;border-radius:15px;padding:22px}
+h2{font-size:1.2rem;margin:0 0 15px;color:#173c58}
+label{display:block;font-weight:650;margin:0 0 7px}
+textarea,input{font:inherit;width:100%;padding:10px;border:1px solid #9dadbd;border-radius:7px;background:#fbfdff;color:#182636}
+textarea{min-height:130px;resize:vertical;line-height:1.4}input{max-width:10rem}
+.hint,#status{font-size:.9rem;color:#4e6276;line-height:1.45}
+.form-bottom{display:flex;align-items:end;justify-content:space-between;gap:14px}
+button,a.download{font:inherit;font-weight:650;border:0;border-radius:7px;padding:10px 14px}
+button{background:#0b5b78;color:white;cursor:pointer}button:disabled{opacity:.65;cursor:wait}
+a.download{display:inline-block;color:#144664;background:#e7f1f8;text-decoration:none;margin:0 8px 8px 0}
+:focus-visible{outline:3px solid #287eae;outline-offset:3px}
+dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0 0 20px}
+dt{color:#506477}dd{margin:0;font-weight:650;text-align:right;max-width:12rem;overflow-wrap:anywhere}
+.warning{background:#fff2ce;padding:9px;border-left:3px solid #a46a09}
+footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
+@media(max-width:720px){main{padding:16px}header{padding:25px 20px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>AI Quant Research Analyst</h1>
+    <p>Test a daily NIFTY or NSE strategy against benchmarks and held-out data.</p>
+  </header>
+  <div class="grid">
+    <section>
+      <h2>Strategy input</h2>
+      <form id="research-form">
+        <label for="idea">Trading idea</label>
+        <textarea id="idea" name="idea" maxlength="2000" required aria-describedby="grammar">EMA50 &gt; EMA200</textarea>
+        <p id="grammar" class="hint">For a custom idea, use an entry and an exit. Example: Buy NIFTY when RSI &lt; 30; exit when RSI &gt; 65.</p>
+        <div class="form-bottom">
+          <div>
+            <label for="seed">Random seed</label>
+            <input type="number" id="seed" name="seed" value="42" min="0" max="2147483647" required>
+          </div>
+          <button type="submit">Run research</button>
+        </div>
+      </form>
+    </section>
+    <section aria-labelledby="results-title">
+      <h2 id="results-title">Research results</h2>
+      <p id="status" role="status" aria-live="polite">Run an analysis to see the evidence summary.</p>
+      <div id="details" hidden>
+        <p id="provenance" class="warning" hidden>SYNTHETIC DATA - results are not evidence of real-market performance.</p>
+        <dl id="metrics"></dl>
+        <div id="downloads" aria-label="Report formats"></div>
+      </div>
+    </section>
+  </div>
+  <footer>Research output only. Not investment advice.</footer>
+</main>
+<script>
+const form = document.querySelector("#research-form");
+const statusLine = document.querySelector("#status");
+const details = document.querySelector("#details");
+const metrics = document.querySelector("#metrics");
+const downloads = document.querySelector("#downloads");
+const button = form.querySelector("button");
+const create = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  button.disabled = true;
+  form.setAttribute("aria-busy", "true");
+  details.hidden = true;
+  statusLine.textContent = "Running benchmarks and validation…";
+  try {
+    const response = await fetch("/api/research", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idea: form.idea.value, seed: Number(form.seed.value) })
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(typeof result.detail === "string" ? result.detail : "Check the idea and seed.");
+    }
+    metrics.replaceChildren();
+    const fields = [
+      ["Evidence", result.grade], ["Benchmark", result.benchmark],
+      ["Overfit risk", result.overfit_score + "/100"],
+      ["Development trades", result.trade_count], ["Data source", result.provider]
+    ];
+    for (const [label, value] of fields) metrics.append(create("dt", label), create("dd", value));
+    downloads.replaceChildren();
+    for (const [format, url] of Object.entries(result.downloads)) {
+      const link = create("a", format.toUpperCase());
+      link.href = url;
+      link.className = "download";
+      if (format === "html") { link.target = "_blank"; link.rel = "noopener"; }
+      downloads.append(link);
+    }
+    document.querySelector("#provenance").hidden = !result.synthetic;
+    statusLine.textContent = "Report ready.";
+    details.hidden = false;
+  } catch (error) {
+    statusLine.textContent = error.message || "The research run failed.";
+  } finally {
+    button.disabled = false;
+    form.removeAttribute("aria-busy");
+  }
+});
+</script>
+</body>
+</html>

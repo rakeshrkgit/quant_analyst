@@ -1,0 +1,1 @@
+Edge: submitted the offline strategy; HTML, PDF and Markdown routes returned validated files.
