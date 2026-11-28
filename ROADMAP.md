@@ -13,6 +13,6 @@ title: Build phases
 | 5. Validation | Complete at component level. Walk-forward, protected holdout, trial ledger, Monte Carlo and bootstrap pass integrity tests. |
 | 6. Benchmarks | Complete. Same-period comparisons and matched seeded baselines pass arithmetic and ranking tests. |
 | 7. Intelligence | Complete at pipeline level. Overfit, risk and improvement stages consume measured development and protected holdout evidence. |
-| 8. Reports | Markdown, HTML and PDF render verified metrics, disclosures and charts. |
+| 8. Reports | Complete. Markdown, offline HTML and paginated PDF render verified metrics, disclosures and charts. |
 | 9. Demo, API and UI | Timed offline demo and report download work through normal entry points. |
 | 10. Evidence and audit | All remaining acceptance checks pass and the evidence pack is reproducible. |

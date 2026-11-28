@@ -1,0 +1,38 @@
+All checks passed!
+Success: no issues found in 44 source files
+.......................................................................  [100%]
+71 passed in 49.29s
+Name                             Stmts   Miss Branch BrPart  Cover   Missing
+----------------------------------------------------------------------------
+backtest\__init__.py                 0      0      0      0   100%
+backtest\engine.py                  87      0     22      0   100%
+backtest\options.py                 34      0      4      0   100%
+backtest\statistics.py              44      0      2      0   100%
+backtest\store.py                   40      0      4      0   100%
+benchmarks\__init__.py               0      0      0      0   100%
+benchmarks\comparison.py           116      1     26      2    98%   112->114, 116
+codegen\__init__.py                  0      0      0      0   100%
+codegen\signals.py                  41      0      4      0   100%
+dsl\__init__.py                      0      0      0      0   100%
+dsl\rules.py                       140      0     56      1    99%   117->119
+reports\__init__.py                  0      0      0      0   100%
+reports\content.py                  85      3     14      4    93%   117, 119, 181, 182->188
+reports\export.py                   76      1     26      1    98%   112
+reports\pdf.py                      93      2     24      2    97%   42-43, 50->49
+research_engine\__init__.py          0      0      0      0   100%
+research_engine\indicators.py       77      0     32      0   100%
+research_engine\market_data.py     118      4     28      3    95%   128->132, 137-138, 168, 170
+research_engine\pipeline.py         86      0      6      0   100%
+research_engine\vertical.py         30      0      6      0   100%
+risk\__init__.py                     0      0      0      0   100%
+risk\analysis.py                    70      0     12      0   100%
+risk\overfit.py                     34      0      4      0   100%
+scripts\__init__.py                  0      0      0      0   100%
+scripts\metrics.py                  40      1      8      1    96%   87
+validation\__init__.py               0      0      0      0   100%
+validation\ledger.py                52      1      8      1    97%   89
+validation\resampling.py            69      0     20      0   100%
+validation\windows.py               37      0      8      0   100%
+----------------------------------------------------------------------------
+TOTAL                             1369     13    314     15    98%
+C:\Users\rakes\OneDrive\Documents\ChatGPT\quant_analyst\METRICS.md

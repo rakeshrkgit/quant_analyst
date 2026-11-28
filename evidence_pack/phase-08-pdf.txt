@@ -1,0 +1,22 @@
+Title:           Quantitative Research Report
+Subject:         (unspecified)
+Keywords:
+Author:          (anonymous)
+Creator:         (unspecified)
+Producer:        ReportLab PDF Library - (opensource)
+CreationDate:    Sat Nov 28 15:20:55 2026 India Standard Time
+ModDate:         Sat Nov 28 15:20:55 2026 India Standard Time
+Custom Metadata: no
+Metadata Stream: no
+Tagged:          no
+UserProperties:  no
+Suspects:        no
+Form:            none
+JavaScript:      no
+Pages:           4
+Encrypted:       no
+Page size:       595.276 x 841.89 pts (A4)
+Page rot:        0
+File size:       109551 bytes
+Optimized:       no
+PDF version:     1.4
