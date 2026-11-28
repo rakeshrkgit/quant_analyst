@@ -9,8 +9,9 @@ title: Research analyst tasks
 - [x] Phase 3a, REQ-001–002. Implement supported idea grammar and typed DSL validation with invalid-rule tests.
 - [x] Phase 3b, REQ-003–004. Generalize whitelisted code generation and compute causal indicators with warm-up tests.
 - [x] Phase 4a, REQ-005, REQ-007. Verify long and short next-open accounting, bounded exposure and headline metrics.
-- [ ] Phase 4b, REQ-006. Add causal modeled calls and puts and verify price, expiry and model assumptions.
-- [ ] Phase 4c, REQ-007–008. Persist research outputs and implement the offline/provider data boundary.
+- [x] Phase 4b, REQ-006. Add causal modeled calls and puts and verify price, expiry and model assumptions.
+- [ ] Phase 4c, REQ-008. Verify deterministic synthetic OHLCV, authorized online adapter and cache provenance.
+- [ ] Phase 4d, REQ-007. Persist and reload research outputs in SQLite.
 - [ ] Phase 5, REQ-011–015. Protect the holdout, log trial evaluation and verify statistical resampling.
 - [ ] Phase 6, REQ-009–010. Match benchmark windows, exposure and costs and verify rankings.
 - [ ] Phase 7, REQ-016–019. Compute evidence gates, risk, overfit reasons and research suggestions.

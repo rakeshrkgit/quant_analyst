@@ -73,6 +73,5 @@ def test_bad_inputs_fail() -> None:
     with pytest.raises(ValueError, match="below 100%"):
         execute(_market([1, 2]), [(False, False)] * 2,
                 Strategy(parameters=Parameters(costs_bps=10_000)), 10)
-    with pytest.raises(ValueError, match="Modeled options"):
-        execute(_market([1, 2]), [(False, False)] * 2,
-                Strategy(strategy_type="OPTIONS_PUT"), 10)
+    assert execute(_market([1, 2]), [(False, False)] * 2,
+                   Strategy(strategy_type="OPTIONS_PUT"), 10).trades == ()

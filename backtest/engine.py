@@ -4,6 +4,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
 
+from backtest.options import (
+    OPTION_ALLOCATION,
+    OPTION_EXPIRY_SESSIONS,
+    Contract,
+    realized_volatility,
+)
 from backtest.statistics import Metrics, summarize
 from codegen.signals import Signal, compile_strategy, signals
 from dsl.rules import Strategy
@@ -34,6 +40,7 @@ class _Position:
     bar: int
     entry: float
     starting_equity: float
+    contract: Contract | None
 
 
 def _valid_bar(bar: Bar) -> bool:
@@ -49,8 +56,6 @@ def _check_inputs(bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strate
     if any(bar.low > min(bar.open, bar.close) or bar.high < max(bar.open, bar.close)
            or not isfinite(bar.volume) or bar.volume < 0 for bar in bars):
         raise ValueError("Invalid OHLC or volume")
-    if strategy.strategy_type.startswith("OPTIONS_"):
-        raise ValueError("Modeled options are not yet supported by the equity engine")
     parameters = strategy.parameters
     friction = (parameters.costs_bps + parameters.slippage_bps) / 10_000
     if friction >= 1:
@@ -58,13 +63,35 @@ def _check_inputs(bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strate
     return friction
 
 
-def _value(pos: _Position, price: float, friction: float, short: bool, closing: bool) -> float:
+def _open(
+    bar: Bar, index: int, cash: float, volatility: float, kind: str,
+) -> _Position:
+    contract = None
+    price = bar.open
+    if kind.startswith("OPTIONS_"):
+        contract = Contract(price, index + OPTION_EXPIRY_SESSIONS, kind == "OPTIONS_PUT")
+        price = contract.price(price, index, volatility)
+    return _Position(index, price, cash, contract)
+
+
+def _value(
+    pos: _Position, price: float, friction: float, short: bool, closing: bool,
+) -> float:
     exit_cost = friction if closing else 0.0
     if short:
         pnl = 0.5 * (pos.entry * (1 - friction) - price * (1 + exit_cost)) / pos.entry
     else:
-        pnl = price * (1 - exit_cost) / (pos.entry * (1 + friction)) - 1
+        allocation = OPTION_ALLOCATION if pos.contract else 1.0
+        pnl = allocation * (price * (1 - exit_cost) / (pos.entry * (1 + friction)) - 1)
     return max(0.0, pos.starting_equity * (1 + pnl))
+
+
+def _mark(pos: _Position, spot: float, index: int, volatility: float) -> float:
+    return pos.contract.price(spot, index, volatility) if pos.contract else spot
+
+
+def _expired(pos: _Position, index: int) -> bool:
+    return pos.contract is not None and index >= pos.contract.expires
 
 
 def execute(
@@ -73,22 +100,27 @@ def execute(
 ) -> Result:
     """Mark daily, trade at the next open, and liquidate at the terminal close."""
     friction = _check_inputs(bars, flags, strategy)
-    short = strategy.strategy_type == "SHORT_EQUITY"
+    kind = strategy.strategy_type
+    short = kind == "SHORT_EQUITY"
+    volatilities = realized_volatility(bars) if kind.startswith("OPTIONS_") else [0.0] * len(bars)
     trades: list[Trade] = []
     equity = [1.0]
     pos: _Position | None = None
     for index, ((enter, leave), bar) in enumerate(zip(flags[:-1], bars[1:], strict=True), start=1):
         cash = equity[-1]
+        volatility = volatilities[index - 1]
         if pos is None and enter and cash > 0:
-            pos = _Position(index, bar.open, cash)
+            pos = _open(bar, index, cash, volatility, kind)
         elif pos is not None and leave:
-            cash = _value(pos, bar.open, friction, short, closing=True)
+            mark = _mark(pos, bar.open, index, volatility)
+            cash = _value(pos, mark, friction, short, closing=True)
             trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
             pos = None
         if pos is not None:
-            cash = _value(pos, bar.close, friction, short, closing=False)
-            if cash == 0 or (liquidate_at_end and index == len(bars) - 1):
-                cash = _value(pos, bar.close, friction, short, closing=True)
+            mark = _mark(pos, bar.close, index, volatility)
+            cash = _value(pos, mark, friction, short, closing=False)
+            if cash == 0 or _expired(pos, index) or (liquidate_at_end and index == len(bars) - 1):
+                cash = _value(pos, mark, friction, short, closing=True)
                 trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
                 pos = None
         equity.append(cash)
