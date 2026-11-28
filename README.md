@@ -38,6 +38,8 @@ Request 20 calendar years of adjusted daily Yahoo Finance history for Reliance.
 
 `--years` explicitly selects Yahoo Finance and stops if the source cannot cover the requested window. Use `--end-date 2026-11-28` to reproduce the window ending November 27, 2026. The end date is exclusive. Check **Data Sources** for the actual dates returned.
 
+`& $python -m scripts.swing_study --end-date 2026-11-28` runs the confirmed-swing EMA9/EMA25 study on Reliance. The study logs the window search, compares it with ungated crossovers, and writes a Markdown report and development signal CSV under `reports_output/swing-reliance/`.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.

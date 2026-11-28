@@ -12,7 +12,7 @@ from backtest.options import (
 )
 from backtest.statistics import Metrics, summarize
 from codegen.signals import Signal, compile_strategy, signals
-from dsl.rules import Strategy, StrategyType
+from dsl.rules import Parameters, Strategy, StrategyType
 from research_engine.indicators import Bar
 
 
@@ -161,3 +161,33 @@ def execute(
 def run_backtest(strategy: Strategy, bars: Sequence[Bar], seed: int = 42) -> Result:
     """Compile validated rules and execute their daily signals."""
     return execute(bars, signals(compile_strategy(strategy), bars), strategy, seed)
+
+
+def execute_reversals(
+    bars: Sequence[Bar], directions: Sequence[int], parameters: Parameters | None = None,
+) -> Result:
+    """Switch exposure at the following open on a nonzero signed signal."""
+    strategy = Strategy(parameters=parameters or Parameters())
+    friction = _check_inputs(bars, strategy)
+    if len(bars) != len(directions) or any(direction not in (-1, 0, 1) for direction in directions):
+        raise ValueError("Prices and signed signals must align")
+    equity = [1.0]
+    trades: list[Trade] = []
+    pos: _Position | None = None
+    side = 0
+    for index, (signal, bar) in enumerate(zip(directions[:-1], bars[1:], strict=True), start=1):
+        cash = equity[-1]
+        if signal and signal != side:
+            if pos is not None:
+                cash = _value(pos, bar.open, friction, side < 0, closing=True)
+                trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
+            pos = _Position(index, bar.open, cash, None) if cash > 0 else None
+            side = signal if pos else 0
+        if pos is not None:
+            cash = _value(pos, bar.close, friction, side < 0, closing=False)
+            if cash == 0 or index == len(bars) - 1:
+                cash = _value(pos, bar.close, friction, side < 0, closing=True)
+                trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
+                pos, side = None, 0
+        equity.append(cash)
+    return Result(tuple(equity), tuple(trades), summarize(equity, [t.net_return for t in trades]), 42)
