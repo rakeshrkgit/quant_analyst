@@ -12,7 +12,9 @@ title: Research analyst tasks
 - [x] Phase 4b, REQ-006. Add causal modeled calls and puts and verify price, expiry and model assumptions.
 - [x] Phase 4c, REQ-008. Verify deterministic synthetic OHLCV, authorized online adapter and cache provenance.
 - [x] Phase 4d, REQ-007. Persist and reload research outputs in SQLite.
-- [ ] Phase 5, REQ-011–015. Protect the holdout, log trial evaluation and verify statistical resampling.
+- [x] Phase 5a, REQ-012, REQ-015. Persist trial attempts and protect each lineage's final holdout across concurrent calls.
+- [ ] Phase 5b, REQ-011–012. Implement rolling training/test windows and reserve the final 30%.
+- [ ] Phase 5c, REQ-013–015. Verify Monte Carlo, bootstrap intervals, and best-of-N adjustment.
 - [ ] Phase 6, REQ-009–010. Match benchmark windows, exposure and costs and verify rankings.
 - [ ] Phase 7, REQ-016–019. Compute evidence gates, risk, overfit reasons and research suggestions.
 - [ ] Phase 8, REQ-020. Verify report exports and disclosures.
