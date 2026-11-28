@@ -1,0 +1,11 @@
+All checks passed!
+Success: no issues found in 3 source files
+.                                                                        [100%]
+1 passed in 0.15s
+Name                  Stmts   Miss Branch BrPart  Cover   Missing
+-----------------------------------------------------------------
+scripts\__init__.py       0      0      0      0   100%
+scripts\metrics.py       40      1      8      1    96%   87
+-----------------------------------------------------------------
+TOTAL                    40      1      8      1    96%
+C:\Users\rakes\OneDrive\Documents\ChatGPT\quant_analyst\METRICS.md

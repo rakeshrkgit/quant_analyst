@@ -1,0 +1,13 @@
+---
+type: Decision Log
+title: Engineering decisions
+---
+# Engineering Decisions
+
+| Date | Question | Options | Choice and reason |
+|---|---|---|---|
+| 2026-11-28 | How to handle ambiguity and review? | Earlier interactive contributor guide with parallel agents, or current sole-owner instruction | Use the current non-interactive single-owner loop. Record decisions here and verify with tests and self-review. |
+| 2026-11-28 | Which runtime and packages? | Installed isolated toolchain, or new libraries and services | Use the preverified Windows Python 3.13 environment with a Python 3.11+ floor. NumPy/pandas serve vectorized math and daily frames, Pydantic (already installed via FastAPI) defines the DSL, FastAPI/Uvicorn serve the UI/API, Plotly and ReportLab cover exports, yfinance remains optional, and existing pytest/coverage/Ruff/mypy/pre-commit support verification. SQLite is built in. |
+| 2026-11-28 | What to do when provider authorization is unavailable? | Attempt automated requests, or use offline fallback pending authorized provider configuration | Use seeded synthetic data and keep provider activation conditional on permitted access. Clearly label provenance and lack of real-market evidence. |
+| 2026-11-28 | Which front end and parser? | Next.js and external LLM, or server HTML and rule parsing | Use FastAPI-served HTML and deterministic parsing. Both satisfy the offline baseline without extra toolchains or credentials. |
+| 2026-11-28 | How to archive the request? | Edit for Markdown formatting, or preserve the supplied text | Preserve the source user message in SYSTEM_PROMPT.md. Its exact-text requirement takes precedence over OKF frontmatter. |

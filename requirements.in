@@ -1,0 +1,17 @@
+# Research engine and optional online data provider
+numpy
+pandas
+yfinance
+
+# API and reports
+fastapi
+uvicorn
+plotly
+reportlab
+
+# Development and verification
+pytest
+coverage
+ruff
+mypy
+pre-commit

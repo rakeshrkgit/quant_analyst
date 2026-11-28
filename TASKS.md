@@ -1,0 +1,16 @@
+---
+type: Task Register
+title: Research analyst tasks
+---
+# Tasks
+
+- [x] Phase 1, REQ-024. Bootstrap repo and verify local quality gate with tooling tests.
+- [ ] Phase 2, REQ-001, REQ-003, REQ-005, REQ-007. Prove the fixed EMA idea, DSL, code, next-open fill, metrics path offline.
+- [ ] Phase 3, REQ-001–004. Implement remaining grammar, typed DSL validation and indicators with invalid and causal fixtures.
+- [ ] Phase 4, REQ-005–008. Verify full metrics, simulated calls and puts, short sizing, persistence and the offline/provider data boundary.
+- [ ] Phase 5, REQ-011–015. Protect the holdout, log trial evaluation and verify statistical resampling.
+- [ ] Phase 6, REQ-009–010. Match benchmark windows, exposure and costs and verify rankings.
+- [ ] Phase 7, REQ-016–019. Compute evidence gates, risk, overfit reasons and research suggestions.
+- [ ] Phase 8, REQ-020. Verify report exports and disclosures.
+- [ ] Phase 9, REQ-021–023. Verify timed demo, fixtures, API and UI Downloads.
+- [ ] Phase 10, REQ-024. Verify requirements, publish local evidence pack and finalize reproduction docs.

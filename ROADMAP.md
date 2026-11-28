@@ -1,0 +1,18 @@
+---
+type: Roadmap
+title: Build phases
+---
+# Build Phases
+
+| Phase | Exit criterion |
+|---|---|
+| 1. Project brain and CI | Complete locally. Requirements, handoff, workflow and local quality gate exist. |
+| 2. Vertical slice | Fixed EMA strategy crosses DSL, code generation, execution and metrics in an end-to-end test. |
+| 3. Rule layer | Supported indicators, strategy grammar, validation and restricted execution pass acceptance tests. |
+| 4. Backtest | Equity and modeled options use documented fills, costs and sizing. Metrics and runs persist. |
+| 5. Validation | Walk-forward, protected holdout, trial ledger, Monte Carlo and bootstrap pass integrity tests. |
+| 6. Benchmarks | Same-period comparisons and matched seeded baselines pass arithmetic and ranking tests. |
+| 7. Intelligence | Overfit, risk and improvement stages flag documented fixture cases. |
+| 8. Reports | Markdown, HTML and PDF render verified metrics, disclosures and charts. |
+| 9. Demo, API and UI | Timed offline demo and report download work through normal entry points. |
+| 10. Evidence and audit | All remaining acceptance checks pass and the evidence pack is reproducible. |
