@@ -19,3 +19,4 @@ title: Build state
 - The Market Context Monitor archives adjusted Yahoo closes and derives its diagnostics from point-in-time observations. The official NSE Bhavcopy MCP endpoint supplied exchange-wide breadth for 2026-11-27 in the local verification.
 - The Daily Research Desk can join exchange breadth by exact session and an explicit as-of cutoff. See the README for refresh and replay commands.
 - Live option chains, FII/DII flows and point-in-time NIFTY 100 membership still require authorized source records.
+- The NSE Data Explorer covers the Bhavcopy and cash-market research catalogs with on-demand forms and source-stamped exports. Local live checks returned responses for all 41 allowlisted data tools.

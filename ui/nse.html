@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSE Data Explorer</title>
+<style>
+  body { margin:0; background:#f2f5f4; color:#142b28; font:16px system-ui,sans-serif }
+  main { width:min(1180px,calc(100% - 2rem)); margin:2rem auto }
+  a { color:#125f51 } h1 { font-size:clamp(2rem,5vw,3rem); margin:.4em 0 }
+  section, form { background:white; border:1px solid #cbd9d5; padding:1.15rem; border-radius:.65rem; margin:1rem 0 }
+  label { display:grid; gap:.35rem; min-width:0 } input,select,button { font:inherit; padding:.5rem; max-width:100% }
+  button { background:#125f51; color:white; border:0; border-radius:.35rem; margin:.9rem .5rem 0 0 }
+  button:disabled { opacity:.55 } small { color:#47615b }
+  .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:1rem; margin-top:1rem }
+  .scroll { overflow:auto } table { border-collapse:collapse; width:100%; text-align:left }
+  th,td { padding:.45rem; border-bottom:1px solid #dce6e3; vertical-align:top }
+  pre { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
+  #filters { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)) }
+</style>
+<main>
+  <a href="/market-context">Market Context Monitor</a>
+  <h1>NSE Data Explorer</h1>
+  <p>Research output only. Not investment advice. Cash-market quotes can be delayed.</p>
+  <form id="form">
+    <div id="filters">
+      <label>Source<select id="server"><option value="bhavcopy">Bhavcopy · end of day</option>
+        <option value="cash-market">Cash market · snapshots and quotes</option></select></label>
+      <label>Research tool<select id="tool" required></select></label>
+    </div>
+    <p id="description"></p>
+    <div id="fields" class="fields"></div>
+    <button id="run" disabled>Fetch NSE data</button>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="results" hidden>
+    <h2 id="title">Results</h2>
+    <p id="provenance"></p>
+    <div id="history-chart" hidden></div>
+    <div id="data"></div>
+    <details><summary>Raw provider response</summary><pre id="raw"></pre></details>
+    <button id="download" type="button">Download JSON</button>
+  </section>
+</main>
+<script defer src="/market-context/plotly.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const readable = key => key.replace(/^(cm_|nse_)?get_/, "").replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
+  let catalog = [], response, generation = 0;
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - 1);
+  while ([0,6].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() - 1);
+  const end = date.toISOString().slice(0,10);
+  date.setUTCDate(date.getUTCDate() - 30);
+  const defaults = {
+    date:end, endDate:end, toDate:end, fromDate:date.toISOString().slice(0,10), symbol:"RELIANCE",
+    symbols:"RELIANCE, TCS, INFY", indexNames:"NIFTY 50, NIFTY BANK", indexName:"NIFTY 50", query:"TATA",
+    n:10, limit:10, days:30, months:3, direction:"gain", period:"1D", scope:"equity",
+    group:"sectoral", sortBy:"value", index:"gainers"
+  };
+  function add(parent, tag, value) {
+    const node = document.createElement(tag);
+    if (value !== undefined) node.textContent = value;
+    parent.append(node); return node;
+  }
+  function fields() {
+    $("fields").replaceChildren();
+    const tool = catalog.find(item => item.name === $("tool").value);
+    $("run").disabled = !tool;
+    $("description").textContent = tool?.description?.split(/\n\s*SEBI Disclaimer/i)[0] || "";
+    if (!tool) return;
+    for (const [key, schema] of Object.entries(tool.inputSchema.properties || {})) {
+      const label = add($("fields"), "label", readable(key));
+      const input = add(label, "input");
+      input.name = key; input.dataset.kind = schema.type;
+      input.type = schema.type === "integer" ? "number" : "text";
+      input.maxLength = 250;
+      input.value = defaults[key] ?? "";
+      if (key === "indexName" && tool.name === "nse_get_market_movers") input.value = "NIFTY";
+      if (schema.type === "integer") { input.min = 0; input.max = 500; input.step = 1; }
+      add(label, "small", [schema.description, schema.type === "array" ? "Separate values with commas." : ""].filter(Boolean).join(" "));
+    }
+  }
+  async function loadCatalog() {
+    const token = ++generation;
+    $("results").hidden = true;
+    $("tool").replaceChildren(); catalog = []; fields();
+    $("status").textContent = "Loading NSE tool catalog…";
+    try {
+      const res = await fetch("/api/nse/" + $("server").value + "/tools");
+      if (!res.ok) throw new Error("NSE catalog unavailable. Try again shortly.");
+      const tools = await res.json();
+      if (token !== generation) return;
+      catalog = tools.sort((a,b) => readable(a.name).localeCompare(readable(b.name)));
+      for (const tool of catalog) $("tool").add(new Option(readable(tool.name), tool.name));
+      $("status").textContent = catalog.length + " market-data tools available for this source.";
+      fields();
+    } catch (error) { if (token === generation) $("status").textContent = error.message; }
+  }
+  const scalar = value => value === null || typeof value !== "object";
+  const show = value => value == null ? "Unavailable" : String(value);
+  function table(parent, rows) {
+    const keys = [...new Set(rows.flatMap(row => Object.keys(row)))];
+    const target = add(add(parent,"div"), "table"); target.parentElement.className = "scroll";
+    const head = target.createTHead().insertRow();
+    for (const key of keys) add(head, "th", readable(key)).scope = "col";
+    const body = target.createTBody();
+    for (const row of rows) {
+      const tr = body.insertRow();
+      for (const key of keys) add(tr, "td", scalar(row[key]) ? show(row[key]) : JSON.stringify(row[key]));
+    }
+  }
+  function render(parent, value, depth = 0) {
+    if (scalar(value)) { add(parent,"p",show(value)); return; }
+    if (depth >= 5) { add(parent,"pre",JSON.stringify(value,null,2)); return; }
+    if (Array.isArray(value)) {
+      if (!value.length) { add(parent,"p","NSE returned no rows."); return; }
+      if (value.every(item => item && typeof item === "object" && !Array.isArray(item))) table(parent,value);
+      else for (const item of value) render(parent,item,depth+1);
+      return;
+    }
+    const primitive = Object.entries(value).filter(([,item]) => scalar(item));
+    if (primitive.length) table(parent,primitive.map(([key,item]) => ({measure:readable(key),value:item})));
+    for (const [key,item] of Object.entries(value)) if (!scalar(item)) {
+      add(parent, "h3", readable(key)); render(parent,item,depth+1);
+    }
+  }
+  function contents(result) {
+    if (result.structuredContent != null) return result.structuredContent;
+    return (result.content || []).filter(item => item.type === "text").map(item => {
+      try { return JSON.parse(item.text); } catch { return item.text; }
+    });
+  }
+  function series(value) {
+    if (Array.isArray(value) && value.length >= 2 && value.every(row =>
+      row && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && typeof row.close === "number")) return value;
+    if (value && typeof value === "object") {
+      for (const child of Object.values(value)) {
+        const found = series(child);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+  function plot(value) {
+    const target = $("history-chart");
+    const rows = series(value);
+    target.hidden = !rows || !window.Plotly;
+    if (target.hidden) return;
+    const ordered = [...rows].sort((a,b) => a.date.localeCompare(b.date));
+    Plotly.react(target,[{x:ordered.map(row=>row.date),y:ordered.map(row=>row.close),mode:"lines",name:"Close"}],
+      {height:310,margin:{l:65,r:20,t:20,b:50},yaxis:{title:"Provider close"}},{responsive:true,displaylogo:false});
+  }
+  $("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const token = ++generation, server = $("server").value, name = $("tool").value;
+    const args = {};
+    for (const input of $("fields").querySelectorAll("input")) {
+      if (input.dataset.kind === "integer" && input.value === "") continue;
+      args[input.name] = input.dataset.kind === "integer" ? Number(input.value) :
+        input.dataset.kind === "array" ? input.value.split(",").map(s=>s.trim()).filter(Boolean) : input.value.trim();
+    }
+    $("results").hidden = true; $("run").disabled = true; $("status").textContent = "Querying NSE…";
+    try {
+      const res = await fetch("/api/nse/" + server + "/tools/" + name, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({arguments:args})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the entered arguments.");
+      if (token !== generation) return;
+      response = data;
+      $("title").textContent = readable(name);
+      $("provenance").textContent = "NSE " + server + " · Retrieved " + data.retrieved_at + " · Use the provider dates to identify the market session.";
+      $("raw").textContent = JSON.stringify(data,null,2);
+      $("data").replaceChildren();
+      const values = contents(data.result);
+      if (Array.isArray(values)) values.forEach(value => render($("data"),value));
+      else render($("data"),values);
+      if (!$("data").children.length) add($("data"),"p","No displayable rows. See the provider response below.");
+      $("results").hidden = false; $("status").textContent = "NSE response received.";
+      plot(values);
+    } catch (error) { if (token === generation) $("status").textContent = error.message; }
+    finally { if (token === generation) $("run").disabled = false; }
+  });
+  $("download").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(response,null,2)],{type:"application/json"}));
+    const link = document.createElement("a");
+    link.href = url; link.download = response.tool + ".json"; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
+  });
+  $("server").addEventListener("change",loadCatalog);
+  $("tool").addEventListener("change", () => { ++generation; $("results").hidden = true; fields(); });
+  loadCatalog();
+</script>
+</html>

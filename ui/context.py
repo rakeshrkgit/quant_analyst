@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from research_engine.context_data import ContextStore
 from research_engine.market_context import build_context
+from research_engine.nse_data import Server, run_tool, tool_catalog
 from research_engine.research_desk import DeskJournal
 
 
@@ -24,9 +25,43 @@ class ContextHypothesis(BaseModel):
     due: date
 
 
+class NSEQuery(BaseModel):
+    """Arguments for one explicitly selected NSE market-data tool."""
+
+    arguments: dict[str, Any] = Field(max_length=20)
+
+
+def _nse_routes() -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/market-context/nse", include_in_schema=False)
+    def explorer() -> FileResponse:
+        return FileResponse(Path(__file__).with_name("nse.html"), media_type="text/html")
+
+    @router.get("/api/nse/{server}/tools")
+    def catalog(server: Server) -> tuple[dict[str, Any], ...]:
+        try:
+            return tool_catalog(server)
+        except (OSError, ValueError) as error:
+            raise HTTPException(502, "NSE tool catalog is temporarily unavailable") from error
+
+    @router.post("/api/nse/{server}/tools/{name}")
+    def query(server: Server, name: str, request: NSEQuery) -> dict[str, Any]:
+        try:
+            data = run_tool(server, name, request.arguments)
+        except OSError as error:
+            raise HTTPException(502, "NSE data is temporarily unavailable") from error
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        return {"source": server, "tool": name, "retrieved_at": datetime.now(timezone.utc), "result": data}
+
+    return router
+
+
 def context_routes(storage: Path) -> APIRouter:
     """Create page, offline diagnostics and journal routes."""
     router = APIRouter()
+    router.include_router(_nse_routes())
 
     @router.get("/market-context", include_in_schema=False)
     def page() -> FileResponse:

@@ -3,17 +3,36 @@
 import json
 from collections.abc import Callable
 from datetime import date, datetime, timezone
-from typing import Any
+from functools import lru_cache
+from time import monotonic
+from typing import Any, Literal
 from urllib.request import Request, urlopen
 
 from research_engine.context_data import ExchangeBreadth
 
 ENDPOINT = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
 PROVIDER = "NSE Bhavcopy MCP"
+Server = Literal["bhavcopy", "cash-market"]
+ENDPOINTS: dict[Server, str] = {"bhavcopy": ENDPOINT, "cash-market": "https://mcp.nseindia.in/cmmkt/mcp"}
+MARKET_TOOLS = {
+    "bhavcopy": frozenset("""
+        get_top_by_volume get_top_movers nse_lookup_symbol get_market_mood get_index_valuation
+        get_market_breadth get_corporate_actions get_index_movers compare_indices get_ltp_by_date
+        get_bulk_quote get_volume_analysis get_stock_history get_index_snapshot get_volatility
+        get_price_performance search_symbols get_stock_vs_index compare_stocks get_index_history
+        moving_average get_52_week_high_low get_index_performance
+    """.split()),
+    "cash-market": frozenset("""
+        cm_get_live_market_data cm_get_equity_stocks nse_get_losers cm_get_call_auction_stocks
+        cm_get_bond_stocks cm_get_live_gainers nse_get_gainers cm_get_data_status cm_get_stock_quote
+        cm_get_closing_bell cm_get_index_quote cm_get_open_bell cm_get_sme_stocks cm_get_market_wrap
+        cm_get_live_losers cm_get_live_indices nse_get_market_movers cm_get_allstocks_status
+    """.split()),
+}
 
 
-def _post(message: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
-    request = Request(ENDPOINT, json.dumps({"jsonrpc": "2.0", **message}).encode(), headers)
+def _post(message: dict[str, Any], headers: dict[str, str], endpoint: str = ENDPOINT) -> dict[str, Any]:
+    request = Request(endpoint, json.dumps({"jsonrpc": "2.0", **message}).encode(), headers)
     with urlopen(request, timeout=12) as response:
         session_id = response.headers.get("Mcp-Session-Id")
         if session_id:
@@ -30,19 +49,26 @@ def _post(message: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
     return result
 
 
-def _call_breadth(session: date) -> dict[str, Any]:
+def _rpc(method: str, params: dict[str, Any], server: Server = "bhavcopy") -> dict[str, Any]:
+    post = _post if server == "bhavcopy" else _cash_post
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-    initialized = _post({"id": 1, "method": "initialize", "params": {
+    initialized = post({"id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-03-26", "capabilities": {},
         "clientInfo": {"name": "quant-analyst", "version": "0.1"},
     }}, headers)
     if initialized.get("protocolVersion") != "2025-03-26":
         raise ValueError("NSE MCP returned an unsupported protocol version")
     headers["MCP-Protocol-Version"] = "2025-03-26"
-    _post({"method": "notifications/initialized"}, headers)
-    reply = _post({"id": 2, "method": "tools/call", "params": {
-        "name": "get_market_breadth", "arguments": {"date": session.isoformat()},
-    }}, headers)
+    post({"method": "notifications/initialized"}, headers)
+    return post({"id": 2, "method": method, "params": params}, headers)
+
+
+def _cash_post(message: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
+    return _post(message, headers, ENDPOINTS["cash-market"])
+
+
+def _call_breadth(session: date) -> dict[str, Any]:
+    reply = _rpc("tools/call", {"name": "get_market_breadth", "arguments": {"date": session.isoformat()}})
     content = reply.get("content")
     if (reply.get("isError") or not isinstance(content, list) or len(content) != 1
             or not isinstance(content[0], dict) or not isinstance(content[0].get("text"), str)):
@@ -51,6 +77,47 @@ def _call_breadth(session: date) -> dict[str, Any]:
     if not isinstance(result, dict):
         raise ValueError("NSE returned an invalid market breadth record")
     return result
+
+
+@lru_cache(maxsize=4)
+def _catalog(server: Server, window: int) -> tuple[dict[str, Any], ...]:
+    reply = _rpc("tools/list", {}, server)
+    items = reply.get("tools")
+    if not isinstance(items, list) or reply.get("nextCursor"):
+        raise ValueError("NSE returned an incomplete tool catalog")
+    return tuple(item for item in items if isinstance(item, dict)
+                 and isinstance(item.get("name"), str) and item["name"] in MARKET_TOOLS[server]
+                 and isinstance(item.get("inputSchema"), dict))
+
+
+def tool_catalog(server: Server) -> tuple[dict[str, Any], ...]:
+    """Return the current allowlisted schemas, refreshed every ten minutes."""
+    return _catalog(server, int(monotonic() // 600))
+
+
+def run_tool(server: Server, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Invoke a read-only NSE market data tool with bounded, schema-checked arguments."""
+    if name not in MARKET_TOOLS[server]:
+        raise ValueError("This NSE tool is unavailable in the dashboard")
+    tool = next((item for item in tool_catalog(server) if item["name"] == name), None)
+    if tool is None:
+        raise ValueError("NSE does not currently list this tool")
+    schema = tool["inputSchema"]
+    properties = schema.get("properties", {})
+    if arguments.keys() - properties.keys() or set(schema.get("required", ())) - arguments.keys():
+        raise ValueError("Provide the fields listed for this tool")
+    for key, value in arguments.items():
+        kind = properties[key].get("type")
+        valid = (kind == "string" and isinstance(value, str) and len(value) <= 250
+                 or kind == "integer" and type(value) is int and 0 <= value <= 500
+                 or kind == "array" and isinstance(value, list) and len(value) <= 50
+                 and all(isinstance(item, str) and len(item) <= 100 for item in value))
+        if not valid:
+            raise ValueError(f"Invalid {kind} argument for {key}")
+    reply = _rpc("tools/call", {"name": name, "arguments": arguments}, server)
+    if reply.get("isError"):
+        raise ValueError("NSE rejected this query or has no data for the requested inputs")
+    return reply
 
 
 def fetch_breadth(

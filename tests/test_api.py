@@ -9,6 +9,7 @@ from starlette.types import ASGIApp, Message
 from research_engine import service
 from research_engine.research_desk import DeskJournal
 from research_engine.service import Sample
+from ui import context
 from ui.app import create_app
 
 
@@ -87,3 +88,19 @@ def test_context_page_and_shared_journal(tmp_path: Path) -> None:
         assert journal.list()[0].id == loads(body)["id"]
         assert journal.list()[0].question == entry["question"]
     assert run(_request(app, "/api/market-context/hypotheses", "POST", dict(entry, due="2026-11-25")))[0] == 422
+
+
+def test_nse_explorer_serves_catalog_and_dated_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = create_app(storage=tmp_path / "runs.sqlite3")
+    monkeypatch.setattr(context, "tool_catalog", lambda server: ({"name": "get_market_breadth"},))
+    monkeypatch.setattr(context, "run_tool", lambda server, name, arguments: {"structuredContent": arguments})
+    status, page = run(_request(app, "/market-context/nse"))
+    assert status == 200 and b"NSE Data Explorer" in page
+    status, body = run(_request(app, "/api/nse/bhavcopy/tools"))
+    assert status == 200 and loads(body)[0]["name"] == "get_market_breadth"
+    status, body = run(_request(app, "/api/nse/bhavcopy/tools/get_market_breadth", "POST",
+                                {"arguments": {"date": "2026-11-27"}}))
+    result = loads(body)
+    assert status == 200 and result["source"] == "bhavcopy" and result["retrieved_at"]
+    assert result["result"]["structuredContent"] == {"date": "2026-11-27"}
+    assert run(_request(app, "/api/nse/another-host/tools"))[0] == 422

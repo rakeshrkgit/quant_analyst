@@ -90,6 +90,8 @@ To include the same archived observation in the Daily Research Desk brief, run
 `& $python -m scripts.research_desk brief --end-date 2026-11-28 --context-as-of ([DateTimeOffset]::UtcNow.ToString("o"))`
 with the same database. The NSE section requires an exact session match and an observation available by the supplied cutoff.
 
+Open [NSE Data Explorer](http://127.0.0.1:8000/market-context/nse) from the monitor to query Bhavcopy and cash-market tools. The explorer uses the live tool schemas to build forms for historical prices, stock and index comparisons, valuations, corporate actions, market movers, breadth, quotes, and instrument lists. It shows provider dates and a separate retrieval timestamp, renders comparable dated close series when available, and lets you download the original result as JSON. Queries run on demand and stay separate from archived as-of briefs. The provider's cache administration functions are outside the research interface.
+
 Import a JSON array following the [working fixture](examples/market_context.json). Supply data you are authorized to store and use.
 
 | Record kind | Required payload beyond common fields |

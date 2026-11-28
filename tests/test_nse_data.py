@@ -57,3 +57,29 @@ def test_official_mcp_call_reaches_brief_with_cutoff(
     assert report["breadth"]["status"] == "missing"
     before = observed - timedelta(seconds=1)
     assert build_context(store.as_of(before), before)["exchange_breadth"]["status"] == "missing"
+
+
+def test_explorer_runs_only_documented_allowlisted_market_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, dict[str, Any], str]] = []
+
+    def rpc(method: str, params: dict[str, Any], server: nse_data.Server) -> dict[str, Any]:
+        calls.append((method, params, server))
+        return {"content": []}
+
+    def catalog(server: nse_data.Server) -> tuple[dict[str, Any], ...]:
+        assert server == "cash-market"
+        return ({"name": "cm_get_stock_quote", "inputSchema": {
+            "properties": {"symbol": {"type": "string"}}, "required": ["symbol"],
+        }},)
+
+    monkeypatch.setattr(nse_data, "tool_catalog", catalog)
+    monkeypatch.setattr(nse_data, "_rpc", rpc)
+    with pytest.raises(ValueError, match="unavailable"):
+        nse_data.run_tool("bhavcopy", "force_gc", {})
+    with pytest.raises(ValueError, match="fields"):
+        nse_data.run_tool("cash-market", "cm_get_stock_quote", {"other": "RELIANCE"})
+    with pytest.raises(ValueError, match="Invalid string"):
+        nse_data.run_tool("cash-market", "cm_get_stock_quote", {"symbol": ["RELIANCE"]})
+    assert calls == []
+    assert nse_data.run_tool("cash-market", "cm_get_stock_quote", {"symbol": "RELIANCE"}) == {"content": []}
+    assert calls == [("tools/call", {"name": "cm_get_stock_quote", "arguments": {"symbol": "RELIANCE"}}, "cash-market")]
