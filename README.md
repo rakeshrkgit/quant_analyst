@@ -26,7 +26,9 @@ If the Windows `python` launcher is unavailable, use the full path to your Pytho
 & $python -m uvicorn ui.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open the [local research UI](http://127.0.0.1:8000) or the [API schema](http://127.0.0.1:8000/docs). Submit an `idea` and optional `seed` to `POST /api/research`. Use the returned links to open or download the reports.
+Open the [local research UI](http://127.0.0.1:8000) or the [API schema](http://127.0.0.1:8000/docs). Enter an NSE scrip such as `RELIANCE.NS` or `NIFTY`. The form requests up to 20 years of available adjusted daily Yahoo Finance data through the previous calendar day in India. The result shows the actual first and last sessions. If Yahoo cannot supply usable data, the request fails with a source error.
+
+For `POST /api/research`, send `idea`, `asset`, and optionally `seed`. Existing callers can omit `asset` to use the symbol in the idea, or NIFTY for an EMA shorthand. Use the returned links to download the reports.
 
 ## Run with real market data
 

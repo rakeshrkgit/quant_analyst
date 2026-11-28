@@ -98,10 +98,10 @@ def _screened(
 
 def run_research(
     idea: str, market: MarketData, storage: Path, *, seed: int = 42,
-    selection_touched_oos: bool = False,
+    selection_touched_oos: bool = False, asset_override: str | None = None,
 ) -> Research:
     """Evaluate the fixed submitted idea, logging nearby development-only trials."""
-    strategy = parse_idea(idea)
+    strategy = parse_idea(idea, asset_override=asset_override)
     if strategy.asset != market.asset:
         raise ValueError("The idea's asset must match the supplied market")
     source = generate(strategy)

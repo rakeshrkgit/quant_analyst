@@ -1,4 +1,5 @@
 from asyncio import run
+from dataclasses import replace
 from datetime import date
 from json import dumps, loads
 from pathlib import Path
@@ -7,6 +8,7 @@ import pytest
 from starlette.types import ASGIApp, Message
 
 from research_engine import service
+from research_engine.market_data import YahooProvider, synthetic_market
 from research_engine.research_desk import DeskJournal
 from research_engine.service import Sample
 from ui import app as web_app
@@ -71,6 +73,26 @@ def test_api_rejects_unsupported_ideas_and_formats(tmp_path: Path) -> None:
     assert code == 422 and b"supported" in body
     code, _ = run(_request(app, "/reports/1/sqlite3"))
     assert code == 422
+
+
+def test_selected_symbol_requires_real_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fetch(self: YahooProvider, asset: str, start: date, end: date, *, require_full_history: bool) -> object:
+        assert not require_full_history and start.year == end.year - 20
+        if asset == "MISSING.NS":
+            raise ValueError("missing")
+        assert asset == "RELIANCE.NS"
+        return replace(synthetic_market(asset, date(2025, 12, 31), 320, 42),
+                       synthetic=False, provider="Yahoo fixture")
+
+    monkeypatch.setattr(YahooProvider, "fetch_range", fetch)
+    app = create_app(tmp_path / "out", storage=tmp_path / "runs.sqlite3")
+    status, body = run(_request(app, "/api/research", "POST", {"idea": "EMA9 > EMA25", "asset": "reliance"}))
+    assert status == 200 and loads(body)["asset"] == "RELIANCE.NS" and not loads(body)["synthetic"]
+    status, _ = run(_request(app, "/api/research", "POST", {"idea": "EMA9 > EMA25", "asset": "MISSING"}))
+    assert status == 503
+    status, _ = run(_request(app, "/api/research", "POST",
+                             {"idea": "Buy NIFTY when RSI < 30; exit when RSI > 65", "asset": "RELIANCE"}))
+    assert status == 422
 
 
 def test_alternate_database_does_not_serve_default_database_reports(

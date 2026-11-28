@@ -1,5 +1,8 @@
 """Serve the local research UI and exclusively expose completed report artifacts."""
 
+import re
+from calendar import monthrange
+from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
@@ -8,6 +11,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from dsl.rules import parse_idea, validate
+from research_engine.context_data import IST
+from research_engine.market_data import MarketData, YahooProvider
 from research_engine.service import (
     DEFAULT_CACHE,
     DEFAULT_OUTPUT,
@@ -25,6 +31,7 @@ class IdeaRequest(BaseModel):
     """A supported research idea and reproducible evaluation seed."""
 
     idea: str = Field(min_length=1, max_length=2000)
+    asset: str | None = Field(default=None, min_length=1, max_length=32)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
 
 
@@ -32,6 +39,9 @@ class RunSummary(BaseModel):
     """Evidence status and the authorized report URLs for one run."""
 
     run_id: int
+    asset: str
+    first_session: date
+    last_session: date
     provider: str
     synthetic: bool
     grade: str
@@ -39,6 +49,31 @@ class RunSummary(BaseModel):
     overfit_score: int
     trade_count: int
     downloads: dict[ReportFormat, str]
+
+
+def _selected_asset(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip().upper()
+    if text in {"NIFTY", "NIFTY 50", "^NSEI"}:
+        return "NIFTY"
+    if not re.fullmatch(r"[A-Z0-9&-]+(?:\.NS)?", text):
+        raise ValueError("Enter NIFTY or an NSE equity symbol such as RELIANCE.NS")
+    return text if text.endswith(".NS") else text + ".NS"
+
+
+def _real_market(asset: str) -> MarketData:
+    end = datetime.now(IST).date()
+    year = end.year - 20
+    start = date(year, end.month, min(end.day, monthrange(year, end.month)[1]))
+    try:
+        market = YahooProvider().fetch_range(asset, start, end, require_full_history=False)
+        if market.synthetic or market.asset != asset:
+            raise ValueError("Mismatched market history")
+        return market
+    except (ValueError, OSError) as error:
+        raise HTTPException(503, f"Adjusted Yahoo Finance history is unavailable for {asset}. "
+                            "Check the symbol or try again later.") from error
 
 
 def create_app(
@@ -59,13 +94,21 @@ def create_app(
     @app.post("/api/research")
     def submit(request: IdeaRequest) -> RunSummary:
         try:
+            selected = _selected_asset(request.asset)
+            strategy = parse_idea(request.idea, asset_override=selected)
+            validity = validate(strategy)
+            if not validity.valid:
+                raise ValueError(validity.reason)
+            market = None if offline else _real_market(strategy.asset)
             research, _ = research_and_export(
                 request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=database,
+                market=market, asset_override=selected,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
         return RunSummary(
-            run_id=research.run_id, provider=research.market.provider,
+            run_id=research.run_id, provider=research.market.provider, asset=research.market.asset,
+            first_session=research.market.dates[0], last_session=research.market.dates[-1],
             synthetic=research.market.synthetic, grade=research.grade,
             benchmark=research.benchmarks.verdict, overfit_score=research.overfit.score,
             trade_count=research.development.metrics.trade_count,

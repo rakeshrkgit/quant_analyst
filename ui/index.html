@@ -15,7 +15,7 @@ section{background:white;border:1px solid #d6e1eb;border-radius:15px;padding:22p
 h2{font-size:1.2rem;margin:0 0 15px;color:#173c58}
 label{display:block;font-weight:650;margin:0 0 7px}
 textarea,input{font:inherit;width:100%;padding:10px;border:1px solid #9dadbd;border-radius:7px;background:#fbfdff;color:#182636}
-textarea{min-height:130px;resize:vertical;line-height:1.4}input{max-width:10rem}
+textarea{min-height:130px;resize:vertical;line-height:1.4}input[type=number]{max-width:10rem}
 .hint,#status{font-size:.9rem;color:#4e6276;line-height:1.45}
 .form-bottom{display:flex;align-items:end;justify-content:space-between;gap:14px}
 button,a.download{font:inherit;font-weight:650;border:0;border-radius:7px;padding:10px 14px}
@@ -40,9 +40,13 @@ footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
     <section>
       <h2>Strategy input</h2>
       <form id="research-form">
+        <label for="asset">NSE scrip</label>
+        <input id="asset" name="asset" type="text" maxlength="32" placeholder="e.g. RELIANCE.NS or NIFTY"
+               aria-describedby="market-history" required>
+        <p id="market-history" class="hint">Uses up to 20 years of available, adjusted daily Yahoo Finance history.</p>
         <label for="idea">Trading idea</label>
         <textarea id="idea" name="idea" maxlength="2000" required aria-describedby="grammar">EMA50 &gt; EMA200</textarea>
-        <p id="grammar" class="hint"><code>EMA9 &gt; EMA25</code> tests a NIFTY long with <code>EMA9 &lt; EMA25</code> as its exit. For a custom idea, specify both rules. Example: Buy NIFTY when RSI &lt; 30; exit when RSI &gt; 65.</p>
+        <p id="grammar" class="hint"><code>EMA9 &gt; EMA25</code> tests a long on the selected scrip and exits below EMA25. For a custom idea, use the same symbol in both fields. Example: Buy RELIANCE.NS when RSI &lt; 30; exit when RSI &gt; 65.</p>
         <div class="form-bottom">
           <div>
             <label for="seed">Random seed</label>
@@ -77,12 +81,12 @@ form.addEventListener("submit", async (event) => {
   button.disabled = true;
   form.setAttribute("aria-busy", "true");
   details.hidden = true;
-  statusLine.textContent = "Running benchmarks and validation…";
+  statusLine.textContent = "Loading adjusted market history and running validation…";
   try {
     const response = await fetch("/api/research", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idea: form.idea.value, seed: Number(form.seed.value) })
+      body: JSON.stringify({ asset: form.asset.value.trim(), idea: form.idea.value, seed: Number(form.seed.value) })
     });
     const result = await response.json();
     if (!response.ok) {
@@ -90,6 +94,7 @@ form.addEventListener("submit", async (event) => {
     }
     metrics.replaceChildren();
     const fields = [
+      ["Scrip", result.asset], ["Data range", result.first_session + " to " + result.last_session],
       ["Evidence", result.grade], ["Benchmark", result.benchmark],
       ["Overfit risk", result.overfit_score + "/100"],
       ["Development trades", result.trade_count], ["Data source", result.provider]

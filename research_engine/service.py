@@ -44,15 +44,15 @@ def research_storage() -> Path:
 def research_and_export(
     idea: str, output: Path, *, offline: bool = False, cache: Path = DEFAULT_CACHE,
     market: MarketData | None = None, seed: int | None = None, selection_touched_oos: bool = False,
-    storage: Path | None = None,
+    storage: Path | None = None, asset_override: str | None = None,
 ) -> tuple[Research, ReportPaths]:
     """Resolve a daily data input, run research, and export all formats."""
     config = sample_settings()
     chosen_seed = config.seed if seed is None else seed
     if market is None:
-        asset = parse_idea(idea).asset
+        asset = parse_idea(idea, asset_override=asset_override).asset
         market = load_market(asset, config.end, config.sessions, chosen_seed, cache,
                              None if offline else configured_provider())
     result = run_research(idea, market, storage or research_storage(), seed=chosen_seed,
-                          selection_touched_oos=selection_touched_oos)
+                          selection_touched_oos=selection_touched_oos, asset_override=asset_override)
     return result, write_reports(result, output)

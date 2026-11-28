@@ -72,19 +72,21 @@ def _natural_condition(part: str) -> str:
     return part
 
 
-def parse_idea(idea: str) -> Strategy:
+def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
     """Extract asset and direction, then construct DSL from supported idea syntax."""
     text = idea.lower().strip()
     shorthand = re.fullmatch(r"(ema\d+)\s*([<>])\s*(ema\d+)", text)
     if shorthand:
         left, operator, right = shorthand.groups()
         opposite = "<" if operator == ">" else ">"
-        return Strategy(entry_conditions=(f"{left} {operator} {right}",),
+        return Strategy(asset=asset_override or "NIFTY", entry_conditions=(f"{left} {operator} {right}",),
                         exit_conditions=(f"{left} {opposite} {right}",))
     match = _IDEA.fullmatch(text)
     if match is None:
         raise ValueError("Idea does not match the supported daily strategy grammar")
     verb, asset, option, conditions = match.groups()
+    if asset_override is not None and asset.upper() != asset_override:
+        raise ValueError(f"The idea names {asset.upper()}, but the scrip field selects {asset_override}")
     kind: StrategyType = "SHORT_EQUITY" if verb == "short" else "LONG_EQUITY"
     if option:
         if verb == "short":

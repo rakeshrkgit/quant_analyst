@@ -148,7 +148,7 @@ class YahooProvider:
         return self._download(asset, end - timedelta(days=2 * sessions + 20),
                               end + timedelta(days=1), sessions)
 
-    def fetch_range(self, asset: str, start: date, end: date) -> MarketData:
+    def fetch_range(self, asset: str, start: date, end: date, *, require_full_history: bool = True) -> MarketData:
         """Require adjusted daily data covering a requested calendar window."""
         if start >= end:
             raise ValueError("Start date must precede the exclusive end date")
@@ -158,7 +158,7 @@ class YahooProvider:
             raise ValueError(f"Yahoo could not supply adjusted daily prices for {asset}") from error
         first, last = market.dates[0], market.dates[-1]
         slack = timedelta(days=14)
-        if not start <= first <= start + slack or not end - slack <= last < end:
+        if first < start or (require_full_history and first > start + slack) or not end - slack <= last < end:
             raise ValueError(f"Yahoo did not cover the requested date range for {asset}: {first} to {last}")
         return market
 
