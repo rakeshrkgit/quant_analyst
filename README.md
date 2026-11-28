@@ -28,6 +28,16 @@ If the Windows `python` launcher is unavailable, use the full path to your Pytho
 
 Open the [local research UI](http://127.0.0.1:8000) or the [API schema](http://127.0.0.1:8000/docs). Submit an `idea` and optional `seed` to `POST /api/research`. Use the returned links to open or download the reports.
 
+## Run with real market data
+
+Request 20 calendar years of adjusted daily Yahoo Finance history for Reliance.
+
+```powershell
+& $python demo.py --years 20 --idea "Buy RELIANCE.NS when EMA50 > EMA200; exit when EMA50 < EMA200"
+```
+
+`--years` explicitly selects Yahoo Finance and stops if the source cannot cover the requested window. Use `--end-date 2026-11-28` to reproduce the window ending November 27, 2026. The end date is exclusive. Check **Data Sources** for the actual dates returned.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.
@@ -50,7 +60,7 @@ See [architecture](ARCHITECTURE.md), [requirements](REQUIREMENTS.md), [model and
 ## Limitations
 
 - Synthetic prices model regimes, fat tails, and clustered volatility. They use weekday sessions and provide no evidence of real-market performance.
-- Authorized adjusted data can be cached locally. The Yahoo adapter requires explicit enablement with `QUANT_ENABLE_ONLINE_DATA=1` and authorized use. This checkout was verified offline.
+- Use the Yahoo adapter where authorized. `--years` explicitly enables the date-range workflow. The default cache-backed workflow uses `QUANT_ENABLE_ONLINE_DATA=1` to enable downloads.
 - Options use a European pricing proxy, observed volatility, and assumed execution. Option-chain quotes, short borrow costs, liquidity, and intraday execution are outside the modeled scope.
 - A universe built from current index constituents has survivorship bias. Historical point-in-time membership is unavailable in the supplied data. Reports disclose that limitation when present.
 - A trial ledger and Bonferroni adjustment address the recorded search, while unrecorded prior exploration remains outside the correction. Bootstrap intervals can be imprecise when trades are sparse or dependent.

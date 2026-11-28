@@ -93,6 +93,10 @@ def test_yahoo_adapter_maps_adjusted_rows_without_network(monkeypatch: pytest.Mo
     assert isinstance(provider, YahooProvider)
     market = provider.fetch("NIFTY", END, 2)
     assert not market.synthetic and market.dates[-1] == END and market.bars[0].close == 11
+    ranged = provider.fetch_range("NIFTY", date(2025, 12, 30), date(2026, 1, 1))
+    assert ranged == market
+    with pytest.raises(ValueError, match="requested date range"):
+        provider.fetch_range("NIFTY", date(2006, 1, 1), date(2026, 1, 1))
 
 
 def test_invalid_market_shape_is_detected(tmp_path: Path) -> None:

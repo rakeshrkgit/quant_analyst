@@ -145,19 +145,46 @@ class YahooProvider:
 
     def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
         """Download recent daily bars using explicitly adjusted OHLC."""
+        return self._download(asset, end - timedelta(days=2 * sessions + 20),
+                              end + timedelta(days=1), sessions)
+
+    def fetch_range(self, asset: str, start: date, end: date) -> MarketData:
+        """Require adjusted daily data covering a requested calendar window."""
+        if start >= end:
+            raise ValueError("Start date must precede the exclusive end date")
+        try:
+            market = self._download(asset, start, end)
+        except (KeyError, OSError) as error:
+            raise ValueError(f"Yahoo could not supply adjusted daily prices for {asset}") from error
+        first, last = market.dates[0], market.dates[-1]
+        slack = timedelta(days=14)
+        if not start <= first <= start + slack or not end - slack <= last < end:
+            raise ValueError(f"Yahoo did not cover the requested date range for {asset}: {first} to {last}")
+        return market
+
+    def _download(
+        self, asset: str, start: date, end: date, sessions: int | None = None,
+    ) -> MarketData:
         api = import_module("yfinance")
         ticker = "^NSEI" if asset == "NIFTY" else asset
         frame = api.download(
-            ticker, start=end - timedelta(days=2 * sessions + 20), end=end + timedelta(days=1),
+            ticker, start=start, end=end,
             interval="1d", auto_adjust=True, multi_level_index=False, progress=False,
-            threads=False, timeout=5,
+            threads=False, timeout=15 if sessions is None else 5,
         )
+        if frame is None:
+            raise ValueError(f"Yahoo returned no adjusted daily prices for {asset}")
+        prices = frame[["Open", "High", "Low", "Close", "Volume"]].dropna()
+        if sessions is not None:
+            prices = prices.tail(sessions)
         dates = []
         bars = []
-        for row in frame[["Open", "High", "Low", "Close", "Volume"]].dropna().tail(sessions).itertuples():
+        for row in prices.itertuples():
             timestamp, *fields = row
             bars.append(_provider_bar(fields))
             dates.append(date.fromisoformat(str(timestamp)[:10]))
+        if len(dates) < 2:
+            raise ValueError(f"Yahoo returned fewer than two adjusted daily bars for {asset}")
         return MarketData(asset, tuple(dates), tuple(bars), "Yahoo Finance via yfinance",
                           "Provider adjusted daily OHLC (auto_adjust=True)", False)
 

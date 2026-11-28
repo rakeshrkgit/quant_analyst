@@ -1,11 +1,13 @@
 """Run one fully reproducible quantitative research analysis and export it."""
 
 from argparse import ArgumentParser
+from datetime import date
 from pathlib import Path
 
+from dsl.rules import parse_idea
 from examples.fixtures import engineered_market, load_fixtures
 from reports.content import NOTICE
-from research_engine.market_data import SYNTHETIC_BANNER
+from research_engine.market_data import SYNTHETIC_BANNER, YahooProvider
 from research_engine.service import (
     DEFAULT_CACHE,
     DEFAULT_IDEA,
@@ -24,9 +26,15 @@ def main() -> None:
     ideas.add_argument("--idea", default=DEFAULT_IDEA, help="Supported plain-English strategy idea.")
     ideas.add_argument("--bad", action="store_true", help="Run the deliberately overfit fixture.")
     parser.add_argument("--offline", action="store_true", help="Use only a local cache or synthetic input.")
+    parser.add_argument("--years", type=int, choices=(10, 20), help="Require real daily Yahoo Finance data.")
+    parser.add_argument("--end-date", type=date.fromisoformat, help="Exclusive end for --years (YYYY-MM-DD).")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Report and ledger directory.")
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Adjusted-price cache directory.")
     args = parser.parse_args()
+    if args.years and (args.offline or args.bad):
+        parser.error("--years requires online market data and cannot be combined with --offline or --bad")
+    if args.end_date and not args.years:
+        parser.error("--end-date requires --years")
     market = None
     idea = args.idea
     output = args.output
@@ -40,6 +48,11 @@ def main() -> None:
         path = research_storage()
         storage = path.with_name(path.stem + "-demo-bad.sqlite3")
     try:
+        if args.years:
+            end = args.end_date or date.today()
+            day = 28 if end.month == 2 and end.day == 29 else end.day
+            start = date(end.year - args.years, end.month, day)
+            market = YahooProvider().fetch_range(parse_idea(idea).asset, start, end)
         result, paths = research_and_export(
             idea, output, offline=args.offline, cache=args.cache, market=market, storage=storage,
         )
