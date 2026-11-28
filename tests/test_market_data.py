@@ -1,0 +1,107 @@
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from research_engine import market_data
+from research_engine.market_data import (
+    MarketData,
+    YahooProvider,
+    load_market,
+    synthetic_market,
+)
+
+END = date(2025, 12, 31)
+
+
+class MockProvider:
+    def __init__(self) -> None:
+        self.requests = 0
+
+    def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
+        self.requests += 1
+        sample = synthetic_market(asset, end, sessions, seed=11)
+        return MarketData(asset, sample.dates, sample.bars, "test provider", "adjusted OHLC", False)
+
+
+class UnavailableProvider:
+    def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
+        raise OSError("network unavailable")
+
+
+def test_synthetic_seed_price_schema_and_session_order() -> None:
+    sample = synthetic_market("NIFTY", END, 512, seed=42)
+    assert sample == synthetic_market("NIFTY", END, 512, seed=42)
+    assert sample.bars != synthetic_market("NIFTY", END, 512, seed=43).bars
+    assert sample.synthetic
+    assert sample.dates[-1] == END and len(sample.dates) == 512
+    assert all(day.weekday() < 5 for day in sample.dates)
+    assert sorted(set(sample.dates)) == list(sample.dates)
+    assert all(0 < bar.low <= min(bar.open, bar.close) <= max(bar.open, bar.close) <= bar.high
+               and bar.volume > 0 for bar in sample.bars)
+
+
+def test_cache_replays_real_provenance_offline(tmp_path: Path) -> None:
+    online = MockProvider()
+    live = load_market("RELIANCE.NS", END, 40, 42, tmp_path, online)
+    assert online.requests == 1
+    assert live.provider == "test provider"
+    assert live.adjustment == "adjusted OHLC"
+    assert not live.synthetic
+    offline = load_market("RELIANCE.NS", END, 40, 99, tmp_path)
+    assert offline == live
+    assert load_market("RELIANCE.NS", END, 40, 99, tmp_path, online) == live
+    assert online.requests == 1
+
+
+def test_provider_failure_and_corrupt_cache_fall_back(tmp_path: Path) -> None:
+    load_market("NIFTY", END, 20, 9, tmp_path, MockProvider())
+    next(tmp_path.glob("*.json")).write_text("invalid data")
+    fallback = load_market("NIFTY", END, 20, 9, tmp_path, UnavailableProvider())
+    assert fallback == synthetic_market("NIFTY", END, 20, seed=9)
+    assert load_market("RELIANCE.NS", END, 20, 9, tmp_path) != fallback
+
+
+def test_yahoo_adapter_maps_adjusted_rows_without_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Frame:
+        def __getitem__(self, columns: list[str]) -> "Frame":
+            assert columns == ["Open", "High", "Low", "Close", "Volume"]
+            return self
+
+        def dropna(self) -> "Frame":
+            return self
+
+        def tail(self, sessions: int) -> "Frame":
+            assert sessions == 2
+            return self
+
+        def itertuples(self) -> list[tuple[str, int, int, int, int, int]]:
+            return [("2025-12-30", 10, 12, 9, 11, 100),
+                    ("2025-12-31", 11, 12, 10, 12, 120)]
+
+    def download(ticker: str, **kwargs: object) -> Frame:
+        assert ticker == "^NSEI"
+        assert kwargs["auto_adjust"] is True and kwargs["interval"] == "1d"
+        return Frame()
+
+    monkeypatch.setattr(market_data, "import_module", lambda _: SimpleNamespace(download=download))
+    monkeypatch.delenv("QUANT_ENABLE_ONLINE_DATA", raising=False)
+    assert market_data.configured_provider() is None
+    monkeypatch.setenv("QUANT_ENABLE_ONLINE_DATA", "1")
+    provider = market_data.configured_provider()
+    assert isinstance(provider, YahooProvider)
+    market = provider.fetch("NIFTY", END, 2)
+    assert not market.synthetic and market.dates[-1] == END and market.bars[0].close == 11
+
+
+def test_invalid_market_shape_is_detected(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="two"):
+        load_market("NIFTY", END, 1, 5, tmp_path)
+    with pytest.raises(ValueError, match="two"):
+        synthetic_market("NIFTY", END, 1, 5)
+    sample = synthetic_market("NIFTY", END, 2, 5)
+    with pytest.raises(ValueError, match="align"):
+        MarketData("NIFTY", (), sample.bars, "test", "none", True)
+    with pytest.raises(ValueError, match="chronological"):
+        MarketData("NIFTY", sample.dates[::-1], sample.bars, "test", "none", True)
