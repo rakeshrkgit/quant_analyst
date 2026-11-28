@@ -1,0 +1,37 @@
+{
+  "notice": "Research output only. Not investment advice.",
+  "data_status": "SYNTHETIC DATA - results are not evidence of real-market performance.",
+  "seed": 42,
+  "asset": "NIFTY",
+  "start": "2012-08-02",
+  "end": "2021-12-22",
+  "benchmarks": {
+    "buy_and_hold": {
+      "cagr": 0.1457844448938339,
+      "total_return": 2.7529882630623406,
+      "annual_return": 0.24720206485908627,
+      "win_rate": 1.0,
+      "profit_factor": null,
+      "sharpe": 0.5219427225895734,
+      "sortino": 0.7902936062171497,
+      "max_drawdown": 0.560985177130451,
+      "mar": 0.2598721870683819,
+      "average_trade": 2.7529882630623406,
+      "trade_count": 1
+    },
+    "buy_and_hold_context": false,
+    "ema": null,
+    "ema_note": "N/A (same strategy)",
+    "random_runs": 1000,
+    "sharpe_percentile": 20.5,
+    "cagr_percentile": 14.3,
+    "random_median_cagr": 0.06848501499551407,
+    "random_median_sharpe": 0.3653362379361066,
+    "random_p": 0.8571428571428571,
+    "assessment": {
+      "return_improved": false,
+      "risk_adjusted_improved": false,
+      "verdict": "Inconclusive"
+    }
+  }
+}

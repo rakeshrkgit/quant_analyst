@@ -11,7 +11,7 @@ title: Build phases
 | 3. Rule layer | Complete. The daily comparison grammar, supported indicators and restricted execution pass local tests. |
 | 4. Backtest | Complete. Equity and modeled options use documented fills, costs and sizing, and runs persist in SQLite. |
 | 5. Validation | Complete at component level. Walk-forward, protected holdout, trial ledger, Monte Carlo and bootstrap pass integrity tests. |
-| 6. Benchmarks | Same-period comparisons and matched seeded baselines pass arithmetic and ranking tests. |
+| 6. Benchmarks | Complete. Same-period comparisons and matched seeded baselines pass arithmetic and ranking tests. |
 | 7. Intelligence | Overfit, risk and improvement stages flag documented fixture cases. |
 | 8. Reports | Markdown, HTML and PDF render verified metrics, disclosures and charts. |
 | 9. Demo, API and UI | Timed offline demo and report download work through normal entry points. |

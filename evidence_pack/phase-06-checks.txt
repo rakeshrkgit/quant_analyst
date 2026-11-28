@@ -1,0 +1,30 @@
+All checks passed!
+Success: no issues found in 33 source files
+................................................................         [100%]
+64 passed in 6.77s
+Name                             Stmts   Miss Branch BrPart  Cover   Missing
+----------------------------------------------------------------------------
+backtest\__init__.py                 0      0      0      0   100%
+backtest\engine.py                  87      0     22      0   100%
+backtest\options.py                 34      0      4      0   100%
+backtest\statistics.py              44      0      2      0   100%
+backtest\store.py                   40      0      4      0   100%
+benchmarks\__init__.py               0      0      0      0   100%
+benchmarks\comparison.py           116      1     26      2    98%   112->114, 116
+codegen\__init__.py                  0      0      0      0   100%
+codegen\signals.py                  41      0      4      0   100%
+dsl\__init__.py                      0      0      0      0   100%
+dsl\rules.py                       127      0     54      1    99%   116->118
+research_engine\__init__.py          0      0      0      0   100%
+research_engine\indicators.py       77      0     32      0   100%
+research_engine\market_data.py     118      4     28      3    95%   128->132, 137-138, 168, 170
+research_engine\vertical.py         30      0      6      0   100%
+scripts\__init__.py                  0      0      0      0   100%
+scripts\metrics.py                  40      1      8      1    96%   87
+validation\__init__.py               0      0      0      0   100%
+validation\ledger.py                52      1      8      1    97%   89
+validation\resampling.py            69      0     20      0   100%
+validation\windows.py               37      0      8      0   100%
+----------------------------------------------------------------------------
+TOTAL                              912      7    226      8    99%
+C:\Users\rakes\OneDrive\Documents\ChatGPT\quant_analyst\METRICS.md

@@ -1,0 +1,159 @@
+"""Compare same-period return and risk-adjusted performance against baselines."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from random import Random
+from statistics import median
+from typing import Literal
+
+from backtest.engine import Result, execute, run_backtest
+from backtest.options import OPTION_EXPIRY_SESSIONS
+from backtest.statistics import Metrics
+from codegen.signals import Signal
+from dsl.rules import ENTRY, EXIT, Strategy, parse_comparison
+from research_engine.indicators import Bar
+
+Verdict = Literal["Outperforms", "Inconclusive", "Underperforms"]
+RANDOM_RUNS = 1000
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """Direction of the return and Sharpe comparisons and joint verdict."""
+
+    return_improved: bool
+    risk_adjusted_improved: bool
+    verdict: Verdict
+
+
+@dataclass(frozen=True)
+class Benchmarks:
+    """Comparable results and the empirical random-entry tail probability."""
+
+    buy_and_hold: Metrics
+    buy_and_hold_context: bool
+    ema: Metrics | None
+    ema_note: str
+    random_runs: int
+    sharpe_percentile: float
+    cagr_percentile: float
+    random_median_cagr: float
+    random_median_sharpe: float
+    random_p: float
+    assessment: Assessment
+
+    @property
+    def verdict(self) -> Verdict:
+        """Return the computed joint verdict."""
+        return self.assessment.verdict
+
+
+def assess(
+    observed: Metrics, reference: Metrics, sharpe_percentile: float, cagr_percentile: float,
+) -> Assessment:
+    """Require both comparable metrics and both empirical ranks to agree."""
+    returns = observed.cagr - reference.cagr
+    risk = observed.sharpe - reference.sharpe
+    epsilon = 1e-12
+    verdict: Verdict = "Inconclusive"
+    if min(returns, risk) > epsilon and min(sharpe_percentile, cagr_percentile) >= 95:
+        verdict = "Outperforms"
+    if max(returns, risk) < -epsilon and max(sharpe_percentile, cagr_percentile) <= 5:
+        verdict = "Underperforms"
+    return Assessment(returns > epsilon, risk > epsilon, verdict)
+
+
+def random_schedule(
+    durations: Sequence[int], sessions: int, rng: Random,
+) -> tuple[tuple[int, int], ...]:
+    """Shuffle durations and sample an ordered fit over disjoint fill intervals."""
+    if sessions < 2 or any(duration < 0 for duration in durations) or durations.count(0) > 1:
+        raise ValueError("Trade durations cannot fit in the sample")
+    terminal = 0 in durations
+    spans = [duration + 1 for duration in durations if duration]
+    rng.shuffle(spans)
+    count = len(spans)
+    slack = sessions - 1 - sum(spans) - terminal
+    if slack < 0:
+        raise ValueError("Trade durations cannot fit in the sample")
+    separators = sorted(rng.sample(range(slack + count), count))
+    cursor = 1
+    prior = -1
+    schedule = []
+    for span, separator in zip(spans, separators, strict=True):
+        cursor += separator - prior - 1
+        schedule.append((cursor, cursor + span - 1))
+        cursor += span
+        prior = separator
+    if terminal:
+        schedule.append((sessions - 1, sessions - 1))
+    return tuple(schedule)
+
+
+def _flags(spans: Sequence[tuple[int, int]], sessions: int, options: bool) -> list[Signal]:
+    flags = [(False, False)] * sessions
+    for start, end in spans:
+        flags[start - 1] = (True, False)
+        if end > start and (not options or end - start != OPTION_EXPIRY_SESSIONS):
+            flags[end - 1] = (False, True)
+    return flags
+
+
+def _random_results(strategy: Strategy, bars: Sequence[Bar], observed: Result) -> list[Metrics]:
+    rng = Random(observed.seed)
+    durations = sorted(trade.exit_bar - trade.entry_bar for trade in observed.trades)
+    if not durations:
+        return [observed.metrics] * RANDOM_RUNS
+    options = strategy.strategy_type.startswith("OPTIONS_")
+    matched = []
+    for _ in range(2 * RANDOM_RUNS):
+        schedule = random_schedule(durations, len(bars), rng)
+        alternative = execute(bars, _flags(schedule, len(bars), options), strategy, observed.seed)
+        if sorted(trade.exit_bar - trade.entry_bar for trade in alternative.trades) == durations:
+            matched.append(alternative.metrics)
+        if len(matched) == RANDOM_RUNS:
+            return matched
+    raise ValueError("Could not sample enough matching paths with the same execution constraints")
+
+
+def _rank(value: float, alternatives: Sequence[float]) -> tuple[float, float]:
+    epsilon = 1e-12
+    below = sum(other < value - epsilon for other in alternatives)
+    tied = sum(abs(other - value) <= epsilon for other in alternatives)
+    count = len(alternatives)
+    return 100 * (below + 0.5 * tied) / count, (count - below + 1) / (count + 1)
+
+
+def _ema(strategy: Strategy, bars: Sequence[Bar], seed: int) -> Metrics | None:
+    negative = strategy.strategy_type in {"SHORT_EQUITY", "OPTIONS_PUT"}
+    entry, exit_ = (EXIT, ENTRY) if negative else (ENTRY, EXIT)
+    pairs = (strategy.entry_conditions, strategy.exit_conditions)
+    if tuple(tuple(map(parse_comparison, group)) for group in pairs) == (
+        (parse_comparison(entry),), (parse_comparison(exit_),),
+    ):
+        return None
+    baseline = strategy.model_copy(update={"entry_conditions": (entry,), "exit_conditions": (exit_,)})
+    return run_backtest(baseline, bars, seed).metrics
+
+
+def compare(strategy: Strategy, bars: Sequence[Bar], result: Result) -> Benchmarks:
+    """Compare a strategy with unconditional equity, directional EMA and matched entries."""
+    holding_flags = [(True, False)] + [(False, False)] * (len(bars) - 1)
+    buy = execute(
+        bars, holding_flags, strategy.model_copy(update={"strategy_type": "LONG_EQUITY"}), result.seed,
+    ).metrics
+    reference = _ema(strategy, bars, result.seed)
+    alternatives = _random_results(strategy, bars, result)
+    sharpes = [item.sharpe for item in alternatives]
+    cagrs = [item.cagr for item in alternatives]
+    sharpe_pct, sharpe_p = _rank(result.metrics.sharpe, sharpes)
+    cagr_pct, cagr_p = _rank(result.metrics.cagr, cagrs)
+    contextual = strategy.strategy_type != "LONG_EQUITY"
+    median_cagr, median_sharpe = median(cagrs), median(sharpes)
+    random_reference = replace(buy, cagr=median_cagr, sharpe=median_sharpe)
+    primary = (reference or random_reference) if contextual else buy
+    return Benchmarks(
+        buy, contextual, reference, "N/A (same strategy)" if reference is None else "Directional EMA50/200",
+        len(alternatives), sharpe_pct, cagr_pct, median_cagr, median_sharpe, max(sharpe_p, cagr_p),
+        assess(result.metrics, primary, sharpe_pct, cagr_pct),
+    )
