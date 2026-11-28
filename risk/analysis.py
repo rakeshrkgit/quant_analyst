@@ -1,0 +1,115 @@
+"""Describe concentration, downside and performance in historical regimes."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from math import prod
+
+from backtest.engine import Result
+from backtest.options import VOLATILITY_SESSIONS, realized_volatility
+from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns
+from research_engine.indicators import Bar
+from validation.resampling import worst_streak
+
+
+@dataclass(frozen=True)
+class Segment:
+    """Strategy CAGR and sample size for a subset of sessions."""
+
+    label: str
+    sessions: int
+    cagr: float
+
+
+@dataclass(frozen=True)
+class Stress:
+    """A non-overlapping adverse five-session underlying period."""
+
+    start: date
+    end: date
+    market_return: float
+    strategy_return: float
+
+
+@dataclass(frozen=True)
+class Risk:
+    """Tail, concentration and conditional performance diagnostics."""
+
+    top_trade_share: float | None
+    worst_losing_streak: int
+    worst_losses: tuple[float, ...]
+    stress_periods: tuple[Stress, ...]
+    by_regime: tuple[Segment, ...]
+    by_volatility: tuple[Segment, ...]
+    by_decade: tuple[Segment, ...]
+    traded_regimes: int
+    sector: str = "Not applicable to a single underlying"
+
+
+def _conditional(returns: Sequence[float], labels: Sequence[str]) -> tuple[Segment, ...]:
+    values: dict[str, list[float]] = {}
+    for value, label in zip(returns, labels, strict=True):
+        values.setdefault(label, []).append(value)
+    return tuple(
+        Segment(label, len(group), prod(1 + value for value in group) ** (SESSIONS_PER_YEAR / len(group)) - 1)
+        for label, group in sorted(values.items())
+    )
+
+
+def _trend(bars: Sequence[Bar]) -> list[str]:
+    result = ["Warm-up"] * min(63, len(bars) - 1)
+    for index in range(64, len(bars)):
+        trend = bars[index - 1].close / bars[index - 64].close - 1
+        result.append("Bull" if trend > 0.05 else "Bear" if trend < -0.05 else "Sideways")
+    return result
+
+
+def _stress(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> tuple[Stress, ...]:
+    candidates = sorted(
+        (bars[end].close / bars[end - 5].close - 1, end) for end in range(5, len(bars))
+    )
+    periods: list[Stress] = []
+    occupied: set[int] = set()
+    for return_, end in candidates:
+        span = set(range(end - 4, end + 1))
+        if return_ >= 0 or occupied & span:
+            continue
+        start = end - 5
+        strategy_return = result.equity[end] / result.equity[start] - 1 if result.equity[start] else 0.0
+        periods.append(Stress(dates[start], dates[end], return_, strategy_return))
+        occupied.update(span)
+        if len(periods) == 3:
+            break
+    return tuple(periods)
+
+
+def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> Risk:
+    """Measure strategy outcomes in lagged market regimes and observed stress periods."""
+    if len(result.equity) != len(bars) or len(bars) != len(dates) or len(bars) < 2:
+        raise ValueError("Risk dates, daily bars and equity must align")
+    returns = daily_returns(result.equity)
+    trades = [trade.net_return for trade in result.trades]
+    gains = sorted((value for value in trades if value > 0), reverse=True)
+    trend = _trend(bars)
+    vol_regime = [
+        "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
+        for index, vol in enumerate(realized_volatility(bars)[:-1])
+    ]
+    occupied_regimes = {trend[trade.entry_bar - 1] for trade in result.trades} - {"Warm-up"}
+    return Risk(
+        sum(gains[:3]) / sum(gains) if gains else None, worst_streak(trades),
+        tuple(sorted(value for value in trades if value < 0)[:5]), _stress(result, bars, dates),
+        _conditional(returns, trend), _conditional(returns, vol_regime),
+        _conditional(returns, [f"{day.year // 10 * 10}s" for day in dates[1:]]),
+        len(occupied_regimes),
+    )
+
+
+def suggestions(metrics: Metrics, risk: Risk) -> tuple[str, ...]:
+    """Suggest development-only experiments with a measurable trigger."""
+    rules = (
+        (metrics.max_drawdown >= 0.25, "Drawdown", "test an ATR-based exposure filter"),
+        (metrics.sharpe < 0.5, "Low Sharpe", "test a volatility regime filter"),
+        ((risk.top_trade_share or 0.0) >= 0.6, "Trade concentration", "test a minimum volume filter"),
+    )
+    return tuple(f"{reason}: {proposal} on development data" for active, reason, proposal in rules if active)

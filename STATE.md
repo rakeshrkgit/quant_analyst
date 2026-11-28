@@ -5,8 +5,8 @@ title: Build state
 # Build State
 
 - Status — IN PROGRESS, phase 7.
-- Last completed task — matched random entries with observed durations, same-period buy-and-hold and directional EMA, with tested comparative verdicts.
-- Next task — implement overfit, research evidence gates, risk dimensions and metric-tied research suggestions.
+- Last completed task — overfit scoring, minimum evidence gate, market regime risk and metric-tied research suggestions.
+- Next task — connect development, benchmark, sensitivity trials and holdout through the research pipeline.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py` is tracked in phase 9.
