@@ -11,7 +11,7 @@ title: Research analyst tasks
 - [x] Phase 4a, REQ-005, REQ-007. Verify long and short next-open accounting, bounded exposure and headline metrics.
 - [x] Phase 4b, REQ-006. Add causal modeled calls and puts and verify price, expiry and model assumptions.
 - [x] Phase 4c, REQ-008. Verify deterministic synthetic OHLCV, authorized online adapter and cache provenance.
-- [ ] Phase 4d, REQ-007. Persist and reload research outputs in SQLite.
+- [x] Phase 4d, REQ-007. Persist and reload research outputs in SQLite.
 - [ ] Phase 5, REQ-011–015. Protect the holdout, log trial evaluation and verify statistical resampling.
 - [ ] Phase 6, REQ-009–010. Match benchmark windows, exposure and costs and verify rankings.
 - [ ] Phase 7, REQ-016–019. Compute evidence gates, risk, overfit reasons and research suggestions.

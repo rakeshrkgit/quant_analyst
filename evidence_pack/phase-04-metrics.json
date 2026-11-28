@@ -1,0 +1,22 @@
+{
+  "notice": "Research output only. Not investment advice.",
+  "synthetic": true,
+  "provider": "Synthetic daily OHLCV",
+  "asset": "NIFTY",
+  "start": "2012-08-02",
+  "end": "2025-12-31",
+  "seed": 42,
+  "metrics": {
+    "cagr": -0.012061314266721967,
+    "total_return": -0.1550590561224502,
+    "annual_return": 0.07644239384087638,
+    "win_rate": 0.2,
+    "profit_factor": 1.1208005329130593,
+    "sharpe": 0.18109892388645402,
+    "sortino": 0.26688537896977615,
+    "max_drawdown": 0.7248470222539036,
+    "mar": -0.01663980660252621,
+    "average_trade": 0.011254406673533123,
+    "trade_count": 10
+  }
+}
