@@ -35,7 +35,8 @@ async def _request(
 
 def test_ui_can_submit_and_retrieve_all_formats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(service, "sample_settings", lambda: Sample("NIFTY", date(2025, 12, 31), 320, 42))
-    app = create_app(tmp_path / "out", tmp_path / "cache", offline=True)
+    app = create_app(tmp_path / "out", tmp_path / "cache", offline=True,
+                     storage=tmp_path / "runs.sqlite3")
     status, page = run(_request(app, "/"))
     assert status == 200 and b'<form id="research-form">' in page
     assert b"/api/research" in page and b"Research output only. Not investment advice." in page
@@ -58,7 +59,8 @@ def test_ui_can_submit_and_retrieve_all_formats(tmp_path: Path, monkeypatch: pyt
 
 
 def test_api_rejects_unsupported_ideas_and_formats(tmp_path: Path) -> None:
-    app = create_app(tmp_path / "out", tmp_path / "cache", offline=True)
+    app = create_app(tmp_path / "out", tmp_path / "cache", offline=True,
+                     storage=tmp_path / "runs.sqlite3")
     code, body = run(_request(app, "/api/research", "POST", {"idea": "trade anything"}))
     assert code == 422 and b"supported" in body
     code, _ = run(_request(app, "/reports/1/sqlite3"))

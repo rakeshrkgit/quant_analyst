@@ -11,6 +11,7 @@ from research_engine.service import (
     DEFAULT_IDEA,
     DEFAULT_OUTPUT,
     research_and_export,
+    research_storage,
     sample_settings,
 )
 from risk.overfit import HIGH_RISK_SCORE
@@ -29,14 +30,19 @@ def main() -> None:
     market = None
     idea = args.idea
     output = args.output
+    storage = None
     if args.bad:
         fixture = next(item for item in load_fixtures() if item.key == "sparse-outlier")
         config = sample_settings()
         market = engineered_market(config.end, config.seed)
         idea = fixture.idea
         output = output / "demo-bad"
+        path = research_storage()
+        storage = path.with_name(path.stem + "-demo-bad.sqlite3")
     try:
-        result, paths = research_and_export(idea, output, offline=args.offline, cache=args.cache, market=market)
+        result, paths = research_and_export(
+            idea, output, offline=args.offline, cache=args.cache, market=market, storage=storage,
+        )
     except ValueError as error:
         parser.error(str(error))
     print(NOTICE)

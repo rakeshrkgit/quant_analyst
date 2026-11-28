@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from backtest.store import connect, load_result
+from research_engine import service
 from research_engine.market_data import synthetic_market
 from research_engine.pipeline import run_research
 
@@ -40,3 +41,18 @@ def test_rejects_asset_mismatch_and_invalid_rules(tmp_path: Path) -> None:
         run_research("Short INFY.NS when close > 10; exit when close < 10", market, db)
     with pytest.raises(ValueError, match="contradictory"):
         run_research("Buy NIFTY when RSI > 70 AND RSI < 30; exit when RSI < 50", market, db)
+
+
+def test_changing_report_directory_does_not_reset_holdout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = tmp_path / "protected.sqlite3"
+    monkeypatch.setenv("QUANT_RESEARCH_DB", str(storage))
+    market = synthetic_market("NIFTY", END, 40, seed=42)
+    first, paths1 = service.research_and_export("EMA50 > EMA200", tmp_path / "first", market=market)
+    second, paths2 = service.research_and_export("EMA50 > EMA200", tmp_path / "second", market=market)
+    assert paths1.pdf != paths2.pdf
+    assert second.run_id > first.run_id
+    assert not first.holdout.reused and second.holdout.reused
+    assert second.holdout.metrics == first.holdout.metrics
+    assert storage.is_file()

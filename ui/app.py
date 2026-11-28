@@ -35,6 +35,7 @@ class RunSummary(BaseModel):
 
 def create_app(
     output: Path = DEFAULT_OUTPUT, cache: Path = DEFAULT_CACHE, *, offline: bool = False,
+    storage: Path | None = None,
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
     app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
@@ -47,7 +48,7 @@ def create_app(
     def submit(request: IdeaRequest) -> RunSummary:
         try:
             research, _ = research_and_export(
-                request.idea, output, cache=cache, offline=offline, seed=request.seed,
+                request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=storage,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

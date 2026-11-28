@@ -62,6 +62,7 @@ def _evaluate(fixture: Fixture, root: Path, sample: Sample) -> Outcome:
         result, paths = research_and_export(
             fixture.idea, root / fixture.key, offline=True, market=market,
             selection_touched_oos=fixture.key == "contaminated",
+            storage=root / fixture.key / "fixture.sqlite3",
         )
     except ValueError as error:
         if fixture.key != "contradiction" or "contradictory" not in str(error):

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
+from os import environ
 from pathlib import Path
 from tomllib import loads
 
@@ -15,6 +16,7 @@ from research_engine.pipeline import Research, run_research
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CACHE = ROOT / "data" / "cache"
 DEFAULT_OUTPUT = ROOT / "reports_output"
+DEFAULT_STORAGE = DEFAULT_OUTPUT / "runs.sqlite3"
 DEFAULT_IDEA = "EMA50 > EMA200"
 
 
@@ -33,9 +35,16 @@ def sample_settings() -> Sample:
     return TypeAdapter(Sample).validate_python(loads((ROOT / "data/sample.toml").read_text(encoding="utf-8")))
 
 
+def research_storage() -> Path:
+    """Resolve persistent research state independently of report delivery."""
+    override = environ.get("QUANT_RESEARCH_DB")
+    return Path(override) if override else DEFAULT_STORAGE
+
+
 def research_and_export(
     idea: str, output: Path, *, offline: bool = False, cache: Path = DEFAULT_CACHE,
     market: MarketData | None = None, seed: int | None = None, selection_touched_oos: bool = False,
+    storage: Path | None = None,
 ) -> tuple[Research, ReportPaths]:
     """Resolve a daily data input, run research, and export all formats."""
     config = sample_settings()
@@ -44,6 +53,6 @@ def research_and_export(
         asset = parse_idea(idea).asset
         market = load_market(asset, config.end, config.sessions, chosen_seed, cache,
                              None if offline else configured_provider())
-    result = run_research(idea, market, output / "runs.sqlite3", seed=chosen_seed,
+    result = run_research(idea, market, storage or research_storage(), seed=chosen_seed,
                           selection_touched_oos=selection_touched_oos)
     return result, write_reports(result, output)

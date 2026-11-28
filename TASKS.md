@@ -22,4 +22,5 @@ title: Research analyst tasks
 - [x] Phase 9a, REQ-009, REQ-022. Reuse option volatility and validation across matched benchmark paths without changing outputs.
 - [x] Phase 9b, REQ-022–023. Add deterministic fixtures, batch evaluation and a timed one-command demo.
 - [x] Phase 9c, REQ-021. Verify API submission, minimal UI and downloads.
-- [ ] Phase 10, REQ-024. Verify requirements, publish local evidence pack and finalize reproduction docs.
+- [x] Phase 10a, REQ-012. Verify that changing report destinations preserves the final holdout.
+- [ ] Phase 10b, REQ-024. Verify requirements, publish local evidence pack and finalize reproduction docs.

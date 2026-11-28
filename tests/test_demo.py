@@ -1,9 +1,11 @@
 import subprocess
 import sys
+from os import environ
 from pathlib import Path
 
 import pytest
 
+from demo import main as demo_main
 from examples.fixtures import load_fixtures
 from scripts.batch import run_batch
 
@@ -17,12 +19,23 @@ def test_offline_demo_completes_within_two_minutes(
     out = tmp_path / "out"
     command = [sys.executable, "demo.py", "--offline", "--output", str(out),
                "--cache", str(tmp_path / "cache"), *mode]
-    proc = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    env = {**environ, "QUANT_RESEARCH_DB": str(tmp_path / "runs.sqlite3")}
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=120, env=env)
     assert proc.returncode == 0, proc.stderr
     assert expected in proc.stdout
     for ext in ("md", "html", "pdf"):
         assert list(out.rglob(f"report.{ext}")), proc.stdout
     assert "SYNTHETIC DATA" in next(out.rglob("report.md")).read_text(encoding="utf-8")
+
+
+def test_cli_fails_cleanly_on_unsupported_idea(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["demo.py", "--idea", "unsupported"])
+    with pytest.raises(SystemExit) as error:
+        demo_main()
+    assert error.value.code == 2
+    assert "supported" in capsys.readouterr().err
 
 
 def test_batch_runs_every_fixture_and_checks_expected_dsl(tmp_path: Path) -> None:
