@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from hashlib import sha256
 from importlib import import_module
-from math import exp, isfinite, sqrt
+from math import exp, isclose, isfinite, sqrt
 from pathlib import Path
 from random import Random
 from tempfile import NamedTemporaryFile
@@ -193,6 +193,11 @@ def _provider_bar(fields: Sequence[object]) -> Bar:
     open_, high, low, close, volume = (float(str(item)) for item in fields)
     if not all(isfinite(value) for value in (open_, high, low, close, volume)):
         raise ValueError("Non-finite provider OHLCV")
+    lower, upper = min(open_, close), max(open_, close)
+    if low > lower and isclose(low, lower, rel_tol=1e-12):
+        low = lower
+    if high < upper and isclose(high, upper, rel_tol=1e-12):
+        high = upper
     if not (0 < low <= min(open_, close) <= max(open_, close) <= high and volume >= 0):
         raise ValueError("Invalid provider OHLCV")
     return Bar(open_, high, low, close, volume)

@@ -109,3 +109,10 @@ def test_invalid_market_shape_is_detected(tmp_path: Path) -> None:
         MarketData("NIFTY", (), sample.bars, "test", "none", True)
     with pytest.raises(ValueError, match="chronological"):
         MarketData("NIFTY", sample.dates[::-1], sample.bars, "test", "none", True)
+
+
+def test_provider_bar_normalizes_only_rounding_noise() -> None:
+    assert market_data._provider_bar((181.42510986328122, 181.42510986328122,
+                                      181.42510986328122, 181.42510986328125, 0)).high == 181.42510986328125
+    with pytest.raises(ValueError, match="Invalid provider OHLCV"):
+        market_data._provider_bar((100, 101, 99, 120, 10))
