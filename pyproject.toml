@@ -25,7 +25,7 @@ exclude = '^\.venv/'
 
 [tool.coverage.run]
 branch = true
-source = ["scripts", "research_engine", "dsl"]
+source = ["scripts", "research_engine", "dsl", "codegen"]
 omit = ["*/tests/*"]
 
 [tool.coverage.report]

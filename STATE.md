@@ -4,9 +4,9 @@ title: Build state
 ---
 # Build State
 
-- Status — IN PROGRESS, phase 3.
-- Last completed task — typed strategy DSL, deterministic idea grammar and basic contradiction validation.
-- Next task — generalize restricted code generation to the validated grammar and verify all causal indicators.
+- Status — IN PROGRESS, phase 4.
+- Last completed task — validated strategy rules compile to an allowlisted template and all supported indicators have causal and warm-up checks.
+- Next task — implement full equity accounting and headline metrics, then add modeled options, persistence and data fallback.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py` is tracked in phase 9.

@@ -8,7 +8,7 @@ title: Build phases
 |---|---|
 | 1. Project brain and CI | Complete locally. Requirements, handoff, workflow and local quality gate exist. |
 | 2. Vertical slice | Complete. Fixed EMA strategy crosses DSL, code generation, next-open execution and closed-trade return in an end-to-end test. |
-| 3. Rule layer | Supported indicators, strategy grammar, validation and restricted execution pass acceptance tests. |
+| 3. Rule layer | Complete. The daily comparison grammar, supported indicators and restricted execution pass local tests. |
 | 4. Backtest | Equity and modeled options use documented fills, costs and sizing. Metrics and runs persist. |
 | 5. Validation | Walk-forward, protected holdout, trial ledger, Monte Carlo and bootstrap pass integrity tests. |
 | 6. Benchmarks | Same-period comparisons and matched seeded baselines pass arithmetic and ranking tests. |

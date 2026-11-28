@@ -1,13 +1,12 @@
 """Exercise the fixed EMA strategy from typed input through execution."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite, prod
-from typing import cast
 
+from codegen import signals as codegen
 from dsl.rules import ENTRY, EXIT, Parameters, Strategy
-
-_SIGNAL_SOURCE = f"def compare(ema50, ema200):\n    return {ENTRY}, {EXIT}\n"
+from research_engine.indicators import Bar
 
 
 @dataclass(frozen=True)
@@ -27,27 +26,21 @@ class SliceResult:
     total_return: float
 
 
-def generate(strategy: Strategy) -> str:
-    """Emit the audited fixed template after validating the supported rule pair."""
+def _program(strategy: Strategy) -> codegen.SignalProgram:
     if strategy.entry_conditions != (ENTRY,) or strategy.exit_conditions != (EXIT,):
         raise ValueError("The fixed EMA entry and exit rules were expected")
-    return _SIGNAL_SOURCE
+    return codegen.compile_strategy(strategy)
+
+
+def generate(strategy: Strategy) -> str:
+    """Emit the supported EMA slice template."""
+    return _program(strategy).source
 
 
 def signals(strategy: Strategy, closes: Sequence[float]) -> list[tuple[bool, bool]]:
     """Execute the fixed template on causal EMAs with full slow-window warm-up."""
-    scope: dict[str, object] = {"__builtins__": {}}
-    exec(compile(generate(strategy), "<fixed EMA template>", "exec"), scope)
-    compare = cast(Callable[[float, float], tuple[bool, bool]], scope["compare"])
-    if len(closes) == 0:
-        return []
-    fast = slow = closes[0]
-    result = []
-    for index, close in enumerate(closes):
-        fast += (close - fast) * (2 / 51)
-        slow += (close - slow) * (2 / 201)
-        result.append(compare(fast, slow) if index >= 199 else (False, False))
-    return result
+    bars = [Bar(close, close, close, close, 0) for close in closes]
+    return codegen.signals(_program(strategy), bars)
 
 
 def _trades(
@@ -73,10 +66,7 @@ def run_ema_slice(
     """Run the supported idea and summarize closed-trade returns."""
     if idea.strip().lower() != ENTRY:
         raise ValueError("Only the fixed EMA idea is supported in this slice")
-    if len(opens) != len(closes) or len(opens) < 2:
-        raise ValueError("Open and close prices must align across at least two bars")
-    if not all(isfinite(price) and price > 0 for series in (opens, closes) for price in series):
-        raise ValueError("Open and close prices must be finite and positive")
+    _validate_prices(opens, closes)
     friction = (costs_bps + slippage_bps) / 10_000
     if not (0 <= costs_bps and 0 <= slippage_bps and friction < 1):
         raise ValueError("Trading costs and slippage must be nonnegative and total below 100%")
@@ -85,3 +75,10 @@ def run_ema_slice(
     return strategy, generate(strategy), SliceResult(
         trades, prod(1 + trade.net_return for trade in trades) - 1
     )
+
+
+def _validate_prices(opens: Sequence[float], closes: Sequence[float]) -> None:
+    if len(opens) != len(closes) or len(opens) < 2:
+        raise ValueError("Open and close prices must align across at least two bars")
+    if not all(isfinite(price) and price > 0 for series in (opens, closes) for price in series):
+        raise ValueError("Open and close prices must be finite and positive")
