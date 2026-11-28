@@ -5,12 +5,13 @@ from calendar import monthrange
 from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from dsl.builder import Draft, compile_draft, import_text, schema
 from dsl.rules import parse_idea, validate
 from research_engine.context_data import IST
 from research_engine.market_data import MarketData, YahooProvider
@@ -90,6 +91,25 @@ def create_app(
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(Path(__file__).with_name("index.html"), media_type="text/html")
+
+    @app.get("/strategy-builder.js", include_in_schema=False)
+    def builder_script() -> FileResponse:
+        return FileResponse(Path(__file__).with_name("strategy-builder.js"), media_type="text/javascript")
+
+    @app.get("/api/strategy-builder/schema")
+    def builder_schema() -> dict[str, Any]:
+        return schema()
+
+    @app.post("/api/strategy-builder/compile")
+    def builder_compile(draft: Draft) -> dict[str, Any]:
+        return compile_draft(draft)
+
+    @app.post("/api/strategy-builder/import")
+    def builder_import(request: IdeaRequest) -> Draft:
+        try:
+            return import_text(request.idea)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     @app.post("/api/research")
     def submit(request: IdeaRequest) -> RunSummary:

@@ -16,6 +16,16 @@ h2{font-size:1.2rem;margin:0 0 15px;color:#173c58}
 label{display:block;font-weight:650;margin:0 0 7px}
 textarea,input{font:inherit;width:100%;padding:10px;border:1px solid #9dadbd;border-radius:7px;background:#fbfdff;color:#182636}
 textarea{min-height:130px;resize:vertical;line-height:1.4}input[type=number]{max-width:10rem}
+.builder-section,.rule-card{min-width:0;margin:.75rem 0;padding:.65rem;border:1px solid #bdcddd;border-radius:.5rem}
+.rule-card .rule-card{margin-left:.6rem;background:#f2f7fa}
+.rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:.55rem}
+#builder label{display:block;margin:.35rem 0}
+#builder select{display:block;max-width:100%;width:100%;font:inherit;padding:.4rem;border:1px solid #9dadbd;border-radius:.35rem}
+#builder small{display:block}
+.builder-action{background:#e4eff6;color:#154058;margin:.25rem .25rem .25rem 0;padding:.35rem .55rem}
+.builder-error{color:#922d26}
+.preset-description{font-size:.85rem;margin:.25rem 0}
+#advanced,#preview{margin:.65rem 0}
 .hint,#status{font-size:.9rem;color:#4e6276;line-height:1.45}
 .form-bottom{display:flex;align-items:end;justify-content:space-between;gap:14px}
 button,a.download{font:inherit;font-weight:650;border:0;border-radius:7px;padding:10px 14px}
@@ -41,18 +51,26 @@ footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
       <h2>Strategy input</h2>
       <form id="research-form">
         <label for="asset">NSE scrip</label>
-        <input id="asset" name="asset" type="text" maxlength="32" placeholder="e.g. RELIANCE.NS or NIFTY"
+        <input id="asset" name="asset" type="text" maxlength="32" value="NIFTY" list="scrips"
                aria-describedby="market-history" required>
+        <datalist id="scrips"></datalist>
         <p id="market-history" class="hint">Uses up to 20 years of available, adjusted daily Yahoo Finance history.</p>
+        <div id="builder" aria-label="Strategy Builder"></div>
+        <p id="builder-summary" role="status"></p>
+        <p id="builder-warning" role="status"></p>
+        <details id="preview"><summary>Show the strategy text</summary><p id="compiled-text"></p></details>
+        <details id="advanced"><summary>Advanced: type it instead</summary>
         <label for="idea">Trading idea</label>
-        <textarea id="idea" name="idea" maxlength="2000" required aria-describedby="grammar">EMA50 &gt; EMA200</textarea>
+        <textarea id="idea" name="idea" maxlength="2000" aria-describedby="grammar">EMA50 &gt; EMA200</textarea>
         <p id="grammar" class="hint"><code>EMA9 &gt; EMA25</code> tests a long on the selected scrip and exits below EMA25. For a custom idea, use the same symbol in both fields. Example: Buy RELIANCE.NS when RSI &lt; 30; exit when RSI &gt; 65.</p>
+        <p><a id="back-to-builder" href="#builder">Open the Strategy Builder</a></p>
+        </details>
         <div class="form-bottom">
           <div>
             <label for="seed">Random seed</label>
             <input type="number" id="seed" name="seed" value="42" min="0" max="2147483647" required>
           </div>
-          <button type="submit">Run research</button>
+          <button type="submit" disabled>Run research</button>
         </div>
       </form>
     </section>
@@ -114,10 +132,11 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     statusLine.textContent = error.message || "The research run failed.";
   } finally {
-    button.disabled = false;
+    button.disabled = !document.querySelector("#advanced").open && !form.dataset.compiled;
     form.removeAttribute("aria-busy");
   }
 });
 </script>
+<script src="/strategy-builder.js"></script>
 </body>
 </html>

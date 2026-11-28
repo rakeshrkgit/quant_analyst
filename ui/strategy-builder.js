@@ -1,0 +1,215 @@
+(() => {
+  const by = id => document.getElementById(id);
+  const form = by("research-form"), root = by("builder"), advanced = by("advanced");
+  const button = form.querySelector("button[type=submit]");
+  const input = by("idea");
+  let schema, draft, timer, revision = 0, compiled = "", openedText = "", preserved = null;
+  const node = (parent, tag, text) => {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    parent.append(el);
+    return el;
+  };
+  function action(parent, text, click) {
+    const el = node(parent, "button", text);
+    el.type = "button"; el.className = "builder-action"; el.onclick = click;
+    return el;
+  }
+  function select(parent, name, values, selected, change) {
+    const label = node(parent,"label",name), el = node(label,"select");
+    for (const [id,label] of values) el.add(new Option(label,id));
+    el.value = selected;
+    el.onchange = () => change(el.value);
+    return el;
+  }
+  const indicator = id => schema.indicators.find(item => item.id === id);
+  const blank = () => ({left:{id:schema.indicators[0].id},operator:">",right:null});
+  function operand(parent, name, value, change) {
+    const meta = indicator(value.id);
+    const label = node(parent, "label", name), el = node(label, "select");
+    const groups = new Map();
+    for (const item of schema.indicators) {
+      if (!groups.has(item.category)) {
+        const group = node(el,"optgroup"); group.label = item.category; groups.set(item.category,group);
+      }
+      groups.get(item.category).append(new Option(item.name,item.id));
+    }
+    el.value = value.id; el.title = meta.explanation;
+    el.onchange = () => {
+      const position=[...root.querySelectorAll("select")].indexOf(el);
+      change({id:el.value});
+      root.querySelectorAll("select")[position]?.focus();
+    };
+    const search = node(parent,"details");
+    node(search,"summary","Search indicators");
+    const filter = node(node(search,"label","Filter by name"),"input");
+    filter.type="search";
+    filter.oninput=()=>{
+      const query=filter.value.toLowerCase().trim();
+      for(const option of el.options) option.hidden=option.value!==el.value &&
+        !(option.text+" "+option.parentElement.label).toLowerCase().includes(query);
+    };
+    const explanation = node(parent,"details");
+    node(explanation,"summary","Explain this indicator"); node(explanation,"p",meta.explanation);
+    for (const spec of meta.parameters) {
+      const period = node(node(parent,"label",spec.label),"select");
+      const choices = [...new Set([spec.default,5,9,10,14,20,25,30,50,100,200,252,
+        ...Array.from({length:Math.floor((spec.max-spec.min)/spec.step)+1},(_,i)=>spec.min+i*spec.step)])]
+        .filter(n=>n>=spec.min && n<=spec.max).sort((a,b)=>a-b);
+      choices.forEach(n=>period.add(new Option(n,n)));
+      period.value = value[spec.name] ?? spec.default;
+      period.onchange = () => { value[spec.name] = Number(period.value); schedule(); };
+    }
+    const lines = Object.keys(meta.lines);
+    if (lines.length > 1) select(parent,"Output",lines.map(line=>[line,line]),value.line ?? lines[0],
+      line=>{value.line=line; schedule();});
+  }
+  function controls(parent, items, index) {
+    function move(delta) {
+      [items[index],items[index+delta]]=[items[index+delta],items[index]]; render();
+    }
+    action(parent,"Move up",()=>move(-1)).disabled = index===0;
+    action(parent,"Move down",()=>move(1)).disabled = index===items.length-1;
+    action(parent,"Duplicate",()=>{items.splice(index+1,0,structuredClone(items[index]));render();}).disabled =
+      items.length>=schema.max_rules;
+    action(parent,"Delete",()=>{items.splice(index,1);render();});
+  }
+  function rule(parent, value, path) {
+    const layout = node(parent,"div"); layout.className="rule-grid";
+    const lhs=node(layout,"div"), mid=node(layout,"div"), rhs=node(layout,"div");
+    operand(lhs,"Left indicator",value.left,item=>{value.left=item;render();});
+    select(mid,"Comparison",Object.entries(schema.operators).map(([key,label])=>[key,key.startsWith("crosses")?
+      label:label+" ("+key+")"]),value.operator,operator=>{value.operator=operator;schedule();});
+    const type = value.right && typeof value.right==="object" ? "indicator":"number";
+    select(rhs,"Right side",[["number","A number"],["indicator","Another indicator"]],type,next=>{
+      value.right=next==="number"?null:{id:schema.indicators[0].id};render();});
+    if(type==="indicator") operand(rhs,"Right indicator",value.right,item=>{value.right=item;render();});
+    else {
+      const meta=indicator(value.left.id), number=node(node(rhs,"label","Number · "+meta.unit),"input");
+      number.type="number"; number.step="any"; number.value=value.right ?? "";
+      number.oninput=()=>{value.right=number.value===""?null:number.valueAsNumber;schedule();};
+      node(rhs,"small","Typical range: "+meta.typical_range);
+      const chips=node(rhs,"div");
+      for(const n of meta.common_values) action(chips,String(n),()=>{number.value=n;value.right=n;schedule();});
+    }
+    const error=node(parent,"small"); error.dataset.rule=path; error.className="builder-error";
+  }
+  function group(parent, value, path, nested=false) {
+    select(parent,"Match",[["and","All rules (AND)"],["or","Any rule (OR)"]],value.logic,
+      logic=>{value.logic=logic;schedule();});
+    value.items.forEach((item,index)=>{
+      const position=path+"."+String(index+1);
+      const card=node(parent,"fieldset"); card.className="rule-card";
+      node(card,"legend",(item.items?"Group ":"Rule ")+String(index+1));
+      if(item.items) group(card,item,position,true);
+      else rule(card,item,position);
+      const bar=node(card,"div");
+      controls(bar,value.items,index);
+    });
+    action(parent,"Add rule",()=>{value.items.push(blank());render();}).disabled=value.items.length>=schema.max_rules;
+    if(!nested) action(parent,"Add group",()=>{value.items.push({logic:"and",items:[blank()]});render();})
+      .disabled=value.items.length>=schema.max_rules;
+  }
+  function render() {
+    root.replaceChildren();
+    const presets=node(root,"div"); node(presets,"h3","Start from an example");
+    for(const preset of schema.presets) {
+      const btn=action(presets,preset.name,()=>{draft=structuredClone(preset.draft);render();});
+      btn.title=preset.description;
+      const details=node(presets,"details"); details.className="preset-description";
+      node(details,"summary","About "+preset.name); node(details,"p",preset.description);
+    }
+    select(root,"Direction",[["buy","Buy"],["short","Short"]],draft.direction,
+      value=>{draft.direction=value;schedule();});
+    for(const side of ["entry","exit"]) {
+      const section=node(root,"fieldset"); section.className="builder-section";
+      node(section,"legend",side==="entry"?"Entry rules":"Exit rules");
+      group(section,draft[side],side);
+      const error=node(section,"p"); error.dataset.rule=side; error.className="builder-error";
+    }
+    schedule();
+  }
+  function symbol() {
+    const raw=by("asset").value.trim().toUpperCase();
+    if (["NIFTY","NIFTY 50","^NSEI"].includes(raw)) return "NIFTY";
+    return raw && !raw.endsWith(".NS") ? raw+".NS" : raw;
+  }
+  function availability() {
+    button.disabled=form.getAttribute("aria-busy")==="true" || (advanced.open?!input.value.trim():!compiled);
+  }
+  function schedule() {
+    const version=++revision;
+    clearTimeout(timer);
+    compiled=""; delete form.dataset.compiled; availability();
+    if(!advanced.open) by("builder-summary").textContent="Checking rules…";
+    timer=setTimeout(()=>check(version),200);
+  }
+  async function post(url, payload) {
+    const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const result=await res.json();
+    if(!res.ok) throw new Error(typeof result.detail==="string"?result.detail:"Check the selected scrip and rules.");
+    return result;
+  }
+  async function check(version) {
+    if(advanced.open || version!==revision) return;
+    root.querySelectorAll("[data-rule]").forEach(el=>{el.textContent="";});
+    try {
+      const result=await post("/api/strategy-builder/compile",{...draft,asset:symbol()});
+      if(advanced.open || version!==revision) return;
+      compiled=result.text || "";
+      if(compiled) {form.dataset.compiled=compiled;input.value=compiled;}
+      by("compiled-text").textContent=compiled;
+      for(const [side,message] of Object.entries(result.errors)) {
+        const match=message.match(/^Rule (\d+(?:\.\d+)?):/);
+        const field=root.querySelector('[data-rule="'+side+(match?"."+match[1]:"")+'"]');
+        if(field) field.textContent=message;
+      }
+      by("builder-summary").textContent=result.summary || "Review rules before running. "+Object.values(result.errors).join(" ");
+      by("builder-warning").textContent=[
+        preserved!==null ? "Could not load that text into the builder. Your draft is saved in Advanced." : "",
+        ...result.warnings
+      ].filter(Boolean).join(" ");
+    } catch(error) {
+      if(version===revision) by("builder-summary").textContent=error.message;
+    }
+    availability();
+  }
+  advanced.addEventListener("toggle",async()=>{
+    if(!schema) { availability();return; }
+    root.hidden=advanced.open;
+    by("preview").hidden=advanced.open;
+    if(advanced.open) {
+      openedText=preserved ?? compiled ?? input.value;
+      input.value=openedText || input.value; openedText=input.value;
+      by("builder-summary").textContent="";
+      availability(); return;
+    }
+    if(input.value!==openedText || preserved!==null) {
+      const text=input.value;
+      try {
+        const parsed=await post("/api/strategy-builder/import",{idea:text});
+        if(advanced.open) return;
+        draft=parsed; by("asset").value=draft.asset; preserved=null;render();
+      } catch(error) {
+        preserved=text;schedule();
+        by("builder-warning").textContent="Could not load that text into the builder. Your draft is saved in Advanced.";
+      }
+    } else schedule();
+  });
+  by("asset").addEventListener("input",()=>{if(schema)schedule();});
+  by("back-to-builder").addEventListener("click",event=>{
+    event.preventDefault();
+    advanced.open=false;
+    root.hidden=false;
+    root.querySelector("button")?.focus();
+  });
+  input.addEventListener("input",availability);
+  fetch("/api/strategy-builder/schema").then(response=>{
+    if(!response.ok)throw new Error("The Strategy Builder schema is unavailable.");return response.json();
+  }).then(data=>{
+    schema=data;
+    for(const scrip of schema.scrips) by("scrips").append(new Option(scrip,scrip));
+    draft={direction:"buy",entry:{logic:"and",items:[blank()]},exit:{logic:"and",items:[blank()]}};
+    render();
+  }).catch(error=>{by("builder-summary").textContent=error.message+" Use Advanced to enter a strategy.";});
+})();
