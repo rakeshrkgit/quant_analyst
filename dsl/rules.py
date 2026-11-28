@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import combinations
 from math import isfinite
 from typing import Literal
@@ -175,3 +176,23 @@ def validate(strategy: Strategy) -> Validation:
     if parameters.costs_bps + parameters.slippage_bps >= 10_000:
         return Validation(False, "Total trading costs must be below 100%")
     return Validation(True)
+
+
+def vary_windows(strategy: Strategy, scale: float) -> Strategy:
+    """Scale only explicit indicator lookbacks, leaving thresholds and costs stable."""
+    def operand(value: Operand) -> str:
+        indicator = _INDICATOR.fullmatch(value) if isinstance(value, str) else None
+        if indicator is None:
+            return value if isinstance(value, str) else format(Decimal(str(value)), "f")
+        prefix, window, suffix = indicator.groups()
+        resized = min(1000, max(1, round(int(window) * scale)))
+        return f"{prefix}{resized}{suffix or ''}"
+
+    def comparison(text: str) -> str:
+        rule = parse_comparison(text)
+        return f"{operand(rule.left)} {rule.operator} {operand(rule.right)}"
+
+    return strategy.model_copy(update={
+        "entry_conditions": tuple(map(comparison, strategy.entry_conditions)),
+        "exit_conditions": tuple(map(comparison, strategy.exit_conditions)),
+    })

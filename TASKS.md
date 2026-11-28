@@ -17,7 +17,7 @@ title: Research analyst tasks
 - [x] Phase 5c, REQ-013–015. Verify Monte Carlo, bootstrap intervals, and best-of-N adjustment.
 - [x] Phase 6, REQ-009–010. Match benchmark windows, exposure and costs and verify rankings.
 - [x] Phase 7a, REQ-016–019. Test evidence gates, risk, overfit reasons and research suggestions.
-- [ ] Phase 7b, REQ-008–019. Integrate development workflow, logged sensitivity checks and protected holdout.
+- [x] Phase 7b, REQ-008–019. Integrate development workflow, logged sensitivity checks and protected holdout.
 - [ ] Phase 8, REQ-020. Verify report exports and disclosures.
 - [ ] Phase 9, REQ-021–023. Verify timed demo, fixtures, API and UI Downloads.
 - [ ] Phase 10, REQ-024. Verify requirements, publish local evidence pack and finalize reproduction docs.
