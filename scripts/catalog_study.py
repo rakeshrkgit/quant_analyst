@@ -133,6 +133,9 @@ def _report(
         "Short borrow costs are unmodeled. Development ranks are exploratory after searching this catalog.",
         "Daily pivots use the prior session. Pullback reclaim requires a preceding favorable close "
         "before the adverse excursion. VWAP bands use daily volume-weighted typical prices.",
+        "Chart patterns use strict confirmed price pivots. Where the catalog omits a pivot window, "
+        "the primary pattern uses three bars on either side. Harmonic and Elliott rules are "
+        "mechanical tests of catalog ratios and confirmed swing sequences.",
         "", "[All per-stock outcomes](results.csv)",
     ]
     path = output / "report.md"

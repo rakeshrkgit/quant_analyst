@@ -46,6 +46,8 @@ Run `& $python -m scripts.universe_study --end-date 2026-11-28` for the ten-stoc
 
 Run `& $python -m scripts.catalog_study --end-date 2026-11-28` to audit the 1,000-strategy catalog against the same ten-stock panel. The development screen logs evaluated pairs, reports unavailable inputs or unsupported primitives, and leaves the holdout reserved. The Markdown report and pair-level CSV are under `reports_output/catalog-study/`.
 
+The catalog interpreter supports daily swing structures, classical chart patterns, harmonic ratios, mechanical Elliott patterns, Ichimoku, Supertrend, and breakout and oscillator signals. Chart patterns use confirmed pivots with three bars on each side where the rule omits a window. Strategy rows that require intraday, option-chain or volume-at-price inputs remain feed-dependent.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.

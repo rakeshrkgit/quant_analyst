@@ -7,6 +7,7 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import Any
 
+from research_engine.catalog_patterns import Patterns
 from research_engine.indicators import indicator_values
 from research_engine.market_data import MarketData
 
@@ -14,6 +15,13 @@ pd = import_module("pandas")
 _BINARY = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.Div: op.truediv}
 _COMPARE = {ast.Lt: op.lt, ast.Gt: op.gt, ast.LtE: op.le, ast.GtE: op.ge, ast.Eq: op.eq}
 ENTRY = re.compile(r"d=(-?1); trigger=\((.*?)\); (.*)")
+_INTERVAL = re.compile(r"(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)")
+_NAMED_DIRECTION = re.compile(r"((?:confirmed_XABCD|confirmed_ABC)\([^()]*),d\)")
+_PATTERN_FIELDS = {
+    "confirmed_neckline", "right_shoulder_volume", "left_shoulder_volume",
+    "pattern_neckline", "pattern_midpoint", "wave1_endpoint", "wave3_endpoint",
+    "wave_C_last_minor_pivot",
+}
 
 
 class Unsupported(ValueError):
@@ -44,7 +52,8 @@ class Daily:
         average = previous.ewm(span=20, adjust=False, min_periods=20).mean()
         self.weekly = weeks.map((previous - average).shift())
         self.cache: dict[tuple[str, int], Any] = {}
-        self.functions = self._functions()
+        self.patterns = Patterns(self.fields, self.indicator)
+        self.functions = self._functions() | self.patterns.functions()
 
     def indicator(self, name: str, window: int) -> Any:
         """Reuse the research engine's indicator warm-up definitions."""
@@ -172,6 +181,9 @@ class Daily:
 
     def trigger(self, expression: str, side: int) -> list[bool]:
         """Evaluate one rule on each bar with the requested polarity."""
+        self.patterns.context.clear()
+        expression = _NAMED_DIRECTION.sub(r"\1,direction=d)", expression)
+        expression = _INTERVAL.sub(r"(\1,\2)", expression)
         try:
             root = ast.parse(re.sub(r"\bAND\b", "and", expression), mode="eval").body
         except SyntaxError as error:
@@ -189,9 +201,15 @@ class Daily:
                 return side
             if node.id in self.fields:
                 return self.fields[node.id]
+            if node.id in self.patterns.context:
+                return self.patterns.context[node.id]
+            if node.id in _PATTERN_FIELDS:
+                return self.fields["close"] * float("nan")
             raise Unsupported(f"Unimplemented input: {node.id}")
         if isinstance(node, ast.List):
             return [self._eval(item, side) for item in node.elts]
+        if isinstance(node, ast.Tuple):
+            return tuple(self._eval(item, side) for item in node.elts)
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -self._eval(node.operand, side)
         if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
@@ -200,10 +218,14 @@ class Daily:
             return _COMPARE[type(node.ops[0])](self._eval(node.left, side), self._eval(node.comparators[0], side))
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
             return and_series([self._eval(item, side) for item in node.values])
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             function = self.functions.get(node.func.id)
             if function is not None:
-                return function(*(self._eval(arg, side) for arg in node.args))
+                keywords = {item.arg: self._eval(item.value, side) for item in node.keywords
+                            if item.arg is not None}
+                if len(keywords) != len(node.keywords):
+                    raise Unsupported("Keyword unpacking is outside the catalog grammar")
+                return function(*(self._eval(arg, side) for arg in node.args), **keywords)
             raise Unsupported(f"Unimplemented trigger primitive: {node.func.id}")
         if isinstance(node, ast.Attribute):
             value = self._eval(node.value, side)
