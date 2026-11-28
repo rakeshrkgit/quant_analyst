@@ -16,6 +16,7 @@ h2{font-size:1.2rem;margin:0 0 15px;color:#173c58}
 label{display:block;font-weight:650;margin:0 0 7px}
 textarea,input{font:inherit;width:100%;padding:10px;border:1px solid #9dadbd;border-radius:7px;background:#fbfdff;color:#182636}
 textarea{min-height:130px;resize:vertical;line-height:1.4}input[type=number]{max-width:10rem}
+input[type=checkbox]{width:auto;margin-right:.4rem}
 .builder-section,.rule-card{min-width:0;margin:.75rem 0;padding:.65rem;border:1px solid #bdcddd;border-radius:.5rem}
 .rule-card .rule-card{margin-left:.6rem;background:#f2f7fa}
 .rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:.55rem}
@@ -65,6 +66,9 @@ footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
         <p id="grammar" class="hint"><code>EMA9 &gt; EMA25</code> tests a long on the selected scrip and exits below EMA25. For a custom idea, use the same symbol in both fields. Example: Buy RELIANCE.NS when RSI &lt; 30; exit when RSI &gt; 65.</p>
         <p><a id="back-to-builder" href="#builder">Open the Strategy Builder</a></p>
         </details>
+        <label for="avoid-adverse-regime"><input id="avoid-adverse-regime" name="avoid_adverse_regime" type="checkbox">
+          Skip long entries in Bear regimes and short entries in Bull regimes</label>
+        <p class="hint">Uses the selected scrip’s regime before the next open. Existing positions still follow their exit rules.</p>
         <div class="form-bottom">
           <div>
             <label for="seed">Random seed</label>
@@ -104,7 +108,8 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/api/research", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ asset: form.asset.value.trim(), idea: form.idea.value, seed: Number(form.seed.value) })
+      body: JSON.stringify({ asset: form.asset.value.trim(), idea: form.idea.value, seed: Number(form.seed.value),
+        avoid_adverse_regime: form.avoid_adverse_regime.checked })
     });
     const result = await response.json();
     if (!response.ok) {

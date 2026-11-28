@@ -8,6 +8,7 @@ from backtest.options import OPTION_ALLOCATION, OPTION_EXPIRY_SESSIONS, RISK_FRE
 from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns, drawdowns
 from research_engine.market_data import SYNTHETIC_BANNER
 from research_engine.pipeline import Research
+from research_engine.regimes import TREND_DESCRIPTION
 from risk.overfit import HIGH_RISK_SCORE, MINIMUM_TRADES
 from validation.ledger import OOS_CONTAMINATED
 from validation.resampling import Interval
@@ -146,11 +147,19 @@ def _validation(result: Research) -> tuple[Section, ...]:
 def _risk(result: Research) -> Section:
     risk = result.risk
     lines = [
+        TREND_DESCRIPTION,
+        "Volatility uses the prior 20 daily returns. Annualized volatility of at least 20% is High. "
+        "Decades use the session date. Conditional CAGR compounds the returns in each segment "
+        "and annualizes them using that segment’s session count.",
         f"Top three winning trades' share of gross gains: {_number(risk.top_trade_share, percent=True)}.",
         f"Worst losing streak: {risk.worst_losing_streak} trades. Sector analysis: {risk.sector}.",
         "Largest trade losses: " + (", ".join(_number(loss, percent=True) for loss in risk.worst_losses)
                                     if risk.worst_losses else "None observed") + ".",
     ]
+    if result.strategy.avoid_adverse_regime:
+        excluded = "Bull short" if result.strategy.strategy_type == "SHORT_EQUITY" else "Bear long"
+        lines.append(f"Entry filter active: skips new {excluded} entries. Existing positions use their exit rules. "
+                     "Sideways and Warm-up entries remain eligible. Benchmarks use their own unfiltered entry rules.")
     lines.extend(
         f"Stress {row.start} to {row.end}: underlying {_number(row.market_return, percent=True)}, "
         f"strategy {_number(row.strategy_return, percent=True)}."

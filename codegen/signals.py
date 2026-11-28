@@ -6,6 +6,7 @@ from typing import cast
 
 from dsl.rules import Comparison, Operand, Strategy, parse_comparison, validate
 from research_engine.indicators import Bar, indicator_values
+from research_engine.regimes import market_regimes
 
 Signal = tuple[bool, bool]
 SignalFunction = Callable[[tuple[float | None, ...]], Signal]
@@ -18,6 +19,7 @@ class SignalProgram:
     source: str
     operands: tuple[str, ...]
     compare: SignalFunction
+    blocked_regime: str | None = None
 
 
 def _expression(rule: Comparison, slots: dict[str, int]) -> str:
@@ -69,7 +71,8 @@ def compile_strategy(strategy: Strategy) -> SignalProgram:
     source, operands = _template(strategy)
     scope: dict[str, object] = {"__builtins__": {}}
     exec(compile(source, "<strategy comparisons>", "exec"), scope)
-    return SignalProgram(source, operands, cast(SignalFunction, scope["compare"]))
+    blocked = ("Bull" if strategy.strategy_type == "SHORT_EQUITY" else "Bear") if strategy.avoid_adverse_regime else None
+    return SignalProgram(source, operands, cast(SignalFunction, scope["compare"]), blocked)
 
 
 def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
@@ -79,6 +82,11 @@ def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
                for name in program.operands]
     if not bars:
         return []
-    if not columns:
-        return [program.compare(())] * len(bars)
-    return [program.compare(row) for row in zip(*columns, strict=True)]
+    flags = ([program.compare(row) for row in zip(*columns, strict=True)] if columns
+             else [program.compare(())] * len(bars))
+    if program.blocked_regime is None:
+        return flags
+    # A signal on this close can enter only at the following session's open.
+    regimes = [*market_regimes(bars)[1:], None]
+    return [(enter and regime != program.blocked_regime, leave)
+            for (enter, leave), regime in zip(flags, regimes, strict=True)]

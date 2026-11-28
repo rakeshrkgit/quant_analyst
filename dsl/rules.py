@@ -41,6 +41,7 @@ class Strategy(BaseModel):
     exit_conditions: tuple[str, ...] = (EXIT,)
     entry_alternatives: tuple[tuple[str, ...], ...] = ()
     exit_alternatives: tuple[tuple[str, ...], ...] = ()
+    avoid_adverse_regime: bool = False
     parameters: Parameters = Field(default_factory=Parameters)
 
     def branches(self, side: Literal["entry", "exit"]) -> tuple[tuple[str, ...], ...]:
@@ -183,6 +184,8 @@ def _contradictory(rules: list[Comparison]) -> bool:
 
 def validate(strategy: Strategy) -> Validation:
     """Reject missing rules, invalid operands and impossible conjunctions."""
+    if strategy.avoid_adverse_regime and strategy.strategy_type.startswith("OPTIONS_"):
+        return Validation(False, "The regime entry filter is available for long and short equity strategies")
     for label in ("entry", "exit"):
         groups = strategy.branches(label)
         if sum(map(len, groups)) > 48:

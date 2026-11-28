@@ -51,13 +51,14 @@ class Research:
 
 
 def _strategy_key(strategy: Strategy) -> str:
-    groups = tuple(tuple(sorted(repr(parse_comparison(rule)) for rule in group))
+    groups: object = tuple(tuple(sorted(repr(parse_comparison(rule)) for rule in group))
                    for group in (strategy.entry_conditions, strategy.exit_conditions))
     if strategy.entry_alternatives or strategy.exit_alternatives:
         branches = tuple(tuple(sorted(tuple(sorted(repr(parse_comparison(rule)) for rule in branch))
                                       for branch in strategy.branches(side))) for side in ("entry", "exit"))
-        return repr((strategy.parameters.model_dump_json(), branches))
-    return repr((strategy.parameters.model_dump_json(), groups))
+        groups = branches
+    key = repr((strategy.parameters.model_dump_json(), groups))
+    return key + ":regime-filter" if strategy.avoid_adverse_regime else key
 
 
 def _trial_identity(strategy: Strategy, market: MarketData, end: int) -> tuple[str, str]:
@@ -102,10 +103,12 @@ def _screened(
 
 def run_research(
     idea: str, market: MarketData, storage: Path, *, seed: int = 42,
-    selection_touched_oos: bool = False, asset_override: str | None = None,
+    selection_touched_oos: bool = False, asset_override: str | None = None, avoid_adverse_regime: bool = False,
 ) -> Research:
     """Evaluate the fixed submitted idea, logging nearby development-only trials."""
     strategy = parse_idea(idea, asset_override=asset_override)
+    if avoid_adverse_regime:
+        strategy = strategy.model_copy(update={"avoid_adverse_regime": True})
     if strategy.asset != market.asset:
         raise ValueError("The idea's asset must match the supplied market")
     source = generate(strategy)

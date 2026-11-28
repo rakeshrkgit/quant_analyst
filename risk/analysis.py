@@ -9,6 +9,7 @@ from backtest.engine import Result
 from backtest.options import VOLATILITY_SESSIONS, realized_volatility
 from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns
 from research_engine.indicators import Bar
+from research_engine.regimes import market_regimes
 from validation.resampling import worst_streak
 
 
@@ -56,14 +57,6 @@ def _conditional(returns: Sequence[float], labels: Sequence[str]) -> tuple[Segme
     )
 
 
-def _trend(bars: Sequence[Bar]) -> list[str]:
-    result = ["Warm-up"] * min(63, len(bars) - 1)
-    for index in range(64, len(bars)):
-        trend = bars[index - 1].close / bars[index - 64].close - 1
-        result.append("Bull" if trend > 0.05 else "Bear" if trend < -0.05 else "Sideways")
-    return result
-
-
 def _stress(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> tuple[Stress, ...]:
     candidates = sorted(
         (bars[end].close / bars[end - 5].close - 1, end) for end in range(5, len(bars))
@@ -90,7 +83,7 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
     returns = daily_returns(result.equity)
     trades = [trade.net_return for trade in result.trades]
     gains = sorted((value for value in trades if value > 0), reverse=True)
-    trend = _trend(bars)
+    trend = market_regimes(bars)[1:]
     vol_regime = [
         "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
         for index, vol in enumerate(realized_volatility(bars)[:-1])

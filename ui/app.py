@@ -34,6 +34,7 @@ class IdeaRequest(BaseModel):
     idea: str = Field(min_length=1, max_length=2000)
     asset: str | None = Field(default=None, min_length=1, max_length=32)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
+    avoid_adverse_regime: bool = False
 
 
 class RunSummary(BaseModel):
@@ -116,6 +117,8 @@ def create_app(
         try:
             selected = _selected_asset(request.asset)
             strategy = parse_idea(request.idea, asset_override=selected)
+            if request.avoid_adverse_regime:
+                strategy = strategy.model_copy(update={"avoid_adverse_regime": True})
             validity = validate(strategy)
             if not validity.valid:
                 raise ValueError(validity.reason)
@@ -123,6 +126,7 @@ def create_app(
             research, _ = research_and_export(
                 request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=database,
                 market=market, asset_override=selected,
+                avoid_adverse_regime=request.avoid_adverse_regime,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
