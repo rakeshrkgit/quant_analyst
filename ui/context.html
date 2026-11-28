@@ -21,6 +21,12 @@
   <a href="/">Research analyst</a>
   <h1>NIFTY Market Context Monitor</h1>
   <p>Research output only. Not investment advice.</p>
+  <section id="local-file-help" hidden>
+    <h2>Open the monitor through the local server</h2>
+    <p>From the repository folder, run <code>powershell -NoProfile -File .\scripts\start_market_context.ps1</code>.
+      Then <a href="http://127.0.0.1:8000/market-context">open the Market Context Monitor</a>.</p>
+  </section>
+  <div id="dashboard">
   <form id="filters">
     <label>As of (ISO date-time with offset)<input id="as-of" size="28" required></label>
     <label>Option expiry<select id="expiry"><option value="">Nearest active</option></select></label>
@@ -41,10 +47,17 @@
     <button>Record in Research Desk</button>
     <p id="journal-status" role="status"></p>
   </form>
+  </div>
 </main>
-<script src="/market-context/plotly.js"></script>
 <script>
+(() => {
   const el = id => document.getElementById(id);
+  if (window.location.protocol === "file:") {
+    el("local-file-help").hidden = false;
+    el("dashboard").hidden = true;
+    document.querySelector("main > a").href = "http://127.0.0.1:8000/";
+    return;
+  }
   const percent = value => value == null ? "Unavailable" : (100 * value).toFixed(2) + "%";
   const display = value => value == null ? "Unavailable" : Array.isArray(value) ? value.join(", ") || "Unavailable"
     : typeof value === "number" ? Number(value.toFixed(4)).toString() : value;
@@ -134,16 +147,22 @@
     el("status").textContent = "Loading observations…";
     try {
       const response = await fetch("/api/market-context?" + query);
-      if (!response.ok) throw new Error("Check the as-of timestamp and retry.");
+      if (!response.ok) throw new Error(response.status === 422
+        ? "Use an ISO as-of timestamp with a timezone offset."
+        : "The market context endpoint returned HTTP " + response.status + ".");
       brief = await response.json();
       el("expiry").replaceChildren(new Option("Nearest active", ""));
       const expiries = new Set(brief.options.data.expiries);
       if (expiry) expiries.add(expiry);
       for (const value of [...expiries].sort()) el("expiry").add(new Option(value,value));
       el("expiry").value = expiry;
-      el("status").textContent = "As of " + brief.as_of;
+      el("status").textContent = "As of " + brief.as_of + (brief.inputs.length
+        ? "" : " · No archived observations for this cutoff and data mode.");
       render();
-    } catch (error) { el("status").textContent = error.message; }
+    } catch (error) {
+      el("status").textContent = error instanceof TypeError
+        ? "Could not reach the local server. Start it and reload this page." : error.message;
+    }
   }
   el("as-of").value = new Date().toISOString();
   el("filters").addEventListener("submit", load);
@@ -159,6 +178,11 @@
       result.textContent = "Recorded hypothesis #" + data.id + " for review " + data.due;
     } catch (error) { result.textContent = error.message; }
   });
+  const script = document.createElement("script");
+  script.src = "/market-context/plotly.js";
+  script.addEventListener("load", chart);
+  document.head.append(script);
   load();
+})();
 </script>
 </html>

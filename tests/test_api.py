@@ -74,6 +74,7 @@ def test_context_page_and_shared_journal(tmp_path: Path) -> None:
     app = create_app(tmp_path / "out", tmp_path / "cache", offline=True, storage=storage)
     status, page = run(_request(app, "/market-context"))
     assert status == 200 and b"NIFTY Market Context Monitor" in page
+    assert b'id="local-file-help"' in page and b'http://127.0.0.1:8000/market-context' in page
     assert run(_request(app, "/market-context/plotly.js"))[0] == 200
     status, body = run(_request(app, "/api/market-context?as_of=2026-11-26T12:00:00Z"))
     assert status == 200 and loads(body)["options"]["status"] == "missing"

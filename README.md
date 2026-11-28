@@ -68,7 +68,7 @@ Use the identifier returned by `note` when recording an outcome. Omit the brief'
 
 ### NIFTY Market Context Monitor
 
-The monitor shares the desk's SQLite journal. Use the **NIFTY Market Context Monitor** link in the local app to select an as-of timestamp and expiry, inspect the diagnostics and alerts, and record a hypothesis for review.
+The monitor shares the desk's SQLite journal. On Windows, run `powershell -NoProfile -File .\scripts\start_market_context.ps1` from the repository and open the [local monitor](http://127.0.0.1:8000/market-context). The launcher uses the verified local archive when present and honors an explicit `QUANT_RESEARCH_DB`. Select an as-of timestamp and expiry to inspect diagnostics and record a hypothesis for review.
 
 ```powershell
 $env:QUANT_RESEARCH_DB = "reports_output/market-context/archive.sqlite3"
