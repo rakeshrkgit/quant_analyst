@@ -77,11 +77,13 @@ def _write(
         *(_line(f"Swing r={right}", run.metrics) for right, run in development.items()),
         "", f"## Final Holdout ({market.dates[end]} to {market.dates[-1]})", "", head,
         _line("EMA crossover only", control.metrics), _line(f"Swing r={selected}", tested.metrics),
-        "", "These are descriptive results for one stock. Short borrow costs and availability "
+        "", "These are descriptive results for one underlying. Short borrow costs and availability "
         "are unmodeled. The interpolated signal level does not establish an executable price.",
     ]
     if tested.contaminated or control.contaminated:
         lines.append("OOS CONTAMINATED — the ledger withheld a changed holdout request.")
+    if market.asset == "NIFTY":
+        lines.append("NIFTY 50 index levels are a research proxy. An ETF or futures contract adds tracking, basis and execution effects.")
     report = output / "report.md"
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     with (output / "development-signals.csv").open("w", newline="", encoding="utf-8") as stream:
@@ -94,15 +96,22 @@ def _write(
 
 
 def main() -> None:
-    """Run the predeclared 20-year Reliance study."""
+    """Run the predeclared 20-year swing study for the selected asset."""
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--asset", choices=("NIFTY", "RELIANCE.NS"), default="RELIANCE.NS")
+    parser.add_argument("--start-date", type=date.fromisoformat, help="Override the 20-year start date.")
     parser.add_argument("--end-date", type=date.fromisoformat, default=date.today())
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT / "swing-reliance")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     end = args.end_date
     day = min(end.day, 28) if end.month == 2 else end.day
-    market = YahooProvider().fetch_range("RELIANCE.NS", date(end.year - 20, end.month, day), end)
-    print(study(market, args.output, research_storage()).resolve())
+    start = args.start_date or date(end.year - 20, end.month, day)
+    try:
+        market = YahooProvider().fetch_range(args.asset, start, end)
+    except ValueError as error:
+        parser.error(str(error))
+    default_output = "swing-nifty" if args.asset == "NIFTY" else "swing-reliance"
+    print(study(market, args.output or DEFAULT_OUTPUT / default_output, research_storage()).resolve())
 
 
 if __name__ == "__main__":

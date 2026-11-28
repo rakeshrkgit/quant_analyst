@@ -40,6 +40,8 @@ Request 20 calendar years of adjusted daily Yahoo Finance history for Reliance.
 
 `& $python -m scripts.swing_study --end-date 2026-11-28` runs the confirmed-swing EMA9/EMA25 study on Reliance. The study logs the window search, compares it with ungated crossovers, and writes a Markdown report and development signal CSV under `reports_output/swing-reliance/`.
 
+For the available NIFTY 50 Yahoo history in that window, run `& $python -m scripts.swing_study --asset NIFTY --start-date 2007-09-17 --end-date 2026-11-28`. Outputs are under `reports_output/swing-nifty/`.
+
 ## How it works
 
 The deterministic parser produces typed DSL rules. Validation checks the comparison grammar before code generation compiles a fixed template containing numeric inputs and approved operations. The daily engine applies next-open fills and costs. The first portion of the sample supports benchmarks, walk-forward tests, and recorded sensitivity trials. SQLite releases the final 30% once per lineage and replays stored metrics for identical requests. A shared report model produces the three formats.
