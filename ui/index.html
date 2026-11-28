@@ -4,61 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Quant Research Analyst</title>
-<style>
-:root{font-family:system-ui,sans-serif;color:#182636;background:#e9eff4}
-*{box-sizing:border-box}body{margin:0}main{max-width:1060px;margin:auto;padding:42px 28px 56px}
-header{padding:35px 40px;background:#122b40;color:white;border-radius:18px}
-h1{font-size:clamp(2.3rem,6vw,4rem);margin:0;letter-spacing:-.065em;line-height:1}
-header p{margin:16px 0 0;color:#c7d8e6;font-size:1.02rem;max-width:43rem}
-.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;margin-top:18px;align-items:start}
-section{background:white;border:1px solid #d6e1eb;border-radius:15px;padding:22px}
-h2{font-size:1.2rem;margin:0 0 15px;color:#173c58}
-label{display:block;font-weight:650;margin:0 0 7px}
-textarea,input{font:inherit;width:100%;padding:10px;border:1px solid #9dadbd;border-radius:7px;background:#fbfdff;color:#182636}
-textarea{min-height:130px;resize:vertical;line-height:1.4}input[type=number]{max-width:10rem}
-input[type=checkbox]{width:auto;margin-right:.4rem}
-.builder-section,.rule-card{min-width:0;margin:.75rem 0;padding:.65rem;border:1px solid #bdcddd;border-radius:.5rem}
-.rule-card .rule-card{margin-left:.6rem;background:#f2f7fa}
-.rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:.55rem}
-#builder label{display:block;margin:.35rem 0}
-#builder select{display:block;max-width:100%;width:100%;font:inherit;padding:.4rem;border:1px solid #9dadbd;border-radius:.35rem}
-#builder small{display:block}
-.builder-action{background:#e4eff6;color:#154058;margin:.25rem .25rem .25rem 0;padding:.35rem .55rem}
-.builder-error{color:#922d26}
-.preset-description{font-size:.85rem;margin:.25rem 0}
-#advanced,#preview{margin:.65rem 0}
-.hint,#status{font-size:.9rem;color:#4e6276;line-height:1.45}
-.form-bottom{display:flex;align-items:end;justify-content:space-between;gap:14px}
-button,a.download{font:inherit;font-weight:650;border:0;border-radius:7px;padding:10px 14px}
-button{background:#0b5b78;color:white;cursor:pointer}button:disabled{opacity:.65;cursor:wait}
-a.download{display:inline-block;color:#144664;background:#e7f1f8;text-decoration:none;margin:0 8px 8px 0}
-:focus-visible{outline:3px solid #287eae;outline-offset:3px}
-dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0 0 20px}
-dt{color:#506477}dd{margin:0;font-weight:650;text-align:right;max-width:12rem;overflow-wrap:anywhere}
-.warning{background:#fff2ce;padding:9px;border-left:3px solid #a46a09}
-footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
-@media(max-width:720px){main{padding:16px}header{padding:25px 20px}.grid{grid-template-columns:1fr}}
-</style>
+<link rel="stylesheet" href="/ui-assets/shell.css">
+<link rel="stylesheet" href="/ui-assets/research.css">
+<script src="/ui-assets/shell.js"></script>
 </head>
-<body>
-<main>
-  <header>
-    <h1>AI Quant Research Analyst</h1>
-    <p><a href="/market-context">NIFTY Market Context Monitor</a></p>
-    <p>Test a daily NIFTY or NSE strategy against benchmarks and held-out data.</p>
-  </header>
+<body class="research-page">
+<header data-app-shell></header>
+<main class="shell-content workspace" aria-label="Strategy research">
+  <h1 class="visually-hidden">AI Quant Research Analyst</h1>
   <div class="grid">
-    <section>
-      <h2>Strategy input</h2>
+    <section class="surface strategy-panel" data-testid="strategy-panel">
+      <h2 class="pane-heading">Strategy</h2>
       <form id="research-form">
+        <div class="strategy-scroll">
         <label for="asset">NSE scrip</label>
         <input id="asset" name="asset" type="text" maxlength="32" value="NIFTY" list="scrips"
                aria-describedby="market-history" required>
         <datalist id="scrips"></datalist>
-        <p id="market-history" class="hint">Uses up to 20 years of available, adjusted daily Yahoo Finance history.</p>
+        <p id="market-history" class="hint">Up to 20 years of daily adjusted Yahoo Finance history.</p>
         <div id="builder" aria-label="Strategy Builder"></div>
         <p id="builder-summary" role="status"></p>
         <p id="builder-warning" role="status"></p>
+        <div class="strategy-options">
         <details id="preview"><summary>Show the strategy text</summary><p id="compiled-text"></p></details>
         <details id="advanced"><summary>Advanced: type it instead</summary>
         <label for="idea">Trading idea</label>
@@ -66,43 +33,69 @@ footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
         <p id="grammar" class="hint"><code>EMA9 &gt; EMA25</code> tests a long on the selected scrip and exits below EMA25. For a custom idea, use the same symbol in both fields. Example: Buy RELIANCE.NS when RSI &lt; 30; exit when RSI &gt; 65.</p>
         <p><a id="back-to-builder" href="#builder">Open the Strategy Builder</a></p>
         </details>
-        <label for="avoid-adverse-regime"><input id="avoid-adverse-regime" name="avoid_adverse_regime" type="checkbox">
-          Skip long entries in Bear regimes and short entries in Bull regimes</label>
-        <p class="hint">Uses the selected scrip’s regime before the next open. Existing positions still follow their exit rules.</p>
+        <details class="extra-settings"><summary>Run settings</summary>
+          <label for="avoid-adverse-regime"><input id="avoid-adverse-regime" name="avoid_adverse_regime" type="checkbox">
+            Skip long entries in Bear regimes and short entries in Bull regimes</label>
+          <p class="hint">Uses the selected scrip’s regime before the next open. Existing positions still follow their exit rules.</p>
+          <label for="seed">Random seed</label>
+          <input type="number" id="seed" name="seed" value="42" min="0" max="2147483647" required>
+        </details>
+        </div>
+        </div>
         <div class="form-bottom">
-          <div>
-            <label for="seed">Random seed</label>
-            <input type="number" id="seed" name="seed" value="42" min="0" max="2147483647" required>
-          </div>
-          <button type="submit" disabled>Run research</button>
+          <button class="primary" type="submit" data-testid="run-research" disabled>Run research</button>
+          <button id="reset-workspace" type="button">Reset</button>
+          <a class="jump-results" href="#results-title" hidden>Jump to results</a>
         </div>
       </form>
     </section>
-    <section aria-labelledby="results-title">
-      <h2 id="results-title">Research results</h2>
-      <p id="status" role="status" aria-live="polite">Run an analysis to see the evidence summary.</p>
+    <section class="surface results-panel" aria-labelledby="results-title" data-testid="results-panel">
+      <div class="pane-heading result-heading">
+        <h2 id="results-title" tabindex="-1">Research results</h2>
+        <div class="result-actions">
+          <span id="verdict" class="verdict" hidden></span>
+          <div id="downloads" aria-label="Report formats" hidden></div>
+        </div>
+      </div>
+      <div class="results-scroll">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="results-empty" class="empty-state">
+        <h3>Choose an example or build a strategy</h3>
+        <ol><li>Select an NSE scrip.</li><li>Review the entry and exit rules.</li><li>Press Run research.</li></ol>
+      </div>
+      <div id="results-loading" class="loading-grid" aria-hidden="true" hidden><span></span><span></span><span></span></div>
       <div id="details" hidden>
         <p id="provenance" class="warning" hidden>SYNTHETIC DATA - results are not evidence of real-market performance.</p>
         <dl id="metrics"></dl>
-        <div id="downloads" aria-label="Report formats"></div>
+        <nav id="report-tabs" class="report-tabs" aria-label="Report views"></nav>
+        <iframe id="report-preview" title="Research report preview" hidden></iframe>
+      </div>
       </div>
     </section>
   </div>
-  <footer>Research output only. Not investment advice.</footer>
 </main>
+<footer class="site-footer">Research output only. Not investment advice.</footer>
 <script>
 const form = document.querySelector("#research-form");
 const statusLine = document.querySelector("#status");
 const details = document.querySelector("#details");
 const metrics = document.querySelector("#metrics");
 const downloads = document.querySelector("#downloads");
-const button = form.querySelector("button");
+const button = form.querySelector("button[type=submit]");
 const create = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+const empty = document.querySelector("#results-empty");
+const loading = document.querySelector("#results-loading");
+const verdict = document.querySelector("#verdict");
+const jump = document.querySelector(".jump-results");
+document.querySelector("#reset-workspace").onclick = () => location.reload();
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   button.disabled = true;
   form.setAttribute("aria-busy", "true");
   details.hidden = true;
+  empty.hidden = true;
+  downloads.hidden = verdict.hidden = jump.hidden = true;
+  loading.hidden = false;
   statusLine.textContent = "Loading adjusted market history and running validation…";
   try {
     const response = await fetch("/api/research", {
@@ -118,30 +111,49 @@ form.addEventListener("submit", async (event) => {
     metrics.replaceChildren();
     const fields = [
       ["Scrip", result.asset], ["Data range", result.first_session + " to " + result.last_session],
-      ["Evidence", result.grade], ["Benchmark", result.benchmark],
+      ["Benchmark", result.benchmark],
       ["Overfit risk", result.overfit_score + "/100"],
       ["Development trades", result.trade_count], ["Data source", result.provider]
     ];
-    for (const [label, value] of fields) metrics.append(create("dt", label), create("dd", value));
+    for (const [label, value] of fields) {
+      const card = create("div"); card.className = "metric"; metrics.append(card);
+      card.append(create("dt", label), create("dd", value));
+      if (label === "Overfit risk") {
+        const progress = create("progress");
+        progress.max = 100; progress.value = result.overfit_score;
+        progress.setAttribute("aria-label", "Overfit risk");
+        card.lastElementChild.append(progress);
+      }
+    }
+    verdict.textContent = result.grade;
+    verdict.dataset.level = /insufficient|overfit|reject|fail/i.test(result.grade) ? "risk" :
+      /validation|inconclusive/i.test(result.grade) ? "caution" : "positive";
     downloads.replaceChildren();
     for (const [format, url] of Object.entries(result.downloads)) {
       const link = create("a", format.toUpperCase());
       link.href = url;
-      link.className = "download";
+      link.className = "button download";
+      link.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>');
       if (format === "html") { link.target = "_blank"; link.rel = "noopener"; }
       downloads.append(link);
     }
     document.querySelector("#provenance").hidden = !result.synthetic;
     statusLine.textContent = "Report ready.";
     details.hidden = false;
+    verdict.hidden = downloads.hidden = jump.hidden = false;
+    document.dispatchEvent(new CustomEvent("research-report", {detail:result.downloads.html}));
+    if (matchMedia("(max-width:1279px)").matches) document.querySelector("#results-title").scrollIntoView();
   } catch (error) {
     statusLine.textContent = error.message || "The research run failed.";
+    empty.hidden = false;
   } finally {
+    loading.hidden = true;
     button.disabled = !document.querySelector("#advanced").open && !form.dataset.compiled;
     form.removeAttribute("aria-busy");
   }
 });
 </script>
+<script src="/ui-assets/report-preview.js"></script>
 <script src="/strategy-builder.js"></script>
 </body>
 </html>

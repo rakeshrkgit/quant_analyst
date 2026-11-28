@@ -4,6 +4,8 @@
   const button = form.querySelector("button[type=submit]");
   const input = by("idea");
   let schema, draft, timer, revision = 0, compiled = "", openedText = "", preserved = null;
+  let visibleSide = "entry", selectedPreset = "";
+  let advancedEdited = false;
   const node = (parent, tag, text) => {
     const el = document.createElement(tag);
     if (text !== undefined) el.textContent = text;
@@ -11,8 +13,16 @@
     return el;
   };
   function action(parent, text, click) {
-    const el = node(parent, "button", text);
+    const icons={"Move up":"M5 10l7-7 7 7M12 3v17","Move down":"M5 14l7 7 7-7M12 4v17",
+      "Duplicate":"M8 8h12v12H8zM4 16V4h12","Delete":"M5 7h14M9 7V4h6v3m-8 0 1 13h8l1-13",
+      "Add rule":"M12 5v14M5 12h14","Add group":"M3 6h7l2 2h9v11H3zm9 4v6m-3-3h6"};
+    const icon=icons[text];
+    const el = node(parent, "button", icon ? undefined : text);
     el.type = "button"; el.className = "builder-action"; el.onclick = click;
+    if (icon) {
+      el.classList.add("icon-action"); el.setAttribute("aria-label",text); el.title=text;
+      el.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${icon}"/></svg>`;
+    }
     return el;
   }
   function select(parent, name, values, selected, change) {
@@ -113,20 +123,43 @@
   function render() {
     root.replaceChildren();
     const presets=node(root,"div"); node(presets,"h3","Start from an example");
+    const choices=node(presets,"div"); choices.className="preset-row";
     for(const preset of schema.presets) {
-      const btn=action(presets,preset.name,()=>{draft=structuredClone(preset.draft);render();});
+      const item=node(choices,"div"); item.className="preset-item";
+      const btn=action(item,preset.name,()=>{draft=structuredClone(preset.draft);
+        selectedPreset=preset.name;visibleSide="entry";render();});
+      btn.setAttribute("aria-pressed",String(selectedPreset===preset.name));
       btn.title=preset.description;
-      const details=node(presets,"details"); details.className="preset-description";
-      node(details,"summary","About "+preset.name); node(details,"p",preset.description);
+      const details=node(item,"details"); details.className="preset-description";
+      const info=node(details,"summary","ⓘ");info.setAttribute("aria-label","About "+preset.name);
+      node(details,"p",preset.description);
     }
-    select(root,"Direction",[["buy","Buy"],["short","Short"]],draft.direction,
-      value=>{draft.direction=value;schedule();});
+    const direction=node(root,"div"); direction.className="direction-row";
+    direction.setAttribute("role","group"); direction.setAttribute("aria-label","Direction");
+    node(direction,"strong","Direction");
+    for(const [value,text] of [["buy","Long"],["short","Short"]]) {
+      const label=node(direction,"label"), radio=node(label,"input");
+      radio.type="radio"; radio.name="builder-direction"; radio.value=value; radio.checked=draft.direction===value;
+      radio.onchange=()=>{draft.direction=value;schedule();}; node(label,"span",text);
+    }
+    const tabs=node(root,"div"); tabs.className="rule-tabs";
+    const panels={}, switches={};
+    function show(side) {
+      visibleSide=side;
+      for(const id of ["entry","exit"]) {
+        panels[id].hidden=id!==side;
+        switches[id].setAttribute("aria-pressed",String(id===side));
+      }
+    }
     for(const side of ["entry","exit"]) {
+      switches[side]=action(tabs,side==="entry"?"Entry":"Exit",()=>show(side));
       const section=node(root,"fieldset"); section.className="builder-section";
+      panels[side]=section;
       node(section,"legend",side==="entry"?"Entry rules":"Exit rules");
       group(section,draft[side],side);
       const error=node(section,"p"); error.dataset.rule=side; error.className="builder-error";
     }
+    show(visibleSide);
     schedule();
   }
   function symbol() {
@@ -179,19 +212,19 @@
     root.hidden=advanced.open;
     by("preview").hidden=advanced.open;
     if(advanced.open) {
-      openedText=preserved ?? compiled ?? input.value;
-      input.value=openedText || input.value; openedText=input.value;
+      if(!advancedEdited) input.value=preserved ?? (compiled || input.value);
+      openedText=input.value;
       by("builder-summary").textContent="";
       availability(); return;
     }
-    if(input.value!==openedText || preserved!==null) {
+    if(advancedEdited || input.value!==openedText || preserved!==null) {
       const text=input.value;
       try {
         const parsed=await post("/api/strategy-builder/import",{idea:text});
         if(advanced.open) return;
-        draft=parsed; by("asset").value=draft.asset; preserved=null;render();
+        draft=parsed; by("asset").value=draft.asset; preserved=null;advancedEdited=false;render();
       } catch(error) {
-        preserved=text;schedule();
+        preserved=text;advancedEdited=false;schedule();
         by("builder-warning").textContent="Could not load that text into the builder. Your draft is saved in Advanced.";
       }
     } else schedule();
@@ -203,7 +236,7 @@
     root.hidden=false;
     root.querySelector("button")?.focus();
   });
-  input.addEventListener("input",availability);
+  input.addEventListener("input",()=>{advancedEdited=true;availability();});
   fetch("/api/strategy-builder/schema").then(response=>{
     if(!response.ok)throw new Error("The Strategy Builder schema is unavailable.");return response.json();
   }).then(data=>{
