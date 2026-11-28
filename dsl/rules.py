@@ -75,8 +75,12 @@ def _natural_condition(part: str) -> str:
 def parse_idea(idea: str) -> Strategy:
     """Extract asset and direction, then construct DSL from supported idea syntax."""
     text = idea.lower().strip()
-    if text == ENTRY:
-        return Strategy()
+    shorthand = re.fullmatch(r"(ema\d+)\s*([<>])\s*(ema\d+)", text)
+    if shorthand:
+        left, operator, right = shorthand.groups()
+        opposite = "<" if operator == ">" else ">"
+        return Strategy(entry_conditions=(f"{left} {operator} {right}",),
+                        exit_conditions=(f"{left} {opposite} {right}",))
     match = _IDEA.fullmatch(text)
     if match is None:
         raise ValueError("Idea does not match the supported daily strategy grammar")

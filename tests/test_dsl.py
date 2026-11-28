@@ -32,6 +32,14 @@ def test_supported_intents(idea: str, asset: str, kind: str) -> None:
     assert validate(strategy).valid
 
 
+@pytest.mark.parametrize(("idea", "operator"), [("EMA9 > EMA25", "<"), (" ema9<ema25 ", ">")])
+def test_ema_shorthand_uses_opposite_exit(idea: str, operator: str) -> None:
+    strategy = parse_idea(idea)
+    assert strategy.asset == "NIFTY"
+    assert strategy.exit_conditions == (f"ema9 {operator} ema25",)
+    assert validate(strategy).valid
+
+
 @pytest.mark.parametrize(
     ("entries", "exits", "reason"),
     [

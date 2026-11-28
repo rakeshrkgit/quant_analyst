@@ -1,5 +1,6 @@
 """Serve the local research UI and exclusively expose completed report artifacts."""
 
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from research_engine.service import (
     DEFAULT_CACHE,
     DEFAULT_OUTPUT,
+    DEFAULT_STORAGE,
     research_and_export,
     research_storage,
 )
@@ -45,7 +47,10 @@ def create_app(
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
     app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
-    app.include_router(context_routes(storage or research_storage()))
+    database = (storage or research_storage()).resolve()
+    if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
+        output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
+    app.include_router(context_routes(database))
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -55,7 +60,7 @@ def create_app(
     def submit(request: IdeaRequest) -> RunSummary:
         try:
             research, _ = research_and_export(
-                request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=storage,
+                request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=database,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

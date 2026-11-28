@@ -9,6 +9,7 @@ from starlette.types import ASGIApp, Message
 from research_engine import service
 from research_engine.research_desk import DeskJournal
 from research_engine.service import Sample
+from ui import app as web_app
 from ui import context
 from ui.app import create_app
 
@@ -36,7 +37,8 @@ async def _request(
     )
 
 
-def test_ui_can_submit_and_retrieve_all_formats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("idea", ["EMA50 > EMA200", "EMA9 > EMA25"])
+def test_ui_can_submit_and_retrieve_all_formats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idea: str) -> None:
     monkeypatch.setattr(service, "sample_settings", lambda: Sample("NIFTY", date(2025, 12, 31), 320, 42))
     app = create_app(tmp_path / "out", tmp_path / "cache", offline=True,
                      storage=tmp_path / "runs.sqlite3")
@@ -44,10 +46,11 @@ def test_ui_can_submit_and_retrieve_all_formats(tmp_path: Path, monkeypatch: pyt
     assert status == 200 and b'<form id="research-form">' in page
     assert b"/api/research" in page and b"Research output only. Not investment advice." in page
 
-    status, payload = run(_request(app, "/api/research", "POST", {"idea": "EMA50 > EMA200"}))
+    status, payload = run(_request(app, "/api/research", "POST", {"idea": idea}))
     result = loads(payload)
     assert status == 200 and result["synthetic"] is True
-    assert result["grade"] == "insufficient evidence"
+    if idea == "EMA50 > EMA200":
+        assert result["grade"] == "insufficient evidence"
     assert set(result["downloads"]) == {"html", "pdf", "md"}
     for fmt, link in result["downloads"].items():
         code, content = run(_request(app, link))
@@ -68,6 +71,20 @@ def test_api_rejects_unsupported_ideas_and_formats(tmp_path: Path) -> None:
     assert code == 422 and b"supported" in body
     code, _ = run(_request(app, "/reports/1/sqlite3"))
     assert code == 422
+
+
+def test_alternate_database_does_not_serve_default_database_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(web_app, "DEFAULT_OUTPUT", tmp_path)
+    monkeypatch.setattr(web_app, "DEFAULT_STORAGE", tmp_path / "runs.sqlite3")
+    report = tmp_path / "run-1" / "report.md"
+    report.parent.mkdir()
+    report.write_text("Default ledger report", encoding="utf-8")
+    original = create_app(output=tmp_path, storage=tmp_path / "runs.sqlite3")
+    alternate = create_app(output=tmp_path, storage=tmp_path / "archive.sqlite3")
+    assert run(_request(original, "/reports/1/md")) == (200, b"Default ledger report")
+    assert run(_request(alternate, "/reports/1/md"))[0] == 404
 
 
 def test_context_page_and_shared_journal(tmp_path: Path) -> None:

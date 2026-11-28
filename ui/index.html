@@ -42,7 +42,7 @@ footer{font-size:.9rem;color:#4e6276;margin:22px 1px}
       <form id="research-form">
         <label for="idea">Trading idea</label>
         <textarea id="idea" name="idea" maxlength="2000" required aria-describedby="grammar">EMA50 &gt; EMA200</textarea>
-        <p id="grammar" class="hint">For a custom idea, use an entry and an exit. Example: Buy NIFTY when RSI &lt; 30; exit when RSI &gt; 65.</p>
+        <p id="grammar" class="hint"><code>EMA9 &gt; EMA25</code> tests a NIFTY long with <code>EMA9 &lt; EMA25</code> as its exit. For a custom idea, specify both rules. Example: Buy NIFTY when RSI &lt; 30; exit when RSI &gt; 65.</p>
         <div class="form-bottom">
           <div>
             <label for="seed">Random seed</label>
