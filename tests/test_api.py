@@ -9,6 +9,7 @@ from starlette.types import ASGIApp, Message
 
 from research_engine import service
 from research_engine.market_data import YahooProvider, synthetic_market
+from research_engine.mcp_client import MCPFailure, NSEClient, Observation
 from research_engine.research_desk import DeskJournal
 from research_engine.service import Sample
 from ui import app as web_app
@@ -37,6 +38,22 @@ async def _request(
     return int(messages[0]["status"]), b"".join(
         msg.get("body", b"") for msg in messages if msg["type"] == "http.response.body"
     )
+
+
+def test_dashboard_widgets_fail_independently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def call(self: NSEClient, tool: str, *, ttl: str = "live", **arguments: object) -> Observation:
+        if tool == "get_market_mood":
+            raise MCPFailure(tool, "Test outage")
+        return Observation({"date": "2026-11-27", "advances": 2, "declines": 1}, "2026-11-29T00:00:00Z")
+
+    monkeypatch.setattr(NSEClient, "call", call)
+    app = create_app(storage=tmp_path / "runs.sqlite3")
+    status, body = run(_request(app, "/api/nse-dashboard/pulse/mood"))
+    assert status == 502 and b"Test outage" in body
+    status, body = run(_request(app, "/api/nse-dashboard/pulse/breadth"))
+    assert status == 200 and loads(body)["rows"][0]["advances"] == 2
+    too_many = ",".join(f"S{i}" for i in range(51))
+    assert run(_request(app, f"/api/nse-dashboard/watchlist/quotes?tickers={too_many}"))[0] == 422
 
 
 @pytest.mark.parametrize("idea", ["EMA50 > EMA200", "EMA9 > EMA25"])

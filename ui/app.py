@@ -24,6 +24,7 @@ from research_engine.service import (
     research_storage,
 )
 from ui.context import context_routes
+from ui.dashboard import routes as dashboard_routes
 
 ReportFormat = Literal["md", "html", "pdf"]
 _MEDIA: dict[ReportFormat, str] = {"md": "text/markdown", "html": "text/html", "pdf": "application/pdf"}
@@ -89,6 +90,7 @@ def create_app(
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
     app.include_router(context_routes(database))
+    app.include_router(dashboard_routes(database))
     app.mount("/ui-assets", StaticFiles(directory=Path(__file__).with_name("assets")), name="ui-assets")
 
     @app.get("/", include_in_schema=False)

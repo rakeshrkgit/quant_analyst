@@ -60,6 +60,30 @@ The catalog interpreter supports daily swing structures, classical chart pattern
 
 ## Daily research desk
 
+### Four-page NSE dashboard
+
+Start the existing FastAPI server with `python -m uvicorn ui.app:app --host 127.0.0.1 --port 8000`, then open `/nse-dashboard`. All widget data comes from the official NSE MCP Bhavcopy and cash-market services. The browser stores the watchlist locally and caps it at 50 symbols. Failed widgets have their own retry action and tables export to CSV.
+
+```mermaid
+flowchart LR
+    UI[Dashboard pages] --> API[FastAPI widgets]
+    API --> S[Typed transforms]
+    S --> C[Async NSE client]
+    C --> DB[(SQLite cache)]
+    C --> NSE[NSE MCP servers]
+```
+
+| Page | NSE MCP data |
+|---|---|
+| Market Pulse | Market breadth, market mood, index snapshot, top movers and turnover |
+| Watchlist | Bulk Bhavcopy quotes, delayed cash-market quotes, 52-week range, moving averages, volume analysis |
+| Stock Research | Symbol search, cursor-based stock history, moving averages, volume analysis, corporate actions, stock vs index, and index history |
+| Sector Rotation | Index performance, valuations, index movers, comparison and index history |
+
+`config.yaml` contains a JSON-compatible YAML mapping for cache intervals, concurrency and timeout. Use `NSE_DASHBOARD_CONFIG` to select another configuration. Older completed history chunks remain in the cache. To run the opt-in live tool smoke tests in PowerShell, set `$env:NSE_LIVE_TESTS = "1"` and run `python -m pytest tests/test_nse_dashboard.py`.
+
+The status badge estimates the regular India market schedule. Exchange holidays and special sessions can differ. The pulse shows the latest available completed session. Cash-market quotes can be delayed. Index movers live in their own units, so constituent contributions to NIFTY points remain unavailable. Charted historical prices are as published by NSE and can have corporate-action discontinuities. See the [captured tool contract](docs/mcp_tool_contract.md) and [dashboard decisions](docs/decisions.md).
+
 The desk writes a dated market brief and stock diagnostics CSV under `reports_output/research-desk/`. It uses NIFTY 50 and the ten-stock research universe. The brief requires all histories to agree on the latest session and rejects data older than seven calendar days relative to the exclusive cutoff. `--offline` produces a separately labeled synthetic brief. Use `--database` before the subcommand to keep a fixture journal isolated.
 
 ```powershell

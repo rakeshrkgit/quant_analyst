@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSE Dashboards</title>
+<link rel="stylesheet" href="/ui-assets/shell.css">
+<link rel="stylesheet" href="/ui-assets/dashboard.css">
+<script src="/ui-assets/shell.js"></script>
+<script defer src="/market-context/plotly.js"></script>
+<script defer src="/ui-assets/dashboard.js"></script>
+</head>
+<body>
+<header data-app-shell></header>
+<main class="shell-content market-workspace">
+  <aside class="surface dashboard-sidebar">
+    <nav aria-label="NSE dashboards">
+      <a href="/nse-dashboard/pulse">Market Pulse</a>
+      <a href="/nse-dashboard/watchlist">Watchlist</a>
+      <a href="/nse-dashboard/research">Stock Research</a>
+      <a href="/nse-dashboard/rotation">Sector Rotation</a>
+    </nav>
+    <form id="symbol-form">
+      <label for="symbol">Find an NSE symbol</label>
+      <div class="dashboard-inline"><input id="symbol" required maxlength="32" placeholder="Company or symbol"><button>Search</button></div>
+    </form>
+    <div id="search-results" aria-live="polite"></div>
+  </aside>
+  <div class="dashboard-main">
+    <header class="dashboard-heading">
+      <div><h1 id="page-title">NSE Dashboards</h1><p id="session-stamp" class="muted">Checking NSE feed…</p></div>
+      <span id="session-badge" class="dashboard-badge" role="status">Checking session</span>
+    </header>
+    <div id="page-controls" class="dashboard-inline"></div>
+    <div id="widgets" class="dashboard-grid"></div>
+  </div>
+</main>
+<footer class="site-footer">Research output only. Not investment advice.</footer>
+</body>
+</html>

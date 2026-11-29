@@ -16,7 +16,7 @@
         <span>AI Quant Research Analyst</span>
       </a>
       <nav class="site-nav" aria-label="Main navigation">
-        <a href="/">Research</a><a href="/market-context">Market Context Monitor</a><a href="/market-context/nse">NSE Explorer</a>
+        <a href="/">Research</a><a href="/nse-dashboard">NSE Dashboards</a><a href="/market-context">Market Context Monitor</a><a href="/market-context/nse">NSE Explorer</a>
       </nav>
       <button class="theme-button" type="button" data-testid="theme-toggle">Theme</button>
     </div>`;
