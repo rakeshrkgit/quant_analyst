@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Quant Research Analyst</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+  .intro{padding:clamp(24px,5vw,70px);margin-bottom:16px}
+  h1{font-size:clamp(30px,5.5vw,62px);max-width:760px;margin-bottom:12px}
+  .intro p{max-width:620px}
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .sample{padding:20px}
+  .sample h2{margin-bottom:8px}
+  .notice{margin-top:12px;color:var(--caution)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="top-inner">
+    <a class="brand" href="./">AI Quant Research Analyst</a>
+    <a href="https://github.com/rakeshrkgit/quant_analyst">Source code</a>
+  </div>
+</header>
+<main class="shell-content">
+  <section class="surface intro" aria-labelledby="title">
+    <h1 id="title">Explore a quantitative strategy report</h1>
+    <p>See how the Research Desk evaluates a daily strategy against benchmarks, held-out data, and risk checks.</p>
+    <div class="links">
+      <a class="button" href="sample/report.html">Open interactive sample report</a>
+      <a class="button" href="https://github.com/rakeshrkgit/quant_analyst#readme">Set up the Research Desk</a>
+    </div>
+  </section>
+  <section class="surface sample" aria-labelledby="sample-title">
+    <h2 id="sample-title">Sample research run</h2>
+    <p>The repository’s backtest engine generates this example using a deterministic synthetic dataset.</p>
+    <p class="notice">Synthetic data. Results are not evidence of real-market performance.</p>
+    <div class="links">
+      <a class="button" href="sample/report.md" download>Download Markdown</a>
+      <a class="button" href="sample/report.pdf" download>Download PDF</a>
+    </div>
+    <p class="notice">Live strategy runs and NSE tools require the FastAPI app.</p>
+  </section>
+</main>
+<footer class="site-footer">Research output only. Not investment advice.</footer>
+</body>
+</html>

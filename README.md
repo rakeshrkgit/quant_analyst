@@ -28,6 +28,8 @@ If the Windows `python` launcher is unavailable, use the full path to your Pytho
 
 Open the [local research UI](http://127.0.0.1:8000) or the [API schema](http://127.0.0.1:8000/docs). Enter an NSE scrip such as `RELIANCE.NS` or `NIFTY`. The form requests up to 20 years of available adjusted daily Yahoo Finance data through the previous calendar day in India. The result shows the actual first and last sessions. If Yahoo cannot supply usable data, the request fails with a source error.
 
+The [public GitHub Pages demo](https://rakeshrkgit.github.io/quant_analyst/) serves a reproducible synthetic sample report in HTML, Markdown and PDF. The Pages workflow generates each export from an isolated offline run. The interactive Strategy Builder, live backtests and NSE tools run through FastAPI.
+
 For `POST /api/research`, send `idea`, `asset`, and optionally `seed`. Existing callers can omit `asset` to use the symbol in the idea, or NIFTY for an EMA shorthand. Use the returned links to download the reports.
 
 The Strategy Input checkbox sends `avoid_adverse_regime: true` to block new long entries in Bear sessions and short entries in Bull sessions. This optional equity filter uses the selected scrip's trailing 63-session closing return available before the next open. Bull is above +5%, Bear is below −5%, and both thresholds fall inside Sideways. Warm-up sessions remain eligible. Existing positions retain their exit rules.

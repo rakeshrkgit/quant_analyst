@@ -1,0 +1,43 @@
+name: Publish research demo to GitHub Pages
+
+on:
+  push:
+    branches: [codex/main-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Build the public site and synthetic sample
+        run: |
+          mkdir -p _site/sample
+          cp ui/pages.html _site/index.html
+          cp ui/assets/shell.css _site/shell.css
+          QUANT_RESEARCH_DB="$RUNNER_TEMP/pages.sqlite3" python demo.py --offline \
+            --cache "$RUNNER_TEMP/empty-market-cache" --output "$RUNNER_TEMP/pages-reports"
+          cp "$RUNNER_TEMP/pages-reports/run-1/"report.* _site/sample/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
