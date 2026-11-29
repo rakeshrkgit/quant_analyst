@@ -63,8 +63,8 @@
     const body = target.createTBody();
     rows.forEach(row => { const tr = body.insertRow(); row.forEach(value => append(tr, "td", display(value))); });
   }
-  function panel(name, result) {
-    const target = append(el("panels"), "article", "");
+  function panel(name, result, parent = el("panels")) {
+    const target = append(parent, "article", "");
     append(target, "h2", name);
     const s = result.source;
     append(target, "small", result.status + (s ? " · " + s.provider + " · " + s.session + " · " + s.observed_at : ""));
@@ -95,19 +95,17 @@
     brief.alerts.forEach(a => append(el("alerts"), "li",
       a.severity + " · " + a.metric + " · " + display(a.value) + " · " + a.comparison + " · " +
       a.provider + " · " + a.session + " · " + a.observed_at));
-    const p = panel("NIFTY 50", brief.nifty), n = brief.nifty.data;
+    const summaries = append(el("panels"), "div", "");
+    summaries.className = "context-summaries";
+    const p = panel("NIFTY 50", brief.nifty, summaries), n = brief.nifty.data;
     if (n) append(p, "p", display(n.close) + " · Session " + percent(n.daily_return) + " · " + n.adjustment);
-    renderOptions(brief.options);
-    const f = panel("Institutional flows", brief.flows);
-    if (brief.flows.data.length) table(f, ["Provider / segment", "Unit / status", "FII / DII", "Five observations", "Streaks"],
-      brief.flows.data.map(({data:d,status,source}) => [source.provider + " · " + d.segment,
-        [d.unit,d.publication,status], [d.fii,d.dii], [display(d.fii_5),display(d.dii_5)], [d.fii_streak,d.dii_streak]]));
-    const b = panel("Market breadth", brief.breadth), d = brief.breadth.data;
+    const b = panel("Market breadth", brief.breadth, summaries), d = brief.breadth.data;
     if (d) append(b, "p", d.universe + " · " + d.up + " up / " + d.down + " down / " + d.unchanged +
       " unchanged · coverage " + d.covered + "/" + d.members + " · advance/decline ratio " + display(d.ratio));
-    const x = panel("NSE exchange-wide breadth", brief.exchange_breadth), e = brief.exchange_breadth.data;
+    const x = panel("NSE exchange-wide breadth", brief.exchange_breadth, summaries), e = brief.exchange_breadth.data;
     if (e) append(x, "p", e.advances + " up / " + e.declines + " down / " + e.unchanged +
       " unchanged · " + e.total_stocks + " stocks · advance/decline ratio " + display(e.ratio));
+    renderOptions(brief.options);
     const r = panel("Sector rotation vs NIFTY", brief.rotation);
     if (brief.rotation.source) table(r, ["Sector", "Five sessions (rank)", "Completed week (rank)", "Status"],
       brief.rotation.data.sectors.map(s => [s.sector,[percent(s.five_sessions),display(s.five_sessions_rank)],
@@ -130,7 +128,11 @@
       if (window.Plotly) Plotly.purge(target);
       target.textContent = traces.length ? "Chart library unavailable." : "No observations in this window."; return;
     }
-    Plotly.react(target, traces, {margin:{l:58,r:52,t:12,b:75}, legend:{orientation:"h",y:-.24},
+    const style = getComputedStyle(document.documentElement);
+    const surface = style.getPropertyValue("--surface");
+    Plotly.react(target, traces, {height:240, paper_bgcolor:surface, plot_bgcolor:surface,
+      font:{color:style.getPropertyValue("--ink")}, margin:{l:58,r:52,t:12,b:60},
+      legend:{orientation:"h",y:-.24},
       yaxis:{title:{text:"NIFTY close"}}, yaxis2:{overlaying:"y",side:"right",title:{text:"PCR / advance share"}}},
       {responsive:true,displaylogo:false});
   }
@@ -162,6 +164,7 @@
   el("as-of").value = new Date().toISOString();
   el("filters").addEventListener("submit", load);
   el("window").addEventListener("change", chart);
+  new MutationObserver(chart).observe(document.documentElement, {attributeFilter:["data-theme"]});
   el("journal").addEventListener("submit", async event => {
     event.preventDefault();
     const result = el("journal-status");

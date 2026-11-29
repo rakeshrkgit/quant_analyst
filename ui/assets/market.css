@@ -5,12 +5,15 @@
 .market-page section,.market-page form{margin:12px 0}
 .market-page label{display:inline-grid;gap:4px;margin:4px;min-width:0;font-weight:630}
 .market-page article,.market-page .scroll{overflow:auto}
-#panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px}
+#panels,.context-summaries{display:grid;gap:10px;align-items:start}
+#panels{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+.context-summaries{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.context-page article{padding:12px}
+.context-page #alerts{margin:4px 0 0;padding-left:20px}
 .market-page table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}
 .market-page td,.market-page th{border-bottom:1px solid var(--line);padding:6px}
 .market-page th{background:var(--soft)}
 #banner{color:var(--caution);font-weight:bold}
-#chart{min-height:280px}
 .market-page .fields,.market-page #filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;align-items:end}
 .market-page .fields{margin:12px 0}
 .market-page pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
