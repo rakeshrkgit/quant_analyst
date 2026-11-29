@@ -122,6 +122,14 @@ with the same database. The NSE section requires an exact session match and an o
 
 Open **NSE Data Explorer** from the monitor or visit `/market-context/nse` on the local FastAPI server to query Bhavcopy and cash-market tools. The explorer uses the live tool schemas to build forms for historical prices, stock and index comparisons, valuations, corporate actions, market movers, breadth, quotes, and instrument lists. It shows provider dates and a separate retrieval timestamp, renders comparable dated close series when available, and lets you download the original result as JSON. Queries run on demand and stay separate from archived as-of briefs. The provider's cache administration functions are outside the research interface.
 
+To load a nearest-expiry NIFTY option chain, select the expiry on the [NSE Option Chain page](https://www.nseindia.in/option-chain) and use its CSV download. Keep the displayed timestamp and underlying value. Import the file into the same database as the monitor.
+
+```powershell
+& $python -m scripts.market_context --database reports_output/market-context/archive.sqlite3 import-option-csv option-chain.csv --expiry YYYY-MM-DD --observed-at "YYYY-MM-DDTHH:MM:SS+05:30" --spot UNDERLYING_VALUE
+```
+
+Use the actual expiry, snapshot time, and NIFTY spot from the download. The export is treated as one NIFTY expiry. Rows missing open interest on either side are omitted, and unavailable IV and premiums stay blank. Load the monitor with an as-of time at or after the snapshot time.
+
 Import a JSON array following the [working fixture](examples/market_context.json). Supply data you are authorized to store and use.
 
 | Record kind | Required payload beyond common fields |

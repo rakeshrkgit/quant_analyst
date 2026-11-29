@@ -18,6 +18,7 @@ from research_engine.context_data import (
 from research_engine.market_context import SECTORS, build_context
 from research_engine.market_data import SYNTHETIC_BANNER, YahooProvider
 from research_engine.nse_data import fetch_breadth
+from research_engine.option_csv import read_chain
 from research_engine.service import DEFAULT_OUTPUT, research_storage
 from scripts.universe_study import UNIVERSE
 
@@ -113,6 +114,11 @@ def main() -> None:
     parser.add_argument("--database", type=Path, default=research_storage())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("import").add_argument("input", type=Path)
+    chain = commands.add_parser("import-option-csv", help="Archive a locally downloaded NIFTY option chain.")
+    chain.add_argument("input", type=Path)
+    chain.add_argument("--expiry", type=date.fromisoformat, required=True)
+    chain.add_argument("--observed-at", type=datetime.fromisoformat, required=True)
+    chain.add_argument("--spot", type=float, required=True)
     commands.add_parser("refresh-prices").add_argument("--end-date", type=date.fromisoformat)
     commands.add_parser("refresh-nse").add_argument("--session", type=date.fromisoformat, required=True)
     brief = commands.add_parser("brief")
@@ -135,6 +141,12 @@ def main() -> None:
             store = ContextStore(args.database)
             if args.command == "import":
                 print(f"Imported {store.insert(parse_import(json.loads(args.input.read_text(encoding='utf-8'))))} records")
+                return
+            if args.command == "import-option-csv":
+                with args.input.open(encoding="utf-8-sig", newline="") as file:
+                    snapshot_chain = read_chain(file, args.expiry, args.observed_at, args.spot)
+                print(f"Imported {store.insert([snapshot_chain])} option snapshots "
+                      f"({len(snapshot_chain.strikes)} strikes)")
                 return
             if args.command == "refresh-prices":
                 _refresh(store, args.end_date or datetime.now(IST).date())
