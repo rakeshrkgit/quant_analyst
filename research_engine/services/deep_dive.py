@@ -1,0 +1,136 @@
+"""Cursor-based NSE history and stock research widgets."""
+
+from asyncio import gather
+from calendar import monthrange
+from datetime import date, timedelta
+from statistics import fmean
+from typing import Any
+
+from research_engine.mcp_client import MCPFailure, NSEClient
+from research_engine.services.dashboard import Row, Widget, Widgets, list_widget, table
+
+
+def months_before(day: date, months: int) -> date:
+    """Subtract calendar months, clamping at month end."""
+    year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
+
+
+async def history(client: NSEClient, symbol: str, end: date, months: int, *, index: bool = False) -> list[Row]:
+    """Follow the provider cursor with bounded, non-overlapping history requests."""
+    tool = "get_index_history" if index else "get_stock_history"
+    key = "indexName" if index else "symbol"
+    start = months_before(end, months)
+    cursor = end
+    records: dict[str, dict[str, Any]] = {}
+    for _ in range((months + 2) // 3 + 2):
+        reply = await client.call(tool, ttl="historical" if cursor == end else "completed",
+                                  months=min(3, months), endDate=str(cursor), **{key: symbol})
+        payload = reply.data
+        chunk = payload["data"]
+        for row in chunk:
+            day = str(row["date"])
+            if str(start) <= day <= str(end):
+                records.setdefault(day, row)
+        if not chunk or min(row["date"] for row in chunk) <= str(start):
+            break
+        earliest = date.fromisoformat(min(row["date"] for row in chunk))
+        next_date = str(payload.get("next_end_date") or earliest - timedelta(days=1))
+        following = min(date.fromisoformat(next_date), earliest - timedelta(days=1))
+        if following >= cursor:
+            raise MCPFailure(tool, "The history cursor did not advance")
+        cursor = following
+        if cursor < start - timedelta(days=7):
+            break
+    else:
+        raise MCPFailure(tool, "NSE history did not reach the selected range")
+    return table((records[d] for d in sorted(records)), {key: key for key in
+                                                        ("date", "open", "high", "low", "close", "volume")})
+
+
+def series(rows: list[Row], name: str) -> list[Row]:
+    """Rebase closes to 100 at the first aligned observation."""
+    if not rows:
+        return []
+    base = float(str(rows[0]["close"]))
+    return [{"date": row["date"], "Series": name, "Value": float(str(row["close"])) / base * 100}
+            for row in rows] if base else []
+
+
+async def candles(client: NSEClient, symbol: str, end: date, months: int) -> Widget:
+    """Return a chronological raw NSE candlestick series."""
+    rows = await history(client, symbol, end, months)
+    for period in (20, 50, 200):
+        closes = [float(str(row["close"])) for row in rows]
+        for index, row in enumerate(rows):
+            row[f"SMA {period}"] = (sum(closes[index + 1 - period:index + 1]) / period
+                                    if index + 1 >= period else None)
+    return Widget(rows=rows, as_of=str(rows[-1]["date"]) if rows else str(end), chart="candles",
+                  note="NSE as-published prices. Corporate actions can cause discontinuities.")
+
+
+async def relative(client: NSEClient, symbol: str, end: date, months: int, index: str = "NIFTY 50",
+                   *, two_indices: bool = False) -> Widget:
+    """Align two series on common dates and normalize to a shared starting point."""
+    left, right, summary = await gather(
+        history(client, symbol, end, months, index=two_indices),
+        history(client, index, end, months, index=True),
+        client.call("compare_indices", ttl="analytical", indexNames=[symbol, index],
+                    months=min(months, 24), date=str(end)) if two_indices else
+        client.call("get_stock_vs_index", ttl="analytical", symbol=symbol, indexName=index,
+                    months=min(months, 24), date=str(end)),
+    )
+    common = {row["date"] for row in left} & {row["date"] for row in right}
+    stock = series([row for row in left if row["date"] in common], symbol)
+    benchmark = series([row for row in right if row["date"] in common], index)
+    rows = stock + benchmark
+    detail = summary.data.get("outperformance_pct_points")
+    note = "Aligned NSE closing prices rebased to 100."
+    if detail is not None:
+        note += f" NSE reported relative outperformance: {detail:+g} percentage points over its comparison window."
+    if not two_indices and (alpha := daily_alpha(stock, benchmark)) is not None:
+        note += f" Raw-price daily regression alpha: {alpha:+.3f}% (zero risk-free rate)."
+    return Widget(rows=rows, as_of=str(max(common, key=str)) if common else summary.retrieved_at,
+                  chart="lines", note=note)
+
+
+def daily_alpha(stock: list[Row], index: list[Row]) -> float | None:
+    """Return the percentage intercept of aligned daily simple returns."""
+    if len(stock) != len(index) or len(stock) < 3:
+        return None
+    returns = []
+    for series_rows in (stock, index):
+        prices = [float(str(row["Value"])) for row in series_rows]
+        if any(value <= 0 for value in prices):
+            return None
+        returns.append([b / a - 1 for a, b in zip(prices, prices[1:])])
+    left, right = returns
+    mean_x, mean_y = fmean(right), fmean(left)
+    variance = sum((x - mean_x)**2 for x in right)
+    if variance == 0:
+        return None
+    beta = sum((x - mean_x) * (y - mean_y) for x, y in zip(right, left, strict=True)) / variance
+    return 100 * (mean_y - beta * mean_x)
+
+
+async def diagnostics(client: NSEClient, symbol: str, tool: str, **params: Any) -> Widget:
+    """Normalize a scalar or scalar-dictionary stock diagnostic."""
+    item = await client.call(tool, ttl="historical", symbol=symbol, **params)
+    values = table([item.data]) if isinstance(item.data, dict) else [{"Value": item.data}]
+    if tool == "get_volume_analysis":
+        return Widget(rows=table(item.data.get("recent_5_days", [])), as_of=item.retrieved_at,
+                      note=f"Latest volume vs 30-session average: {item.data['last_vs_avg_pct']:+g}%. "
+                      f"Spike observations in provider window: {len(item.data.get('volume_spike_days', []))}.")
+    return Widget(rows=values, as_of=item.retrieved_at,
+                  chart="range" if tool == "get_52_week_high_low" else None)
+
+
+def widgets(client: NSEClient, symbol: str, end: date, months: int) -> Widgets:
+    """Build the independent stock research panels."""
+    return {"history": candles(client, symbol, end, months),
+            "volume": diagnostics(client, symbol, "get_volume_analysis", days=30),
+            "average": diagnostics(client, symbol, "moving_average", days=50),
+            "range": diagnostics(client, symbol, "get_52_week_high_low"),
+            "actions": list_widget(client, "get_corporate_actions", "actions", ttl="historical", symbol=symbol,
+                                   fromDate=str(months_before(end, months)), toDate=str(end)),
+            "relative": relative(client, symbol, end, months)}
