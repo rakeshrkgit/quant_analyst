@@ -26,3 +26,4 @@ title: Build state
 - The Research tab has versioned equity risk management. Off selects the existing execution path. The managed path records per-order fills and development-only controls. See docs/risk-management.md for defaults and verification.
 - Phase 11 verification passed with 210 tests, 20 skips and 87% coverage. The isolated Edge workflow verified validation, resetting, saving, loading and managed report generation.
 - Pages uploads the synthetic demo in a build job before the dependent deployment job starts.
+- Stock Research displays NSE volume spike counts and recent rows. Verified through the local TCS endpoint.

@@ -116,11 +116,16 @@ def daily_alpha(stock: list[Row], index: list[Row]) -> float | None:
 async def diagnostics(client: NSEClient, symbol: str, tool: str, **params: Any) -> Widget:
     """Normalize a scalar or scalar-dictionary stock diagnostic."""
     item = await client.call(tool, ttl="historical", symbol=symbol, **params)
-    values = table([item.data]) if isinstance(item.data, dict) else [{"Value": item.data}]
     if tool == "get_volume_analysis":
+        spikes = item.data.get("volume_spike_days")
+        if isinstance(spikes, list):
+            spikes = len(spikes)
+        spike_note = (f"Spike observations in provider window: {spikes}."
+                      if type(spikes) is int and spikes >= 0 else "Spike count unavailable.")
         return Widget(rows=table(item.data.get("recent_5_days", [])), as_of=item.retrieved_at,
                       note=f"Latest volume vs 30-session average: {item.data['last_vs_avg_pct']:+g}%. "
-                      f"Spike observations in provider window: {len(item.data.get('volume_spike_days', []))}.")
+                      + spike_note)
+    values = table([item.data]) if isinstance(item.data, dict) else [{"Value": item.data}]
     return Widget(rows=values, as_of=item.retrieved_at,
                   chart="range" if tool == "get_52_week_high_low" else None)
 

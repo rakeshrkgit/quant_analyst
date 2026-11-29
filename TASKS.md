@@ -27,3 +27,4 @@ title: Research analyst tasks
 - [x] When an entry or exit rule blocks compilation, the Strategy Builder shall name the affected side in the summary and mark its tab. When both sides compile, the builder shall clear the validation feedback and enable Run research.
 - [x] REQ-025. Add and verify the versioned risk schema, causal equity execution, builder round-trip, report attribution, and development-only comparisons in that order.
 - [x] When the Pages build uploads its artifact, the workflow shall finish the build job before starting deployment.
+- [x] When NSE supplies a volume spike count, the Stock Research widget shall display that count and the recent volume rows.

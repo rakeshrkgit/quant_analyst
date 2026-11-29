@@ -118,3 +118,23 @@ def test_valuation_uses_reported_ranges(tmp_path: Path) -> None:
 def test_live_tool_contract(tool: str) -> None:
     row = FIXTURE[tool]
     assert "content" in run_tool(row["server"], tool, row["arguments"])
+
+
+@pytest.mark.parametrize(("spikes", "note"), [(2, "Spike observations in provider window: 2."),
+                                                ([], "Spike observations in provider window: 0."),
+                                                (None, "Spike count unavailable.")])
+def test_volume_widget_renders_provider_spike_count(
+    tmp_path: Path, spikes: int | list[object] | None, note: str,
+) -> None:
+    response = FIXTURE["get_volume_analysis"]["response"]
+
+    class VolumeClient(RecordedClient):
+        async def call(self, tool: str, *, ttl: str = "live", **arguments: Any) -> Observation:
+            assert tool == "get_volume_analysis"
+            return Observation({**response, "volume_spike_days": spikes}, "2026-11-29T00:00:00Z")
+
+    widget = asyncio.run(deep_dive.diagnostics(VolumeClient(tmp_path / "volume.sqlite3"), "TCS",
+                                               "get_volume_analysis", days=30))
+    assert widget.rows == response["recent_5_days"]
+    assert " -37.64%" in widget.note
+    assert note in widget.note
