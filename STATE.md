@@ -22,3 +22,4 @@ title: Build state
 - The NSE Data Explorer covers the Bhavcopy and cash-market research catalogs with on-demand forms and source-stamped exports. Local live checks returned responses for all 41 allowlisted data tools.
 - The four-page NSE dashboard uses the same providers with a bounded async cache, independent widgets, and browser-persisted watchlists. The captured contract documents unavailable constituent point contributions and the estimated session badge.
 - The daily indicator registry drives computation and the builder. See `docs/indicators.md` for warm-up, output tokens, formula conventions, and fixed secondary settings.
+- The Strategy Builder identifies incomplete entry and exit rules in its summary and tabs. The Edge regression builds an EMA 5/13 crossover and verifies that Run research enables after both sides compile.

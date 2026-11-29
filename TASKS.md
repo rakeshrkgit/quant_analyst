@@ -24,3 +24,4 @@ title: Research analyst tasks
 - [x] Phase 9c, REQ-021. Verify API submission, minimal UI and downloads.
 - [x] Phase 10a, REQ-012. Verify that changing report destinations preserves the final holdout.
 - [x] Phase 10b, REQ-002, REQ-024. Verify whole-conjunction rule validation, map every requirement to tests, and finalize the local evidence pack and reproduction guide.
+- [x] When an entry or exit rule blocks compilation, the Strategy Builder shall name the affected side in the summary and mark its tab. When both sides compile, the builder shall clear the validation feedback and enable Run research.

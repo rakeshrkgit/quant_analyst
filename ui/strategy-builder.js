@@ -6,6 +6,7 @@
   let schema, draft, timer, revision = 0, compiled = "", openedText = "", preserved = null;
   let visibleSide = "entry", selectedPreset = "";
   let advancedEdited = false;
+  const sideLabels = {entry:"Entry",exit:"Exit"};
   const node = (parent, tag, text) => {
     const el = document.createElement(tag);
     if (text !== undefined) el.textContent = text;
@@ -211,7 +212,8 @@
       }
     }
     for(const side of ["entry","exit"]) {
-      switches[side]=action(tabs,side==="entry"?"Entry":"Exit",()=>show(side));
+      switches[side]=action(tabs,sideLabels[side],()=>show(side));
+      switches[side].dataset.ruleTab=side;
       const section=node(root,"fieldset"); section.className="builder-section";
       panels[side]=section;
       node(section,"legend",side==="entry"?"Entry rules":"Exit rules");
@@ -251,12 +253,17 @@
       compiled=result.text || "";
       if(compiled) {form.dataset.compiled=compiled;input.value=compiled;}
       by("compiled-text").textContent=compiled;
+      for(const [side,label] of Object.entries(sideLabels)) {
+        root.querySelector('[data-rule-tab="'+side+'"]').textContent =
+          result.errors[side] ? label+" (check rules)" : label;
+      }
       for(const [side,message] of Object.entries(result.errors)) {
         const match=message.match(/^Rule (\d+(?:\.\d+)?):/);
         const field=root.querySelector('[data-rule="'+side+(match?"."+match[1]:"")+'"]');
         if(field) field.textContent=message;
       }
-      by("builder-summary").textContent=result.summary || "Review rules before running. "+Object.values(result.errors).join(" ");
+      by("builder-summary").textContent=result.summary || "Review rules before running. "+
+        Object.entries(result.errors).map(([side,message])=>sideLabels[side] ? sideLabels[side]+": "+message : message).join(" ");
       by("builder-warning").textContent=[
         preserved!==null ? "Could not load that text into the builder. Your draft is saved in Advanced." : "",
         ...result.warnings

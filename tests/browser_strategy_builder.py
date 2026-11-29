@@ -6,6 +6,25 @@ from pathlib import Path
 from typing import Any
 
 
+def _build_ema_cross(page: Any) -> None:
+    for side, comparison in (("Entry", "crosses above"), ("Exit", "crosses below")):
+        page.get_by_role("button", name=side).click()
+        rule = page.get_by_role("group", name=f"{side} rules", exact=True)
+        rule.get_by_label("Left indicator").select_option("ema")
+        rule.get_by_label("Trading sessions").select_option("5")
+        rule.get_by_label("Comparison").select_option(comparison)
+        rule.get_by_label("Right side").select_option("indicator")
+        rule.get_by_label("Right indicator").select_option("ema")
+        rule.get_by_label("Trading sessions").last.select_option("13")
+        if side == "Entry":
+            page.get_by_text("Exit: Rule 1: Choose an indicator or a number on the right", exact=False).wait_for()
+            assert page.get_by_role("button", name="Exit (check rules)", exact=True).is_visible()
+            assert page.get_by_role("button", name="Run research").is_disabled()
+    page.locator("#builder-summary").get_by_text("Exit when", exact=False).wait_for()
+    assert page.get_by_role("button", name="Run research").is_enabled()
+    assert page.get_by_role("button", name="Exit", exact=True).is_visible()
+
+
 def _build(page: Any) -> None:
     page.get_by_role("button", name="RSI oversold bounce", exact=True).click()
     entry = page.get_by_role("group", name="Entry rules", exact=True)
@@ -30,6 +49,7 @@ def main() -> None:
         browser = engine.chromium.launch(channel="msedge", headless=True)
         desktop = browser.new_page(viewport={"width": 1440, "height": 1000})
         desktop.goto(base)
+        _build_ema_cross(desktop)
         _build(desktop)
         desktop.get_by_role("button", name="Run research").click()
         desktop.get_by_text("Report ready.", exact=True).wait_for(timeout=100_000)
