@@ -6,6 +6,8 @@ title: AI Quant Research Analyst
 
 The [demo application](https://quant-analyst-eeym.onrender.com/) is available on Render.
 
+The Strategy Builder includes [daily OHLCV indicators](docs/indicators.md) with searchable aliases, output lines, lookback controls, causal transforms, and adjusted-price previews. The generated reference lists formula conventions and the available rule syntax.
+
 Most AI trading tools answer “What should I trade?” This project asks “Is this strategy statistically valid, robust, and likely to survive real-world markets?” It turns supported daily NIFTY and NSE strategy ideas into repeatable research with benchmarks, uncertainty, and held-out validation.
 
 ## Run the offline demo

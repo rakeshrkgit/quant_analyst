@@ -57,10 +57,12 @@
     filter.oninput=()=>{
       const query=filter.value.toLowerCase().trim();
       for(const option of el.options) option.hidden=option.value!==el.value &&
-        !(option.text+" "+option.parentElement.label).toLowerCase().includes(query);
+        ![option.text,option.parentElement.label,...indicator(option.value).aliases].join(" ").toLowerCase().includes(query);
     };
     const explanation = node(parent,"details");
     node(explanation,"summary","Explain this indicator"); node(explanation,"p",meta.explanation);
+    node(explanation,"p",meta.typical_use);
+    node(explanation,"small","Warm-up: "+meta.warmup);
     for (const spec of meta.parameters) {
       const period = node(node(parent,"label",spec.label),"select");
       const choices = [...new Set([spec.default,5,9,10,14,20,25,30,50,100,200,252,
@@ -72,7 +74,38 @@
     }
     const lines = Object.keys(meta.lines);
     if (lines.length > 1) select(parent,"Output",lines.map(line=>[line,line]),value.line ?? lines[0],
-      line=>{value.line=line; schedule();});
+      line=>{value.line=line; render();});
+    const modifiers=node(parent,"details");
+    modifiers.open=Boolean(value.transform);
+    node(modifiers,"summary","Lag, trend or trailing level");
+    select(modifiers,"Transform",[["","Current value"],...Object.entries(schema.transforms)],value.transform ?? "",
+      transform=>{value.transform=transform||null;render();});
+    if(value.transform){
+      const bars=node(node(modifiers,"label","Bars"),"input");
+      bars.type="number";bars.min=1;bars.max=250;bars.value=value.bars||1;
+      bars.onchange=()=>{value.bars=bars.valueAsNumber;schedule();};
+    }
+    const preview=node(parent,"details");
+    node(preview,"summary","Preview recent values");
+    const target=node(preview,"div");
+    preview.ontoggle=async()=>{
+      if(!preview.open)return;
+      target.textContent="Loading adjusted history…";
+      try{
+        const data=await post("/api/strategy-builder/preview",{asset:symbol(),operand:value});
+        if(!target.isConnected)return;
+        if(!window.Plotly) await new Promise((resolve,reject)=>{
+          const script=node(document.head,"script");
+          script.src="/market-context/plotly.js";script.onload=resolve;script.onerror=reject;
+        });
+        const css=getComputedStyle(document.documentElement), background=css.getPropertyValue("--surface");
+        target.replaceChildren();
+        window.Plotly.react(target,[{x:data.dates,y:data.values,type:"scatter",mode:"lines",name:data.label,
+          line:{color:css.getPropertyValue("--accent")}}],{height:160,margin:{l:35,r:4,t:8,b:29},
+          paper_bgcolor:background,plot_bgcolor:background,font:{color:css.getPropertyValue("--ink")}},
+          {displayModeBar:false,responsive:true});
+      }catch(error){target.textContent=error.message||"Indicator preview unavailable.";}
+    };
   }
   function controls(parent, items, index) {
     function move(delta) {
@@ -88,14 +121,37 @@
     const layout = node(parent,"div"); layout.className="rule-grid";
     const lhs=node(layout,"div"), mid=node(layout,"div"), rhs=node(layout,"div");
     operand(lhs,"Left indicator",value.left,item=>{value.left=item;render();});
-    select(mid,"Comparison",Object.entries(schema.operators).map(([key,label])=>[key,key.startsWith("crosses")?
-      label:label+" ("+key+")"]),value.operator,operator=>{value.operator=operator;schedule();});
-    const type = value.right && typeof value.right==="object" ? "indicator":"number";
-    select(rhs,"Right side",[["number","A number"],["indicator","Another indicator"]],type,next=>{
-      value.right=next==="number"?null:{id:schema.indicators[0].id};render();});
+    const metadata=indicator(value.left.id);
+    const output=metadata.outputs[value.left.line||Object.keys(metadata.lines)[0]];
+    const flag=["rising","falling"].includes(value.left.transform)||output.kind==="boolean";
+    select(mid,"Comparison",Object.entries(schema.operators).filter(([key])=>!flag || key==="==" || key===value.operator)
+      .map(([key,label])=>[key,key.startsWith("crosses")||key==="within"?label:label+" ("+key+")"]),
+      value.operator,operator=>{value.operator=operator;render();});
+    if(value.operator==="within"){
+      const tolerance=node(node(mid,"label","Distance %"),"input");
+      tolerance.type="number";tolerance.min=.001;tolerance.max=100;tolerance.step="any";
+      tolerance.value=value.distance_pct||1;
+      tolerance.oninput=()=>{value.distance_pct=tolerance.valueAsNumber;schedule();};
+    }
+    const type = value.right && typeof value.right==="object" ? (value.rightMode || "indicator"):"number";
+    select(rhs,"Right side",[["number","A number"],["indicator","Another indicator"],["price","A price field"],
+      ["prior","Same indicator N bars ago"]],type,next=>{
+      value.rightMode=next;
+      if(next==="number") value.right=null;
+      else if(next==="prior") value.right={...value.left,transform:"lag",bars:1};
+      else if(next==="price") value.right={id:"close"};
+      else value.right={id:schema.indicators[0].id};render();});
     if(type==="indicator") operand(rhs,"Right indicator",value.right,item=>{value.right=item;render();});
+    else if(type==="price") select(rhs,"Price field",schema.price_fields.map(id=>[id,indicator(id).name]),
+      value.right.id,id=>{value.right={id};schedule();});
+    else if(type==="prior"){
+      const bars=node(node(rhs,"label","Bars ago"),"input");
+      bars.type="number";bars.min=1;bars.max=250;bars.value=value.right.bars||1;
+      bars.oninput=()=>{value.right.bars=bars.valueAsNumber;schedule();};
+    }
     else {
-      const meta=indicator(value.left.id), number=node(node(rhs,"label","Number · "+meta.unit),"input");
+      const meta=flag?{unit:"flag",typical_range:"0 = false, 1 = true",common_values:[0,1]}:output;
+      const number=node(node(rhs,"label","Number · "+meta.unit),"input");
       number.type="number"; number.step="any"; number.value=value.right ?? "";
       number.oninput=()=>{value.right=number.value===""?null:number.valueAsNumber;schedule();};
       node(rhs,"small","Typical range: "+meta.typical_range);
@@ -124,8 +180,11 @@
     root.replaceChildren();
     const presets=node(root,"div"); node(presets,"h3","Start from an example");
     const choices=node(presets,"div"); choices.className="preset-row";
-    for(const preset of schema.presets) {
-      const item=node(choices,"div"); item.className="preset-item";
+    const more=node(presets,"details"); more.open=schema.presets.slice(4).some(p=>p.name===selectedPreset);
+    node(more,"summary","More examples");
+    const extra=node(more,"div"); extra.className="preset-row";
+    for(const [index,preset] of schema.presets.entries()) {
+      const item=node(index<4?choices:extra,"div"); item.className="preset-item";
       const btn=action(item,preset.name,()=>{draft=structuredClone(preset.draft);
         selectedPreset=preset.name;visibleSide="entry";render();});
       btn.setAttribute("aria-pressed",String(selectedPreset===preset.name));

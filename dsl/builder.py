@@ -6,7 +6,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dsl.registry import INDICATORS, REGISTRY, resolve_indicator
+from dsl.registry import (
+    INDICATORS,
+    REGISTRY,
+    TRANSFORMS,
+    operand_parts,
+    presentation,
+    resolve_indicator,
+)
 from dsl.rules import OPERATORS, parse_comparison, parse_idea, validate
 
 LIMIT = 8
@@ -18,6 +25,8 @@ class OperandInput(BaseModel):
     id: str
     period: int | None = None
     line: str | None = None
+    transform: Literal["lag", "rising", "falling", "high", "low"] | None = None
+    bars: int = Field(default=1, ge=1, le=250)
 
 
 class Rule(BaseModel):
@@ -27,6 +36,7 @@ class Rule(BaseModel):
     left: OperandInput
     operator: str
     right: OperandInput | float | None = None
+    distance_pct: float = Field(default=1, gt=0, le=100)
 
 
 class Group(BaseModel):
@@ -52,7 +62,7 @@ class Draft(BaseModel):
     exit: Side
 
 
-def _token(operand: OperandInput) -> tuple[str, str, str]:
+def _token(operand: OperandInput) -> tuple[str, str, dict[str, Any]]:
     indicator = REGISTRY.get(operand.id)
     if indicator is None:
         raise ValueError("Choose a supported indicator")
@@ -69,18 +79,25 @@ def _token(operand: OperandInput) -> tuple[str, str, str]:
     description = f"{name} ({period} sessions)" if indicator.parameters else name
     if len(indicator.lines) > 1:
         description += " " + line
-    return indicator.lines[line].format(id=indicator.id, period=period), description, indicator.unit
+    token = indicator.lines[line].format(id=indicator.id, period=period)
+    details = presentation(indicator, line)
+    if operand.transform:
+        token += f"__{operand.transform}_{operand.bars}"
+        description += " · " + TRANSFORMS[operand.transform].replace("N", str(operand.bars))
+        if operand.transform in {"rising", "falling"}:
+            details = presentation(REGISTRY["squeeze"], "value")
+    return token, description, details
 
 
 def _comparison(rule: Rule, warnings: list[str]) -> tuple[str, str]:
     left, label, unit = _token(rule.left)
-    if rule.operator not in OPERATORS:
+    if rule.operator not in OPERATORS and rule.operator != "within":
         raise ValueError("Choose a comparison")
     if rule.right is None:
         raise ValueError("Choose an indicator or a number on the right")
     if isinstance(rule.right, OperandInput):
         right, other, other_unit = _token(rule.right)
-        if unit != other_unit:
+        if unit["unit"] != other_unit["unit"]:
             warnings.append("These indicators use different units")
         first, second = resolve_indicator(left), resolve_indicator(right)
         if (rule.operator.startswith("crosses") and first and second
@@ -88,9 +105,15 @@ def _comparison(rule: Rule, warnings: list[str]) -> tuple[str, str]:
                 and first[2] is not None and second[2] is not None and first[2] >= second[2]):
             warnings.append("A fast moving average usually has a shorter period than the slow average")
     else:
-        if rule.left.id == "rsi" and not 0 <= rule.right <= 100:
-            raise ValueError("RSI thresholds must be between 0 and 100")
+        bounds = unit["bounds"]
+        if bounds and not bounds[0] <= rule.right <= bounds[1]:
+            raise ValueError(f"Threshold must be between {bounds[0]:g} and {bounds[1]:g}")
         right = other = format(Decimal(str(rule.right)).normalize(), "f")
+    if rule.operator.startswith("crosses") and unit["kind"] == "boolean":
+        raise ValueError("Compare a flag with 0 or 1 using Equals")
+    if rule.operator == "within":
+        phrase = f"within {format(Decimal(str(rule.distance_pct)).normalize(), 'f')}% of"
+        return f"{left} {phrase} {right}", f"{label} is {phrase} {other}"
     return f"{left} {rule.operator} {right}", f"{label} {OPERATORS[rule.operator].lower()} {other}"
 
 
@@ -154,14 +177,22 @@ def compile_draft(draft: Draft) -> dict[str, Any]:
             "errors": {}, "warnings": list(dict.fromkeys(warnings))}
 
 
+def preview_operand(operand: OperandInput) -> tuple[str, str]:
+    """Expose exactly the compiled operand token and its display label."""
+    token, label, _ = _token(operand)
+    return token, label
+
+
 def _input(value: str | float) -> OperandInput | float:
     if isinstance(value, float):
         return value
-    resolved = resolve_indicator(value)
+    base, transform, bars = operand_parts(value)
+    resolved = resolve_indicator(base)
     if resolved is None:
         raise ValueError(f"Unsupported operand {value}")
     identifier, line, period = resolved
-    return OperandInput(id=identifier, line=line, period=period)
+    return OperandInput.model_validate({"id": identifier, "line": line, "period": period,
+                                       "transform": transform, "bars": bars or 1})
 
 
 def import_text(text: str) -> Draft:
@@ -179,7 +210,9 @@ def import_text(text: str) -> Draft:
                 left = _input(parsed.left)
                 if not isinstance(left, OperandInput):
                     raise ValueError("Builder rules need an indicator on the left")
-                rules.append(Rule(left=left, operator=parsed.operator, right=_input(parsed.right)))
+                within = parsed.operator.startswith("within")
+                rules.append(Rule(left=left, operator="within" if within else parsed.operator, right=_input(parsed.right),
+                                  distance_pct=float(parsed.operator.split()[1][:-1]) if within else 1))
             groups.extend([Group(items=rules)] if len(strategy.branches(label)) > 1 else rules)
         sides.append(Side(items=groups, logic="or" if len(strategy.branches(label)) > 1 else "and"))
     return Draft(asset=strategy.asset, direction="short" if strategy.strategy_type == "SHORT_EQUITY" else "buy",
@@ -197,8 +230,30 @@ def schema() -> dict[str, Any]:
          "close > donchian_upper_20; exit when close < donchian_lower_10"),
         ("200-day average pullback", "Look for weakness above the long-term average.",
          "close > sma200 and rsi14 < 40; exit when rsi14 > 65 or close < sma200"),
+        ("Bollinger squeeze breakout", "Look for a breakout after volatility compression.",
+         "squeeze_20__lag_1 == 1 and close crosses above bollinger_upper_20; exit when close < bollinger_middle_20"),
+        ("MACD signal cross", "Enter and exit on opposite crossings of MACD and its signal.",
+         "macd_line_26 crosses above macd_signal_26; exit when macd_line_26 crosses below macd_signal_26"),
+        ("Supertrend trend follow", "Use the trailing trend line as the price reference.",
+         "close > supertrend_line_10; exit when close < supertrend_line_10"),
+        ("Stochastic oversold cross", "Look for the fast stochastic rising back through 20.",
+         "stoch_k_14 crosses above 20; exit when stoch_k_14 crosses below 80"),
+        ("ADX trend strength filter", "Require strong trend conditions for an EMA entry.",
+         "ema9 > ema25 and adx_adx_14 > 25; exit when ema9 < ema25"),
+        ("Volume spike breakout", "Require above-average volume on a breakout.",
+         "volratio_20 > 2 and close > donchian_upper_20; exit when close < sma20"),
+        ("Z-score mean reversion", "Test whether a depressed close returns toward its average.",
+         "zscore_20 < -2; exit when zscore_20 >= 0"),
+        ("Ichimoku cloud breakout", "Require the close above both visible cloud lines.",
+         "close > ichimoku_senkou_a_52 and close > ichimoku_senkou_b_52; exit when close < ichimoku_kijun_52"),
+        ("CPR narrow-range breakout", "Test closes above a tight prior-session pivot range.",
+         "cpr_width_pct < .25 and close crosses above cpr_upper; exit when close < cpr_lower"),
     )
-    return {"indicators": INDICATORS, "operators": OPERATORS, "max_rules": LIMIT,
+    indicators = [dict(item.model_dump(), outputs={line:presentation(item, line) for line in item.lines})
+                  for item in INDICATORS]
+    return {"indicators": indicators, "operators": {**OPERATORS,"within":"Is within X% of"},
+            "transforms": TRANSFORMS, "max_rules": LIMIT,
+            "price_fields": ["open", "high", "low", "close"],
             "presets": [{"name": name, "description": description, "draft": import_text(f"Buy NIFTY when {rule}")}
                         for name, description, rule in examples],
             "scrips": ["NIFTY", "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"]}

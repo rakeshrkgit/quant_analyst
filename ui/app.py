@@ -3,6 +3,7 @@
 import re
 from calendar import monthrange
 from datetime import date, datetime
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
@@ -12,9 +13,18 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from dsl.builder import Draft, compile_draft, import_text, schema
+from codegen.signals import missing_history
+from dsl.builder import (
+    Draft,
+    OperandInput,
+    compile_draft,
+    import_text,
+    preview_operand,
+    schema,
+)
 from dsl.rules import parse_idea, validate
 from research_engine.context_data import IST
+from research_engine.indicators import indicator_values
 from research_engine.market_data import MarketData, YahooProvider
 from research_engine.service import (
     DEFAULT_CACHE,
@@ -25,6 +35,7 @@ from research_engine.service import (
 )
 from ui.context import context_routes
 from ui.dashboard import routes as dashboard_routes
+from validation.windows import split_index
 
 ReportFormat = Literal["md", "html", "pdf"]
 _MEDIA: dict[ReportFormat, str] = {"md": "text/markdown", "html": "text/html", "pdf": "application/pdf"}
@@ -66,8 +77,8 @@ def _selected_asset(value: str | None) -> str | None:
     return text if text.endswith(".NS") else text + ".NS"
 
 
-def _real_market(asset: str) -> MarketData:
-    end = datetime.now(IST).date()
+@lru_cache(maxsize=8)
+def _daily_market(asset: str, end: date) -> MarketData:
     year = end.year - 20
     start = date(year, end.month, min(end.day, monthrange(year, end.month)[1]))
     try:
@@ -78,6 +89,17 @@ def _real_market(asset: str) -> MarketData:
     except (ValueError, OSError) as error:
         raise HTTPException(503, f"Adjusted Yahoo Finance history is unavailable for {asset}. "
                             "Check the symbol or try again later.") from error
+
+
+def _real_market(asset: str) -> MarketData:
+    return _daily_market(asset, datetime.now(IST).date())
+
+
+class IndicatorPreview(BaseModel):
+    """Requested scrip and registered chart operand."""
+
+    asset: str = Field(min_length=1, max_length=32)
+    operand: OperandInput
 
 
 def create_app(
@@ -109,6 +131,19 @@ def create_app(
     def builder_compile(draft: Draft) -> dict[str, Any]:
         return compile_draft(draft)
 
+    @app.post("/api/strategy-builder/preview")
+    def builder_preview(request: IndicatorPreview) -> dict[str, Any]:
+        try:
+            asset = _selected_asset(request.asset) or "NIFTY"
+            token, label = preview_operand(request.operand)
+            market = _real_market(asset)
+            values = indicator_values(token, market.bars)
+            if not any(value is not None for value in values):
+                raise ValueError("Insufficient usable history for this indicator")
+            return {"label": label, "dates": market.dates[-180:], "values": values[-180:]}
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
     @app.post("/api/strategy-builder/import")
     def builder_import(request: IdeaRequest) -> Draft:
         try:
@@ -127,6 +162,10 @@ def create_app(
             if not validity.valid:
                 raise ValueError(validity.reason)
             market = None if offline else _real_market(strategy.asset)
+            if market is not None:
+                missing = missing_history(strategy, market.bars[:split_index(len(market.bars))])
+                if missing:
+                    raise ValueError("Insufficient usable development history for " + ", ".join(missing))
             research, _ = research_and_export(
                 request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=database,
                 market=market, asset_override=selected,

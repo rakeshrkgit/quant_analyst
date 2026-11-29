@@ -14,3 +14,9 @@ title: NSE dashboards
 - When an NSE tool fails, the dashboard shall show the reason on its widget and allow retry while other widgets continue to load.
 - When a watchlist exceeds 50 unique symbols, the dashboard shall reject the addition before requesting quotes.
 - When a selected range exceeds the provider's stock-history window, the dashboard shall follow older cursors and return chronological, unique sessions.
+
+## Daily indicators
+
+- Use the existing pandas and NumPy dependencies. Legacy EMA, SMA, RSI, ATR and Donchian keep their original values. The new sequential formulas use explicit recurrence where required.
+- The visible Ichimoku cloud and current Chikou are causal. Retrospective chart-aligned Chikou exposes future closes and is excluded.
+- Configure the primary period where one exists. Fixed secondary parameters and displacement conventions are stated in the formula notes.
