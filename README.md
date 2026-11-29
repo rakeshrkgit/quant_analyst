@@ -26,9 +26,9 @@ If the Windows `python` launcher is unavailable, use the full path to your Pytho
 & $python -m uvicorn ui.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open the [local research UI](http://127.0.0.1:8000) or the [API schema](http://127.0.0.1:8000/docs). Enter an NSE scrip such as `RELIANCE.NS` or `NIFTY`. The form requests up to 20 years of available adjusted daily Yahoo Finance data through the previous calendar day in India. The result shows the actual first and last sessions. If Yahoo cannot supply usable data, the request fails with a source error.
+Explore the [public GitHub Pages demo](https://rakeshrkgit.github.io/quant_analyst/) or open the sample in [interactive HTML](https://rakeshrkgit.github.io/quant_analyst/sample/report.html), [Markdown](https://rakeshrkgit.github.io/quant_analyst/sample/report.md), or [PDF](https://rakeshrkgit.github.io/quant_analyst/sample/report.pdf). The Pages workflow generates these exports from an isolated offline run with synthetic data.
 
-The [public GitHub Pages demo](https://rakeshrkgit.github.io/quant_analyst/) serves a reproducible synthetic sample report in HTML, Markdown and PDF. The Pages workflow generates each export from an isolated offline run. The interactive Strategy Builder, live backtests and NSE tools run through FastAPI.
+After starting FastAPI, open `http://127.0.0.1:8000` for the Strategy Builder and live backtests, or visit `/docs` on that server for the API schema. Enter an NSE scrip such as `RELIANCE.NS` or `NIFTY`. The form requests up to 20 years of available adjusted daily Yahoo Finance data through the previous calendar day in India. The result shows the actual first and last sessions. If Yahoo cannot supply usable data, the request fails with a source error.
 
 For `POST /api/research`, send `idea`, `asset`, and optionally `seed`. Existing callers can omit `asset` to use the symbol in the idea, or NIFTY for an EMA shorthand. Use the returned links to download the reports.
 
@@ -74,7 +74,7 @@ Use the identifier returned by `note` when recording an outcome. Omit the brief'
 
 ### NIFTY Market Context Monitor
 
-The monitor shares the desk's SQLite journal. On Windows, run `powershell -NoProfile -File .\scripts\start_market_context.ps1` from the repository and open the [local monitor](http://127.0.0.1:8000/market-context). The launcher uses the verified local archive when present and honors an explicit `QUANT_RESEARCH_DB`. Select an as-of timestamp and expiry to inspect diagnostics and record a hypothesis for review.
+The monitor shares the desk's SQLite journal. On Windows, run `powershell -NoProfile -File .\scripts\start_market_context.ps1` from the repository and open `/market-context` on the local FastAPI server. The launcher uses the verified local archive when present and honors an explicit `QUANT_RESEARCH_DB`. Select an as-of timestamp and expiry to inspect diagnostics and record a hypothesis for review.
 
 ```powershell
 $env:QUANT_RESEARCH_DB = "reports_output/market-context/archive.sqlite3"
@@ -96,7 +96,7 @@ To include the same archived observation in the Daily Research Desk brief, run
 `& $python -m scripts.research_desk brief --end-date 2026-11-28 --context-as-of ([DateTimeOffset]::UtcNow.ToString("o"))`
 with the same database. The NSE section requires an exact session match and an observation available by the supplied cutoff.
 
-Open [NSE Data Explorer](http://127.0.0.1:8000/market-context/nse) from the monitor to query Bhavcopy and cash-market tools. The explorer uses the live tool schemas to build forms for historical prices, stock and index comparisons, valuations, corporate actions, market movers, breadth, quotes, and instrument lists. It shows provider dates and a separate retrieval timestamp, renders comparable dated close series when available, and lets you download the original result as JSON. Queries run on demand and stay separate from archived as-of briefs. The provider's cache administration functions are outside the research interface.
+Open **NSE Data Explorer** from the monitor or visit `/market-context/nse` on the local FastAPI server to query Bhavcopy and cash-market tools. The explorer uses the live tool schemas to build forms for historical prices, stock and index comparisons, valuations, corporate actions, market movers, breadth, quotes, and instrument lists. It shows provider dates and a separate retrieval timestamp, renders comparable dated close series when available, and lets you download the original result as JSON. Queries run on demand and stay separate from archived as-of briefs. The provider's cache administration functions are outside the research interface.
 
 Import a JSON array following the [working fixture](examples/market_context.json). Supply data you are authorized to store and use.
 
