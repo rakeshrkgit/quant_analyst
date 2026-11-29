@@ -1,0 +1,7 @@
+{
+  "live": 45,
+  "analytical": 900,
+  "historical": 86400,
+  "concurrency": 5,
+  "timeout": 40
+}
