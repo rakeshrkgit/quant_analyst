@@ -25,3 +25,4 @@ title: Build state
 - The Strategy Builder identifies incomplete entry and exit rules in its summary and tabs. The Edge regression builds an EMA 5/13 crossover and verifies that Run research enables after both sides compile.
 - The Research tab has versioned equity risk management. Off selects the existing execution path. The managed path records per-order fills and development-only controls. See docs/risk-management.md for defaults and verification.
 - Phase 11 verification passed with 210 tests, 20 skips and 87% coverage. The isolated Edge workflow verified validation, resetting, saving, loading and managed report generation.
+- Pages uploads the synthetic demo in a build job before the dependent deployment job starts.

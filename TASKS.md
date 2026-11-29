@@ -26,3 +26,4 @@ title: Research analyst tasks
 - [x] Phase 10b, REQ-002, REQ-024. Verify whole-conjunction rule validation, map every requirement to tests, and finalize the local evidence pack and reproduction guide.
 - [x] When an entry or exit rule blocks compilation, the Strategy Builder shall name the affected side in the summary and mark its tab. When both sides compile, the builder shall clear the validation feedback and enable Run research.
 - [x] REQ-025. Add and verify the versioned risk schema, causal equity execution, builder round-trip, report attribution, and development-only comparisons in that order.
+- [x] When the Pages build uploads its artifact, the workflow shall finish the build job before starting deployment.
