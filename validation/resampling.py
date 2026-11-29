@@ -95,6 +95,29 @@ def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]
     return {name: confidence_interval(values) for name, values in samples.items()}
 
 
+def bootstrap_portfolio(result: Result, *, draws: int = 500) -> dict[str, Interval | None]:
+    """Resample contiguous portfolio returns without double-counting concurrent lots."""
+    if draws < 1:
+        raise ValueError("Bootstrap draws must be positive")
+    samples: dict[str, list[float]] = {field.name: [] for field in fields(Metrics)}
+    if not result.trades:
+        return dict.fromkeys(samples)
+    daily = daily_returns((1.0, *result.equity))
+    width = min(5, len(daily))
+    starts = range(len(daily) - width + 1)
+    trades = [trade.net_return for trade in result.trades]
+    rng = Random(result.seed)
+    for _ in range(draws):
+        indices = rng.choices(starts, k=ceil(len(daily) / width))
+        moves = [move for index in indices for move in daily[index:index + width]][:len(daily)]
+        metrics = summarize(_equity(moves), rng.choices(trades, k=len(trades)))
+        for name, values in samples.items():
+            value = getattr(metrics, name)
+            if value is not None:
+                values.append(float(value))
+    return {name: confidence_interval(values) for name, values in samples.items()}
+
+
 def adjusted_probability(p: float, variants: int) -> float:
     """Apply Bonferroni adjustment for selection among distinct evaluated variants."""
     if not 0 <= p <= 1 or variants < 1:

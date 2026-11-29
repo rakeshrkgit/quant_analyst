@@ -9,7 +9,7 @@ from typing import Literal
 from backtest.engine import Result, execute, prepare_execution, run_backtest
 from backtest.options import OPTION_EXPIRY_SESSIONS
 from backtest.statistics import Metrics
-from codegen.signals import Signal
+from codegen.signals import Signal, compile_strategy, signals
 from dsl.rules import ENTRY, EXIT, Strategy, parse_comparison
 from research_engine.indicators import Bar
 
@@ -101,6 +101,8 @@ def _flags(spans: Sequence[tuple[int, int]], sessions: int, options: bool) -> li
 
 def _random_results(strategy: Strategy, bars: Sequence[Bar], observed: Result) -> list[Metrics]:
     rng = Random(observed.seed)
+    if strategy.risk is not None:
+        return _managed_random(strategy, bars, observed, rng)
     durations = sorted(trade.exit_bar - trade.entry_bar for trade in observed.trades)
     if not durations:
         return [observed.metrics] * RANDOM_RUNS
@@ -115,6 +117,22 @@ def _random_results(strategy: Strategy, bars: Sequence[Bar], observed: Result) -
         if len(matched) == RANDOM_RUNS:
             return matched
     raise ValueError("Could not sample enough matching paths with the same execution constraints")
+
+
+def _managed_random(strategy: Strategy, bars: Sequence[Bar], observed: Result, rng: Random) -> list[Metrics]:
+    from backtest.managed import prepare, run
+
+    assert strategy.risk is not None
+    market = prepare(bars, strategy.risk, strategy.strategy_type == "SHORT_EQUITY", ())
+    flags = signals(compile_strategy(strategy), bars)
+    entries, exits = zip(*flags, strict=True)
+    count = sum(entries)
+    output = []
+    for _ in range(RANDOM_RUNS):
+        chosen = set(rng.sample(range(len(flags)), count))
+        alternative = [(index in chosen, leave) for index, leave in enumerate(exits)]
+        output.append(run(market, alternative, observed.seed, True).metrics)
+    return output
 
 
 def _rank(value: float, alternatives: Sequence[float]) -> tuple[float, float]:
@@ -145,7 +163,7 @@ def compare(strategy: Strategy, bars: Sequence[Bar], result: Result) -> Benchmar
     """Compare a strategy with unconditional equity, directional EMA and matched entries."""
     holding_flags = [(True, False)] + [(False, False)] * (len(bars) - 1)
     buy = execute(
-        bars, holding_flags, strategy.model_copy(update={"strategy_type": "LONG_EQUITY"}), result.seed,
+        bars, holding_flags, strategy.model_copy(update={"strategy_type": "LONG_EQUITY", "risk": None}), result.seed,
     ).metrics
     reference = _ema(strategy, bars, result.seed)
     alternatives = _random_results(strategy, bars, result)

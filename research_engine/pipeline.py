@@ -6,9 +6,11 @@ from pathlib import Path
 from sqlite3 import Connection
 
 from backtest.engine import Result, run_backtest
+from backtest.statistics import Metrics, daily_returns
 from backtest.store import connect, save_result
 from benchmarks.comparison import Benchmarks, compare
 from codegen.signals import generate
+from dsl.risk import Risk as RiskSettings
 from dsl.rules import Strategy, parse_comparison, parse_idea, validate, vary_windows
 from research_engine.market_data import MarketData
 from risk.analysis import Risk, analyze_risk, suggestions
@@ -19,6 +21,7 @@ from validation.resampling import (
     MonteCarlo,
     adjusted_probability,
     bootstrap,
+    bootstrap_portfolio,
     monte_carlo,
 )
 from validation.windows import WalkResult, run_period, split_index, walk_forward
@@ -48,6 +51,8 @@ class Research:
     variant_count: int
     adjusted_p: float
     sensitivity: float
+    rules_only: Metrics | None = None
+    stop_grid: tuple[tuple[float, Metrics], ...] = ()
 
 
 def _strategy_key(strategy: Strategy) -> str:
@@ -58,6 +63,8 @@ def _strategy_key(strategy: Strategy) -> str:
                                       for branch in strategy.branches(side))) for side in ("entry", "exit"))
         groups = branches
     key = repr((strategy.parameters.model_dump_json(), groups))
+    if strategy.risk is not None:
+        key += ":risk:" + strategy.risk.model_dump_json(exclude={"sensitivity"})
     return key + ":regime-filter" if strategy.avoid_adverse_regime else key
 
 
@@ -101,12 +108,41 @@ def _screened(
     )
 
 
+def _stop_comparison(
+    db: Connection, lineage: str, sample: str, strategy: Strategy, market: MarketData, base: Result,
+    counts: Trial,
+) -> tuple[Metrics | None, tuple[tuple[float, Metrics], ...], Trial]:
+    risk = strategy.risk
+    if risk is None:
+        return None, (), counts
+    control = strategy.model_copy(update={"risk": None})
+    counts = record_trial(db, lineage, f"{sample}:{_strategy_key(control)}")
+    rules_only = run_backtest(control, market.bars, base.seed)
+    save_result(db, control, market, rules_only)
+    stop = risk.stop
+    if not risk.sensitivity or stop is None:
+        return rules_only.metrics, (), counts
+    grid = [(stop.value, base.metrics)]
+    for value in sorted({stop.value * .8, min(100, stop.value * 1.2)} - {stop.value}):
+        candidate = strategy.model_copy(update={"risk": risk.model_copy(update={
+            "stop": stop.model_copy(update={"value": value}),
+        })})
+        counts = record_trial(db, lineage, f"{sample}:{_strategy_key(candidate)}")
+        result = run_backtest(candidate, market.bars, base.seed)
+        save_result(db, candidate, market, result)
+        grid.append((value, result.metrics))
+    return rules_only.metrics, tuple(sorted(grid)), counts
+
+
 def run_research(
     idea: str, market: MarketData, storage: Path, *, seed: int = 42,
     selection_touched_oos: bool = False, asset_override: str | None = None, avoid_adverse_regime: bool = False,
+    risk_settings: RiskSettings | None = None,
 ) -> Research:
     """Evaluate the fixed submitted idea, logging nearby development-only trials."""
     strategy = parse_idea(idea, asset_override=asset_override)
+    if risk_settings is not None:
+        strategy = strategy.model_copy(update={"risk": risk_settings})
     if avoid_adverse_regime:
         strategy = strategy.model_copy(update={"avoid_adverse_regime": True})
     if strategy.asset != market.asset:
@@ -122,6 +158,8 @@ def run_research(
         base = run_backtest(strategy, development.bars, seed)
         run_id = save_result(db, strategy, development, base)
         sensitivity, counts = _sensitivity(db, lineage, sample, trial, strategy, development, base)
+        rules_only, stop_grid, counts = _stop_comparison(db, lineage, sample, strategy, development, base, counts)
+        sensitivity = max(sensitivity, *(abs(base.metrics.sharpe - metrics.sharpe) for _, metrics in stop_grid), 0)
         benchmarks = compare(strategy, development.bars, base)
         walk = walk_forward(strategy, development.bars, seed)
         holdout = reveal_holdout(
@@ -132,15 +170,18 @@ def run_research(
     overfit = assess_overfit(base.metrics, Evidence(
         holdout.metrics, sensitivity, risk.traded_regimes, counts.variant_count,
         market.synthetic, modeled, market.current_constituents, holdout.contaminated,
+        risk_settings.parameter_count() if risk_settings else 0,
     ))
     corrected = adjusted_probability(benchmarks.random_p, counts.variant_count)
     grade = research_grade(
         base.metrics, overfit,
         passes_validation=_screened(market, benchmarks, walk, holdout, corrected) and not modeled,
     )
+    moves = daily_returns((1.0, *base.equity)) if risk_settings else [trade.net_return for trade in base.trades]
+    intervals = bootstrap_portfolio(base) if risk_settings else bootstrap(base)
     return Research(
         idea, strategy, source, market, end, base, run_id, benchmarks, walk, holdout,
-        monte_carlo([trade.net_return for trade in base.trades], seed=seed), bootstrap(base),
+        monte_carlo(moves, seed=seed), intervals,
         risk, overfit, suggestions(base.metrics, risk), grade, counts.attempt_count,
-        counts.variant_count, corrected, sensitivity,
+        counts.variant_count, corrected, sensitivity, rules_only, stop_grid,
     )

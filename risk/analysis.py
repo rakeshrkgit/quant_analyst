@@ -88,7 +88,7 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
         "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
         for index, vol in enumerate(realized_volatility(bars)[:-1])
     ]
-    occupied_regimes = {trend[trade.entry_bar - 1] for trade in result.trades} - {"Warm-up"}
+    occupied_regimes = {trend[trade.entry_bar - 1] for trade in result.trades if trade.entry_bar > 0} - {"Warm-up"}
     return Risk(
         sum(gains[:3]) / sum(gains) if gains else None, worst_streak(trades),
         tuple(sorted(value for value in trades if value < 0)[:5]), _stress(result, bars, dates),

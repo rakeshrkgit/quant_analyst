@@ -21,6 +21,7 @@ class Evidence:
     modeled: bool = False
     survivorship: bool = False
     contaminated: bool = False
+    risk_parameters: int = 0
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ def assess_overfit(metrics: Metrics, evidence: Evidence) -> Overfit:
     flags = (
         *_performance_flags(metrics, evidence),
         (evidence.variants >= 10, 10, "Many evaluated variants"),
+        (evidence.risk_parameters >= 5, 10, "Multiple configurable risk parameters"),
         (evidence.synthetic, 15, "Synthetic evidence only"),
         (evidence.modeled, 10, "Modeled option prices lower confidence"),
         (evidence.survivorship, 15, "Survivorship bias from current constituents"),

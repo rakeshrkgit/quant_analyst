@@ -156,3 +156,8 @@ def test_same_close_ignores_earlier_session_extremes() -> None:
     }})
     trade, = execute(bars, [(True, False), (False, False)], strategy, 42).trades
     assert (trade.entry_bar, trade.exit_bar, trade.exit_price, trade.exit_reason) == (0, 1, 102, "time exit")
+
+def test_one_percent_stop_counts_type_and_distance() -> None:
+    strategy = Strategy.model_validate({"risk": {"stop": {"kind": "percent", "value": 1}}})
+    assert strategy.risk is not None
+    assert strategy.risk.parameter_count() == 2

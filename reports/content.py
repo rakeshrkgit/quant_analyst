@@ -1,5 +1,6 @@
 """Build all report sections from measured pipeline outputs."""
 
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, fields
 from statistics import fmean, stdev
@@ -89,10 +90,11 @@ def _benchmark(result: Research) -> Section:
     b = result.benchmarks
     underlying_label = "Buy-and-hold (not like-for-like)" if b.buy_and_hold_context else "Buy-and-hold"
     ema = (_number(b.ema.cagr, percent=True), _number(b.ema.sharpe)) if b.ema else ("—", "—")
+    random_label = "Shuffled entry signals" if result.strategy.risk else "Matched random strategies"
     return Section("Benchmark Comparison", (
         f"Verdict — {b.verdict}. CAGR improvement: {'yes' if b.assessment.return_improved else 'no'}. "
         f"Risk-adjusted improvement: {'yes' if b.assessment.risk_adjusted_improved else 'no'}.",
-        f"Matched random strategies: {b.random_runs:,}. CAGR percentile: {b.cagr_percentile:.1f}. "
+        f"{random_label}: {b.random_runs:,}. CAGR percentile: {b.cagr_percentile:.1f}. "
         f"Sharpe percentile: {b.sharpe_percentile:.1f}.",
         f"Empirical upper-tail p: {b.random_p:.4g}. Bonferroni-adjusted p: {result.adjusted_p:.4g}. "
         "The unadjusted figure is optimistic when selecting among evaluated variants.",
@@ -100,7 +102,7 @@ def _benchmark(result: Research) -> Section:
         ("Comparator", "CAGR", "Sharpe"),
         (underlying_label, _number(b.buy_and_hold.cagr, percent=True), _number(b.buy_and_hold.sharpe)),
         (b.ema_note, *ema),
-        ("Matched random median", _number(b.random_median_cagr, percent=True), _number(b.random_median_sharpe)),
+        (f"{random_label} median", _number(b.random_median_cagr, percent=True), _number(b.random_median_sharpe)),
     ))
 
 
@@ -126,6 +128,8 @@ def _validation(result: Research) -> tuple[Section, ...]:
         )
     mc = result.monte_carlo
     paths = mc.curves[:80]
+    unit = "sessions" if result.strategy.risk else "trades"
+    sample = "five-session portfolio blocks and independently sampled lots" if result.strategy.risk else "completed trade blocks"
     return (
         Section("Walk-Forward Results",
                 () if walks else ("Insufficient history for a complete rolling window.",),
@@ -133,12 +137,12 @@ def _validation(result: Research) -> tuple[Section, ...]:
                 if walks else ()),
         Section("Out-of-Sample Results", holdout),
         Section("Monte Carlo Results", (
-            f"Permuted trade paths: {len(mc.curves):,}. 95% maximum drawdown interval: "
+            f"Permuted paths by {unit}: {len(mc.curves):,}. 95% maximum drawdown interval: "
             f"{_interval(mc.drawdown, percent=True)}.",
-            f"95% losing-streak interval: {_interval(mc.losing_streak)} trades.",
+            f"95% losing-streak interval: {_interval(mc.losing_streak)} {unit}.",
         ), chart=Chart(tuple(range(len(paths[0]))), paths, "Growth of one unit") if paths else None),
         Section("Bootstrap Results", (
-            "Performance Metrics shows 95% equal-tail intervals from resampled completed trade blocks.",
+            f"Performance Metrics shows 95% equal-tail intervals from resampled {sample}.",
             "Sparse trades and dependence limit the precision of these intervals.",
         )),
     )
@@ -173,6 +177,70 @@ def _risk(result: Research) -> Section:
     return Section("Risk Analysis", tuple(lines), tuple(table))
 
 
+
+
+def _management(result: Research) -> tuple[Section, ...]:
+    settings = result.strategy.risk
+    if settings is None:
+        return ()
+    trades = result.development.trades
+    pnl: dict[str, list[float]] = defaultdict(list)
+    for trade in trades:
+        for fill in trade.fills:
+            pnl[fill.reason].append(fill.pnl)
+    multiples = [trade.r_multiple for trade in trades if trade.r_multiple is not None]
+    held = [trade.exit_bar - trade.entry_bar + (settings.execution.entry_fill == "next_bar_open")
+            for trade in trades]
+    notes = [
+        settings.summary(),
+        f"Risk schema v{settings.version}. Risk parameter count: {settings.parameter_count()}.",
+        "Gaps through resting levels fill at the open. Stops ratchet after the close for the following session.",
+        "Exit orders include partial fills. Average exit P&L excludes entry fees. R uses net trade P&L.",
+        f"Average R {_number(fmean(multiples) if multiples else None)}. "
+        f"Average holding period {_number(fmean(held) if held else None)} trading sessions.",
+        *settings.warnings(),
+        *result.development.risk_notes,
+    ]
+    if result.development.ambiguous_bars:
+        notes.append(f"Daily OHLC ambiguity affected {result.development.ambiguous_bars} lot-bar events. "
+                     f"Priority: {settings.execution.ambiguity}.")
+    breakdown = tuple((reason, str(len(values)), _number(sum(item > 0 for item in values) / len(values), percent=True),
+                       _number(fmean(values))) for reason, values in sorted(pnl.items()))
+    return (
+        Section("Risk and Exit Management", tuple(notes),
+                (("Exit reason", "Orders", "Win rate", "Avg P&L (INR)"), *breakdown)),
+        _managed_comparison(result), _managed_orders(result),
+        Section("Risk Configuration", tuple(f"{name.replace('_', ' ').title()} — {value}"
+                for name, value in settings.model_dump(mode="json", exclude_none=True).items())),
+    )
+
+
+def _managed_comparison(result: Research) -> Section:
+    base, control = result.development.metrics, result.rules_only
+    candidates = [("With management", base)]
+    if control is not None:
+        candidates.append(("Rules only", control))
+    candidates.extend((f"Stop {value:g}", metrics) for value, metrics in result.stop_grid)
+    rows = tuple((name, _number(metrics.cagr, percent=True), _number(metrics.sharpe),
+                  _number(metrics.max_drawdown, percent=True), str(metrics.trade_count))
+                 for name, metrics in candidates)
+    return Section("Development Risk Comparison", (
+        "Rules-only uses legacy sizing and costs. Nearby stop values are fixed development trials.",
+        "Random benchmarks shuffle entry signals with the same management. Realised exposure and durations can differ.",
+    ), (("Scenario", "CAGR", "Sharpe", "Max drawdown", "Trades"), *rows))
+
+
+def _managed_orders(result: Research) -> Section:
+    dates = result.market.dates
+    rows = tuple((str(dates[trade.entry_bar]), str(dates[fill.bar]), fill.reason, _number(fill.price),
+                  _number(fill.quantity), _number(trade.mae, percent=True), _number(trade.mfe, percent=True))
+                 for trade in result.development.trades for fill in trade.fills)
+    return Section("Managed Trade Fills", (
+        "Excursions use observable session extremes while the lot remains open. "
+        "For a terminal intraday fill, only the open and known fills count on that session.",
+    ), (("Entry date", "Exit date", "Reason", "Fill", "Qty", "MAE", "MFE"), *rows))
+
+
 def sections(result: Research) -> tuple[Section, ...]:
     """Build the full section list shared by all export paths."""
     strategy, market = result.strategy, result.market
@@ -194,6 +262,11 @@ def sections(result: Research) -> tuple[Section, ...]:
             f"{RISK_FREE_RATE:.0%} rate, zero dividends, trailing realized volatility, "
             f"and {OPTION_ALLOCATION:.0%} maximum premium allocation per position."
         )
+    execution = strategy.risk.summary() if strategy.risk else (
+        f"Next open. Fees {strategy.parameters.costs_bps:g} bps. "
+        f"Slippage {strategy.parameters.slippage_bps:g} bps per fill. "
+        "One unlevered long or one 50% notional collateralized short. Terminal liquidation at the close."
+    )
     return (
         Section("Executive Summary", (*banners, f"Research grade — {result.grade}.",
                 f"Benchmark verdict — {result.benchmarks.verdict}. Overfit risk — {result.overfit.score}/100.")),
@@ -201,9 +274,7 @@ def sections(result: Research) -> tuple[Section, ...]:
         Section("Trading Rules", (
             "Entry — " + " OR ".join(" AND ".join(branch) for branch in strategy.branches("entry")),
             "Exit — " + " OR ".join(" AND ".join(branch) for branch in strategy.branches("exit")),
-            f"Next open. Fees {strategy.parameters.costs_bps:g} bps. "
-            f"Slippage {strategy.parameters.slippage_bps:g} bps per fill. "
-            "One unlevered long or one 50% notional collateralized short. Terminal liquidation at the close.",
+            execution,
         )),
         Section("Data Sources", (
             f"{market.provider} · {market.asset} · {market.dates[0]} to {market.dates[-1]}.",
@@ -211,11 +282,11 @@ def sections(result: Research) -> tuple[Section, ...]:
             f"Development ends {market.dates[result.development_end - 1]}. Remaining sessions form final holdout.",
         )),
         _metrics(result.development.metrics, result.intervals), _benchmark(result),
-        *_portfolio_charts(result), _risk(result), *_validation(result),
+        *_management(result), *_portfolio_charts(result), _risk(result), *_validation(result),
         Section("Overfitting Assessment", (
             f"Heuristic score {result.overfit.score}/100. High-risk threshold {HIGH_RISK_SCORE}.",
             f"Trials logged: {result.attempt_count}. Distinct hypotheses: {result.variant_count}. "
-            f"Nearby-window Sharpe sensitivity: {result.sensitivity:.3f}.",
+            f"Nearby-parameter Sharpe sensitivity: {result.sensitivity:.3f}.",
             *(result.overfit.reasons or ("No heuristic warning triggered.",)),
         )),
         Section("Suggested Improvements", result.suggestions or ("No rule-based research change triggered.",)),

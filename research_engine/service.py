@@ -8,6 +8,7 @@ from tomllib import loads
 
 from pydantic import TypeAdapter
 
+from dsl.risk import Risk
 from dsl.rules import parse_idea
 from reports.export import ReportPaths, write_reports
 from research_engine.market_data import MarketData, configured_provider, load_market
@@ -45,6 +46,7 @@ def research_and_export(
     idea: str, output: Path, *, offline: bool = False, cache: Path = DEFAULT_CACHE,
     market: MarketData | None = None, seed: int | None = None, selection_touched_oos: bool = False,
     storage: Path | None = None, asset_override: str | None = None, avoid_adverse_regime: bool = False,
+    risk: Risk | None = None,
 ) -> tuple[Research, ReportPaths]:
     """Resolve a daily data input, run research, and export all formats."""
     config = sample_settings()
@@ -55,5 +57,5 @@ def research_and_export(
                              None if offline else configured_provider())
     result = run_research(idea, market, storage or research_storage(), seed=chosen_seed,
                           selection_touched_oos=selection_touched_oos, asset_override=asset_override,
-                          avoid_adverse_regime=avoid_adverse_regime)
+                          avoid_adverse_regime=avoid_adverse_regime, risk_settings=risk)
     return result, write_reports(result, output)

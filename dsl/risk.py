@@ -134,14 +134,24 @@ class Risk(RiskModel):
         return self
 
     def parameter_count(self) -> int:
-        """Count explicitly changed numeric and categorical settings."""
+        """Count active exit parameters and changes to portfolio and execution defaults."""
         def count(value: object) -> int:
             if isinstance(value, dict):
                 return sum(count(item) for item in value.values())
             if isinstance(value, (list, tuple)):
                 return sum(map(count, value))
             return int(value is not None)
-        return count(self.model_dump(exclude_defaults=True, exclude={"version", "sensitivity"}))
+        def distance(spec: Distance | None) -> int:
+            return 0 if spec is None else 2 + int(spec.kind == "atr")
+
+        exits = distance(self.stop) + sum(distance(target) + 1 for target in self.targets)
+        if self.trail:
+            exits += distance(self.trail) + 1 + distance(self.trail.activation) + int(self.trail.kind == "step")
+        if self.breakeven:
+            exits += distance(self.breakeven.trigger) + 1
+        return exits + count(self.model_dump(exclude_defaults=True, exclude={
+            "version", "sensitivity", "stop", "targets", "trail", "breakeven",
+        }))
 
     def summary(self) -> str:
         """Describe the main exit settings alongside daily rules."""
