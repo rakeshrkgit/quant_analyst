@@ -4,9 +4,9 @@ title: Build state
 ---
 # Build State
 
-- Status — COMPLETE, phase 10.
-- Last completed task — end-to-end acceptance audit, final reproduction guide and evidence-to-requirement mapping.
-- Next task — none in the MVP.
+- Status — COMPLETE, phase 11.
+- Last completed task — equity risk and exit management from Strategy Builder through protected research validation.
+- Next task — none scheduled.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py --offline` writes Markdown, HTML and PDF. Use `python demo.py --bad` for the engineered overfit fixture.
@@ -23,3 +23,5 @@ title: Build state
 - The four-page NSE dashboard uses the same providers with a bounded async cache, independent widgets, and browser-persisted watchlists. The captured contract documents unavailable constituent point contributions and the estimated session badge.
 - The daily indicator registry drives computation and the builder. See `docs/indicators.md` for warm-up, output tokens, formula conventions, and fixed secondary settings.
 - The Strategy Builder identifies incomplete entry and exit rules in its summary and tabs. The Edge regression builds an EMA 5/13 crossover and verifies that Run research enables after both sides compile.
+- The Research tab has versioned equity risk management. Off selects the existing execution path. The managed path records per-order fills and development-only controls. See docs/risk-management.md for defaults and verification.
+- Phase 11 verification passed with 210 tests, 20 skips and 87% coverage. The isolated Edge workflow verified validation, resetting, saving, loading and managed report generation.

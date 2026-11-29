@@ -103,3 +103,9 @@ label{font-weight:640}
   #metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .form-bottom{padding:6px 12px}
 }
+.risk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.55rem;margin:.6rem 0}
+.risk-grid label{min-width:0}
+.risk-grid label span,#risk-controls>label span{color:var(--accent);cursor:help}
+.risk-grid input[type=checkbox],#risk-controls input[type=checkbox]{width:auto;margin-inline:.4rem}
+.risk-grid select,.risk-grid input[type=number]{width:100%}
+#risk-controls .preset-row{margin:.5rem 0}

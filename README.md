@@ -175,3 +175,5 @@ See [architecture](ARCHITECTURE.md), [requirements](REQUIREMENTS.md), [model and
 - A trial ledger and Bonferroni adjustment address the recorded search, while unrecorded prior exploration remains outside the correction. Bootstrap intervals can be imprecise when trades are sparse or dependent.
 
 Research output only. Not investment advice.
+
+See the [Risk & Exit Management guide](docs/risk-management.md) for the builder workflow, execution defaults, and replayable NIFTY fill checks.

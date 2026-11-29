@@ -28,7 +28,9 @@
         <datalist id="scrips"></datalist>
         <p id="market-history" class="hint">Up to 20 years of daily adjusted Yahoo Finance history.</p>
         <div id="builder" aria-label="Strategy Builder"></div>
+        <div id="strategy-storage" class="preset-row"><button type="button" id="save-strategy" class="builder-action">Save strategy</button><button type="button" id="load-strategy" class="builder-action">Load strategy</button><small id="strategy-storage-status" role="status"></small></div>
         <p id="builder-summary" role="status"></p>
+        <details id="risk-management" class="extra-settings"><summary>Risk &amp; Exit Management</summary><div id="risk-controls"></div></details>
         <p id="builder-warning" role="status"></p>
         <div class="strategy-options">
         <details id="preview"><summary>Show the strategy text</summary><p id="compiled-text"></p></details>
@@ -107,11 +109,11 @@ form.addEventListener("submit", async (event) => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ asset: form.asset.value.trim(), idea: form.idea.value, seed: Number(form.seed.value),
-        avoid_adverse_regime: form.avoid_adverse_regime.checked })
+        avoid_adverse_regime: form.avoid_adverse_regime.checked, risk: window.researchRisk?.value() })
     });
     const result = await response.json();
     if (!response.ok) {
-      throw new Error(typeof result.detail === "string" ? result.detail : "Check the idea and seed.");
+      throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.[0]?.msg || "Check the idea and seed.");
     }
     metrics.replaceChildren();
     const fields = [
@@ -120,6 +122,9 @@ form.addEventListener("submit", async (event) => {
       ["Overfit risk", result.overfit_score + "/100"],
       ["Development trades", result.trade_count], ["Data source", result.provider]
     ];
+    if (Object.keys(result.exit_reasons || {}).length) fields.push(["Exit reasons",Object.entries(result.exit_reasons).map(([reason,count])=>reason+" · "+count).join(", ")]);
+    if (result.ambiguous_bars) fields.push(["Ambiguous stop / target touches",result.ambiguous_bars]);
+    if (result.risk_notes?.length) fields.push(["Risk settings notes",result.risk_notes.join(" ")]);
     for (const [label, value] of fields) {
       const card = create("div"); card.className = "metric"; metrics.append(card);
       card.append(create("dt", label), create("dd", value));
@@ -153,12 +158,13 @@ form.addEventListener("submit", async (event) => {
     empty.hidden = false;
   } finally {
     loading.hidden = true;
-    button.disabled = !document.querySelector("#advanced").open && !form.dataset.compiled;
+    button.disabled = !!window.researchRisk?.issues() || (!document.querySelector("#advanced").open && !form.dataset.compiled);
     form.removeAttribute("aria-busy");
   }
 });
 </script>
 <script src="/ui-assets/report-preview.js"></script>
+<script src="/ui-assets/research-risk.js"></script>
 <script src="/strategy-builder.js"></script>
 </body>
 </html>

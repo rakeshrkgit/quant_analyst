@@ -52,3 +52,6 @@ $python = ".\.venv\Scripts\python.exe"
 ```
 
 [Local verification commands](../README.md#verification) reproduce the [final gate](final-checks.txt). Milestone output is retained alongside this submission.
+
+
+REQ-025 is exercised by [risk execution and observed NIFTY fill tests](../tests/test_risk_management.py), the [research API and persistence test](../tests/test_api.py), and the [offline Edge workflow](../tests/browser_risk_management.py).

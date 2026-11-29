@@ -161,3 +161,25 @@ def test_nse_explorer_serves_catalog_and_dated_results(tmp_path: Path, monkeypat
     assert status == 200 and result["source"] == "bhavcopy" and result["retrieved_at"]
     assert result["result"]["structuredContent"] == {"date": "2026-11-27"}
     assert run(_request(app, "/api/nse/another-host/tools"))[0] == 422
+
+def test_managed_research_reports_and_persists_fills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backtest.store import connect, load_result
+
+    monkeypatch.setattr(service, "sample_settings", lambda: Sample("NIFTY", date(2025, 12, 31), 320, 42))
+    database = tmp_path / "risk.sqlite3"
+    app = create_app(tmp_path / "out", tmp_path / "cache", offline=True, storage=database)
+    request: dict[str, object] = {"idea": "Buy NIFTY when close > 0; exit when close < 0", "risk": {
+        "stop": {"kind": "percent", "value": 2}, "max_hold": 3, "sensitivity": True,
+    }}
+    code, body = run(_request(app, "/api/research", "POST", request))
+    result = loads(body)
+    assert code == 200 and result["exit_reasons"]["time exit"] > 0
+    for format_, url in result["downloads"].items():
+        code, report = run(_request(app, url))
+        assert code == 200
+        if format_ != "pdf":
+            assert b"Managed Trade Fills" in report and b"Rules only" in report and b"Stop 2.4" in report
+    with connect(database) as db:
+        managed = load_result(db, result["run_id"])
+        assert managed and managed.trades and all(trade.fills for trade in managed.trades)
+        assert db.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 4

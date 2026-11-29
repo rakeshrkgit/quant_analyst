@@ -187,7 +187,7 @@
     for(const [index,preset] of schema.presets.entries()) {
       const item=node(index<4?choices:extra,"div"); item.className="preset-item";
       const btn=action(item,preset.name,()=>{draft=structuredClone(preset.draft);
-        selectedPreset=preset.name;visibleSide="entry";render();});
+        window.researchRisk.load(draft.risk);selectedPreset=preset.name;visibleSide="entry";render();});
       btn.setAttribute("aria-pressed",String(selectedPreset===preset.name));
       btn.title=preset.description;
       const details=node(item,"details"); details.className="preset-description";
@@ -229,26 +229,32 @@
     return raw && !raw.endsWith(".NS") ? raw+".NS" : raw;
   }
   function availability() {
-    button.disabled=form.getAttribute("aria-busy")==="true" || (advanced.open?!input.value.trim():!compiled);
+    button.disabled=form.getAttribute("aria-busy")==="true" || !!window.researchRisk.issues() ||
+      (advanced.open?!input.value.trim():!compiled);
   }
   function schedule() {
     const version=++revision;
     clearTimeout(timer);
     compiled=""; delete form.dataset.compiled; availability();
+    if(window.researchRisk.issues()) {
+      by("builder-summary").textContent=window.researchRisk.issues();
+      return;
+    }
     if(!advanced.open) by("builder-summary").textContent="Checking rules…";
     timer=setTimeout(()=>check(version),200);
   }
   async function post(url, payload) {
     const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     const result=await res.json();
-    if(!res.ok) throw new Error(typeof result.detail==="string"?result.detail:"Check the selected scrip and rules.");
+    if(!res.ok) throw new Error(typeof result.detail==="string"?result.detail:
+      result.detail?.[0]?.msg || "Check the selected scrip and rules.");
     return result;
   }
   async function check(version) {
     if(advanced.open || version!==revision) return;
     root.querySelectorAll("[data-rule]").forEach(el=>{el.textContent="";});
     try {
-      const result=await post("/api/strategy-builder/compile",{...draft,asset:symbol()});
+      const result=await post("/api/strategy-builder/compile",{...draft,asset:symbol(),risk:window.researchRisk.value()});
       if(advanced.open || version!==revision) return;
       compiled=result.text || "";
       if(compiled) {form.dataset.compiled=compiled;input.value=compiled;}
@@ -286,7 +292,7 @@
     if(advancedEdited || input.value!==openedText || preserved!==null) {
       const text=input.value;
       try {
-        const parsed=await post("/api/strategy-builder/import",{idea:text});
+        const parsed=await post("/api/strategy-builder/import",{idea:text,risk:window.researchRisk.value()});
         if(advanced.open) return;
         draft=parsed; by("asset").value=draft.asset; preserved=null;advancedEdited=false;render();
       } catch(error) {
@@ -296,6 +302,31 @@
     } else schedule();
   });
   by("asset").addEventListener("input",()=>{if(schema)schedule();});
+  form.addEventListener("risk-change",()=>{if(schema)schedule();});
+  const storageKey="research-strategy";
+  by("save-strategy").onclick=()=>{
+    try {
+      if(!draft || window.researchRisk.issues()) throw new Error("Complete the risk settings before saving.");
+      localStorage.setItem(storageKey,JSON.stringify({...draft,asset:symbol(),risk:window.researchRisk.value(),
+        advancedText:advanced.open?input.value:null,seed:form.seed.value,regime:form.avoid_adverse_regime.checked}));
+      by("strategy-storage-status").textContent="Strategy saved in this browser.";
+    } catch(error) {by("strategy-storage-status").textContent=error.message;}
+  };
+  by("load-strategy").onclick=()=>{
+    try {
+      const saved=JSON.parse(localStorage.getItem(storageKey));
+      if(!schema || !saved?.entry || !saved.exit) throw new Error("No saved strategy found.");
+      draft=saved; advancedEdited=false; preserved=null; selectedPreset=""; visibleSide="entry";
+      by("asset").value=draft.asset;
+      form.seed.value=saved.seed ?? form.seed.defaultValue;
+      form.avoid_adverse_regime.checked=saved.regime ?? form.avoid_adverse_regime.defaultChecked;
+      window.researchRisk.load(draft.risk);
+      advanced.open=Boolean(saved.advancedText);
+      if(advanced.open) {input.value=saved.advancedText;advancedEdited=true;}
+      render();
+      by("strategy-storage-status").textContent="Saved strategy loaded.";
+    } catch(error) {by("strategy-storage-status").textContent=error.message;}
+  };
   by("back-to-builder").addEventListener("click",event=>{
     event.preventDefault();
     advanced.open=false;

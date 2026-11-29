@@ -2,6 +2,7 @@
 
 import re
 from calendar import monthrange
+from collections import Counter
 from datetime import date, datetime
 from functools import lru_cache
 from hashlib import sha256
@@ -22,6 +23,7 @@ from dsl.builder import (
     preview_operand,
     schema,
 )
+from dsl.risk import Risk as RiskSettings
 from dsl.rules import parse_idea, validate
 from research_engine.context_data import IST
 from research_engine.indicators import indicator_values
@@ -48,6 +50,7 @@ class IdeaRequest(BaseModel):
     asset: str | None = Field(default=None, min_length=1, max_length=32)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
     avoid_adverse_regime: bool = False
+    risk: RiskSettings | None = None
 
 
 class RunSummary(BaseModel):
@@ -64,6 +67,9 @@ class RunSummary(BaseModel):
     overfit_score: int
     trade_count: int
     downloads: dict[ReportFormat, str]
+    exit_reasons: dict[str, int] = Field(default_factory=dict)
+    ambiguous_bars: int = 0
+    risk_notes: tuple[str, ...] = ()
 
 
 def _selected_asset(value: str | None) -> str | None:
@@ -147,7 +153,7 @@ def create_app(
     @app.post("/api/strategy-builder/import")
     def builder_import(request: IdeaRequest) -> Draft:
         try:
-            return import_text(request.idea)
+            return import_text(request.idea).model_copy(update={"risk": request.risk})
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -156,6 +162,8 @@ def create_app(
         try:
             selected = _selected_asset(request.asset)
             strategy = parse_idea(request.idea, asset_override=selected)
+            if request.risk is not None:
+                strategy = strategy.model_copy(update={"risk": request.risk})
             if request.avoid_adverse_regime:
                 strategy = strategy.model_copy(update={"avoid_adverse_regime": True})
             validity = validate(strategy)
@@ -170,6 +178,7 @@ def create_app(
                 request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=database,
                 market=market, asset_override=selected,
                 avoid_adverse_regime=request.avoid_adverse_regime,
+                risk=request.risk,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
@@ -180,6 +189,9 @@ def create_app(
             benchmark=research.benchmarks.verdict, overfit_score=research.overfit.score,
             trade_count=research.development.metrics.trade_count,
             downloads={fmt: f"/reports/{research.run_id}/{fmt}" for fmt in _MEDIA},
+            exit_reasons=dict(Counter(fill.reason for trade in research.development.trades for fill in trade.fills)),
+            ambiguous_bars=research.development.ambiguous_bars,
+            risk_notes=research.development.risk_notes,
         )
 
     @app.get("/reports/{run_id}/{format_}")

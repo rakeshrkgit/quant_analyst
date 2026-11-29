@@ -16,3 +16,4 @@ title: Build phases
 | 8. Reports | Complete. Markdown, offline HTML and paginated PDF render verified metrics, disclosures and charts. |
 | 9. Demo, API and UI | Complete. Timed demos, fixture batch and browser report downloads work through normal entry points. |
 | 10. Evidence and audit | Complete locally. The final submission maps the acceptance checks to reproducible evidence and documents limitations. |
+| 11. Equity risk and exit management | Managed Strategy Builder runs execute through reports and protected chronological validation, with legacy parity when off. |
