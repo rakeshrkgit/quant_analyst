@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from dsl.rules import Comparison, Operand, Strategy, parse_comparison, validate
-from research_engine.indicators import Bar, indicator_values
+from research_engine.indicators import Bar, indicator_columns
 from research_engine.regimes import market_regimes
 
 Signal = tuple[bool, bool]
@@ -32,7 +32,12 @@ def _expression(rule: Comparison, slots: dict[str, int]) -> str:
     references = [f"values[{slots[item]}]" for item in parts if isinstance(item, str)]
     guards = [f"{reference} is not None" for reference in references]
     left, right = (_literal_or_slot(item, slots) for item in parts)
-    return "(" + " and ".join([*guards, f"{left} {rule.operator} {right}"]) + ")"
+    if rule.operator.startswith("within"):
+        fraction = float(rule.operator.split()[1][:-1]) / 100
+        comparison = f"({left} - {right}) ** 2 <= ({fraction!r} * {right}) ** 2"
+    else:
+        comparison = f"{left} {rule.operator} {right}"
+    return "(" + " and ".join([*guards, comparison]) + ")"
 
 
 def _previous(operand: Operand) -> Operand:
@@ -75,9 +80,17 @@ def compile_strategy(strategy: Strategy) -> SignalProgram:
     return SignalProgram(source, operands, cast(SignalFunction, scope["compare"]), blocked)
 
 
+def missing_history(strategy: Strategy, bars: Sequence[Bar]) -> list[str]:
+    """Identify operands that never produce a usable value in the supplied window."""
+    _, operands = _template(strategy)
+    names = sorted({name.removeprefix("previous:") for name in operands})
+    values = indicator_columns(names, bars)
+    return [name for name in names if not any(point is not None for point in values[name])]
+
+
 def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
     """Apply compiled signals to causal indicators for every bar."""
-    data = {name: indicator_values(name, bars) for name in program.operands if not name.startswith("previous:")}
+    data = indicator_columns([name for name in program.operands if not name.startswith("previous:")], bars)
     columns = [[None, *data[name.removeprefix("previous:")][:-1]] if name.startswith("previous:") else data[name]
                for name in program.operands]
     if not bars:

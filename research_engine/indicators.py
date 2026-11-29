@@ -3,7 +3,9 @@
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from importlib import import_module
 from statistics import fmean
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -77,22 +79,21 @@ def _true_ranges(bars: Sequence[Bar]) -> list[float]:
 
 def _moving(name: str, period: int, slope: bool, bars: Sequence[Bar]) -> Values:
     closes = [bar.close for bar in bars]
-    if name == "sma":
-        return _rolling(closes, period, 0, fmean)
     if name == "rsi":
         return _rsi(closes, period)
     if name == "atr":
         return _average(_true_ranges(bars), period)
-    ema = _average(closes, period, 2 / (period + 1))
-    if not slope or not ema:
-        return ema
+    average = (_rolling(closes, period, 0, fmean) if name == "sma"
+               else _average(closes, period, 2 / (period + 1)))
+    if not slope or not average:
+        return average
     return [None, *(
         current - prior if current is not None and prior is not None else None
-        for prior, current in zip(ema, ema[1:])
+        for prior, current in zip(average, average[1:])
     )]
 
 
-def indicator_values(name: str, bars: Sequence[Bar]) -> Values:
+def legacy_values(name: str, bars: Sequence[Bar]) -> Values:
     """Return values at bar close, using prior bars only for breakout thresholds."""
     if name in {"open", "high", "low", "close", "volume"}:
         return [float(getattr(bar, name)) for bar in bars]
@@ -107,3 +108,41 @@ def indicator_values(name: str, bars: Sequence[Bar]) -> Values:
         values = [float(getattr(bar, field)) for bar in bars]
         return _rolling(values, int(breakout[2]), 1, reducer)
     raise ValueError(f"Unknown daily indicator: {name}")
+
+
+def indicator_columns(names: Sequence[str], bars: Sequence[Bar]) -> dict[str, Values]:
+    """Compute each requested indicator family and parameter set once per signal pass."""
+    from dsl.registry import REGISTRY, operand_parts, resolve_indicator
+    from research_engine.indicator_math import clean, transform
+
+    context: dict[str, Any] = {"bars": bars}
+    cache: dict[tuple[str, int | None], dict[str, Any]] = {}
+    output = {}
+    for name in names:
+        base, change, length = operand_parts(name)
+        canonical = f"{base}14" if base in {"rsi", "atr"} else base
+        reference = resolve_indicator(canonical)
+        if reference is None:
+            raise ValueError(f"Unknown daily indicator: {name}")
+        identifier, line, period = reference
+        item = REGISTRY[identifier]
+        if period is not None and not item.parameters[0].min <= period <= item.parameters[0].max:
+            raise ValueError(f"Invalid indicator window in {name}")
+        key = identifier, period
+        if key not in cache:
+            if not item.legacy and "frame" not in context:
+                pandas = import_module("pandas")
+                context["frame"] = pandas.DataFrame({field: [getattr(bar, field) for bar in bars]
+                                                    for field in ("open", "high", "low", "close", "volume")},
+                                                   dtype=float)
+            cache[key] = item.compute(context, period or 1)
+        values = cache[key][line]
+        if change is not None and length is not None:
+            values = transform(values, change, length)
+        output[name] = clean(values)
+    return output
+
+
+def indicator_values(name: str, bars: Sequence[Bar]) -> Values:
+    """Return causal values for one registered daily operand."""
+    return indicator_columns([name], bars)[name]

@@ -3,13 +3,14 @@
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from difflib import get_close_matches
 from itertools import pairwise
 from math import isfinite
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from dsl.registry import REGISTRY, resolve_indicator
+from dsl.registry import REGISTRY, operand_parts, resolve_indicator
 
 StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CALL"]
 Operand = str | float
@@ -120,29 +121,44 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
 
 
 def _operand(text: str) -> Operand:
-    if text in {"rsi", "atr"}:
-        return text + "14"
-    indicator = resolve_indicator(text)
+    base, transform, length = operand_parts(text)
+    if base in {"rsi", "atr"}:
+        base += "14"
+    indicator = resolve_indicator(base)
     if indicator is not None:
         identifier, _, period = indicator
         params = REGISTRY[identifier].parameters
         if period is not None and not params[0].min <= period <= params[0].max:
             raise ValueError(f"Invalid indicator window in {text}")
-        return text
-    if re.fullmatch(r"-?(?:\d+(?:\.\d*)?|\.\d+)", text):
+        return f"{base}__{transform}_{length}" if transform else base
+    if transform is None and re.fullmatch(r"-?(?:\d+(?:\.\d*)?|\.\d+)", text):
         value = float(text)
         if isfinite(value):
             return value
-    raise ValueError(f"Found unknown operand: {text}")
+    choices = [token.format(id=item.id, period=item.parameters[0].default if item.parameters else 1)
+               for item in REGISTRY.values() for token in item.lines.values()]
+    suggestion = get_close_matches(base, choices, n=1, cutoff=.65)
+    raise ValueError(f"Found unknown operand: {text}" + (f". Did you mean {suggestion[0]}?" if suggestion else ""))
 
 
 def parse_comparison(condition: str) -> Comparison:
     """Parse an allowlisted binary comparison with no arbitrary expressions."""
+    phrase = re.fullmatch(r"\s*([\w]+) is (rising for|falling for|highest in|lowest in) (\d+) bars?\s*",
+                          condition.lower())
+    if phrase:
+        name, operation, count = phrase.groups()
+        kind = {"rising for":"rising","falling for":"falling","highest in":"high","lowest in":"low"}[operation]
+        transformed = _operand(f"{name}__{kind}_{count}")
+        return (Comparison(transformed, "==", 1.0) if kind in {"rising","falling"}
+                else Comparison(_operand(name), "==", transformed))
     operators = "|".join(re.escape(value) for value in sorted(OPERATORS, key=len, reverse=True))
-    match = re.fullmatch(rf"\s*([\w.-]+)\s*({operators})\s*([\w.-]+)\s*", condition.lower())
+    match = re.fullmatch(rf"\s*([\w.-]+)\s*({operators}|within \d+(?:\.\d+)?% of)\s*([\w.-]+)\s*",
+                         condition.lower())
     if match is None:
         raise ValueError(f"Expected a supported comparison: {condition}")
     lhs, operation, rhs = match.groups()
+    if operation.startswith("within") and not 0 < float(operation.split()[1][:-1]) <= 100:
+        raise ValueError("Use a distance greater than 0 and at most 100%")
     rule = Comparison(_operand(lhs), operation, _operand(rhs))
     if operation.startswith("crosses") and not any(isinstance(value, str) for value in (rule.left, rule.right)):
         raise ValueError("A crossover needs at least one indicator")
@@ -186,6 +202,7 @@ def validate(strategy: Strategy) -> Validation:
     """Reject missing rules, invalid operands and impossible conjunctions."""
     if strategy.avoid_adverse_regime and strategy.strategy_type.startswith("OPTIONS_"):
         return Validation(False, "The regime entry filter is available for long and short equity strategies")
+    operands: set[str] = set()
     for label in ("entry", "exit"):
         groups = strategy.branches(label)
         if sum(map(len, groups)) > 48:
@@ -194,6 +211,11 @@ def validate(strategy: Strategy) -> Validation:
             outcome = _validate_group(group, label)
             if not outcome.valid:
                 return outcome
+            for condition in group:
+                rule = parse_comparison(condition)
+                operands.update(item for item in (rule.left, rule.right) if isinstance(item, str))
+    if len(operands) > 24:
+        return Validation(False, "Use at most 24 distinct indicator outputs or transforms")
     parameters = strategy.parameters
     if parameters.costs_bps + parameters.slippage_bps >= 10_000:
         return Validation(False, "Total trading costs must be below 100%")
@@ -214,7 +236,8 @@ def _validate_group(group: tuple[str, ...], label: str) -> Validation:
 def vary_windows(strategy: Strategy, scale: float) -> Strategy:
     """Scale only explicit indicator lookbacks, leaving thresholds and costs stable."""
     def operand(value: Operand) -> str:
-        indicator = resolve_indicator(value) if isinstance(value, str) else None
+        base, transform, length = operand_parts(value) if isinstance(value, str) else ("", None, None)
+        indicator = resolve_indicator(base) if base else None
         if indicator is None:
             return value if isinstance(value, str) else format(Decimal(str(value)), "f")
         identifier, line, window = indicator
@@ -222,7 +245,8 @@ def vary_windows(strategy: Strategy, scale: float) -> Strategy:
             return str(value)
         parameter = REGISTRY[identifier].parameters[0]
         resized = min(parameter.max, max(parameter.min, round(window * scale)))
-        return REGISTRY[identifier].lines[line].format(id=identifier, period=resized)
+        token = REGISTRY[identifier].lines[line].format(id=identifier, period=resized)
+        return f"{token}__{transform}_{length}" if transform else token
 
     def comparison(text: str) -> str:
         rule = parse_comparison(text)
