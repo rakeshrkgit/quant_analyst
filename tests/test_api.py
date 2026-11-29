@@ -63,6 +63,7 @@ def test_ui_can_submit_and_retrieve_all_formats(tmp_path: Path, monkeypatch: pyt
                      storage=tmp_path / "runs.sqlite3")
     status, page = run(_request(app, "/"))
     assert status == 200 and b'<form id="research-form">' in page
+    assert b'href="/nse-dashboard">NSE Dashboard</a>' in page
     assert b"/api/research" in page and b"Research output only. Not investment advice." in page
 
     status, payload = run(_request(app, "/api/research", "POST", {"idea": idea}))

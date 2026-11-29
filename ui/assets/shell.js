@@ -16,12 +16,15 @@
         <span>AI Quant Research Analyst</span>
       </a>
       <nav class="site-nav" aria-label="Main navigation">
-        <a href="/">Research</a><a href="/nse-dashboard">NSE Dashboards</a><a href="/market-context">Market Context Monitor</a><a href="/market-context/nse">NSE Explorer</a>
+        <a href="/">Research</a><a href="/nse-dashboard">NSE Dashboard</a><a href="/market-context">Market Context Monitor</a><a href="/market-context/nse">NSE Explorer</a>
       </nav>
       <button class="theme-button" type="button" data-testid="theme-toggle">Theme</button>
     </div>`;
     for (const link of container.querySelectorAll("nav a")) {
-      if (new URL(link.href).pathname === path) link.setAttribute("aria-current", "page");
+      const target = new URL(link.href).pathname;
+      if (target === path || (target === "/nse-dashboard" && path.startsWith(target + "/"))) {
+        link.setAttribute("aria-current", "page");
+      }
     }
     const button = container.querySelector("button");
     const current = () => root.dataset.theme || (media.matches ? "dark" : "light");
