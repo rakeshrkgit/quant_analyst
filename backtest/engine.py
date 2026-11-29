@@ -17,12 +17,30 @@ from research_engine.indicators import Bar
 
 
 @dataclass(frozen=True)
+class ExitFill:
+    """One full or partial exit order."""
+
+    bar: int
+    price: float
+    quantity: float
+    reason: str
+    pnl: float
+
+
+@dataclass(frozen=True)
 class Trade:
     """Completed position measured as a fraction of entry portfolio value."""
 
     entry_bar: int
     exit_bar: int
     net_return: float
+    exit_reason: str | None = None
+    entry_price: float | None = None
+    exit_price: float | None = None
+    mae: float | None = None
+    mfe: float | None = None
+    r_multiple: float | None = None
+    fills: tuple[ExitFill, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -33,6 +51,8 @@ class Result:
     trades: tuple[Trade, ...]
     metrics: Metrics
     seed: int
+    ambiguous_bars: int = 0
+    risk_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -158,9 +178,17 @@ def _execute(
 
 def execute(
     bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strategy, seed: int,
-    *, liquidate_at_end: bool = True,
+    *, liquidate_at_end: bool = True, history: Sequence[Bar] = (),
 ) -> Result:
     """Run one signal path with validated inputs and shared execution rules."""
+    if strategy.risk is not None:
+        from backtest.managed import prepare, run
+
+        _check_inputs(bars, strategy)
+        if len(bars) != len(flags) or strategy.strategy_type.startswith("OPTIONS_"):
+            raise ValueError("Risk management requires aligned equity signals and prices")
+        market = prepare(bars, strategy.risk, strategy.strategy_type == "SHORT_EQUITY", history)
+        return run(market, flags, seed, liquidate_at_end)
     return prepare_execution(bars, strategy).run(flags, seed, liquidate_at_end=liquidate_at_end)
 
 

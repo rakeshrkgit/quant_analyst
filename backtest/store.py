@@ -16,6 +16,7 @@ from dsl.rules import Strategy
 from research_engine.market_data import MarketData
 
 _METRICS_ADAPTER = TypeAdapter(Metrics)
+_TRADE_ADAPTER = TypeAdapter(Trade)
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY,
@@ -43,6 +44,22 @@ CREATE TABLE IF NOT EXISTS trades (
     PRIMARY KEY (run_id, trade),
     FOREIGN KEY (run_id, entry_bar) REFERENCES equity(run_id, bar),
     FOREIGN KEY (run_id, exit_bar) REFERENCES equity(run_id, bar)
+);
+CREATE TABLE IF NOT EXISTS managed_run (
+    run_id INTEGER PRIMARY KEY REFERENCES runs(id),
+    ambiguous_bars INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS managed_note (
+    run_id INTEGER NOT NULL REFERENCES runs(id),
+    note TEXT NOT NULL,
+    PRIMARY KEY (run_id, note)
+);
+CREATE TABLE IF NOT EXISTS managed_trade (
+    run_id INTEGER NOT NULL,
+    trade INTEGER NOT NULL,
+    detail TEXT NOT NULL,
+    PRIMARY KEY (run_id, trade),
+    FOREIGN KEY (run_id, trade) REFERENCES trades(run_id, trade)
 );
 """
 
@@ -81,6 +98,13 @@ def save_result(db: Connection, strategy: Strategy, market: MarketData, result: 
             (run_id, index, trade.entry_bar, trade.exit_bar, trade.net_return)
             for index, trade in enumerate(result.trades)
         ))
+        if strategy.risk is not None:
+            db.execute("INSERT INTO managed_run VALUES (?, ?)", (run_id, result.ambiguous_bars))
+            db.executemany("INSERT INTO managed_note VALUES (?, ?)", ((run_id, note) for note in result.risk_notes))
+            db.executemany("INSERT INTO managed_trade VALUES (?, ?, ?)", (
+                (run_id, index, _TRADE_ADAPTER.dump_json(trade).decode())
+                for index, trade in enumerate(result.trades)
+            ))
     return run_id
 
 
@@ -92,8 +116,12 @@ def load_result(db: Connection, run_id: int) -> Result | None:
     equity = tuple(value for (value,) in db.execute(
         "SELECT value FROM equity WHERE run_id = ? ORDER BY bar", (run_id,),
     ))
-    trades = tuple(Trade(*trade) for trade in db.execute(
-        "SELECT entry_bar, exit_bar, net_return FROM trades WHERE run_id = ? ORDER BY trade",
+    trades = tuple(_TRADE_ADAPTER.validate_json(detail) if detail is not None else Trade(entry, exit_, net)
+                   for entry, exit_, net, detail in db.execute(
+        "SELECT entry_bar, exit_bar, net_return, detail FROM trades LEFT JOIN managed_trade USING (run_id, trade) "
+        "WHERE run_id = ? ORDER BY trade",
         (run_id,),
     ))
-    return Result(equity, trades, _METRICS_ADAPTER.validate_json(row[1]), row[0])
+    managed = db.execute("SELECT ambiguous_bars FROM managed_run WHERE run_id = ?", (run_id,)).fetchone()
+    notes = tuple(note for (note,) in db.execute("SELECT note FROM managed_note WHERE run_id = ? ORDER BY rowid", (run_id,)))
+    return Result(equity, trades, _METRICS_ADAPTER.validate_json(row[1]), row[0], managed[0] if managed else 0, notes)

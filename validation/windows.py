@@ -38,7 +38,7 @@ def run_period(
         raise ValueError("Invalid backtest range")
     history = bars[:end]
     flags = signals(compile_strategy(strategy), history)
-    return execute(history[start:], flags[start:], strategy, seed)
+    return execute(history[start:], flags[start:], strategy, seed, history=history[:start])
 
 
 def walk_forward(
