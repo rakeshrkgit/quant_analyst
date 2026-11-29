@@ -4,6 +4,8 @@ title: AI Quant Research Analyst
 ---
 # AI Quant Research Analyst
 
+The [demo application](https://quant-analyst-eeym.onrender.com/) is available on Render.
+
 Most AI trading tools answer “What should I trade?” This project asks “Is this strategy statistically valid, robust, and likely to survive real-world markets?” It turns supported daily NIFTY and NSE strategy ideas into repeatable research with benchmarks, uncertainty, and held-out validation.
 
 ## Run the offline demo
