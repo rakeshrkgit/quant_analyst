@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from dsl.registry import REGISTRY, operand_parts, resolve_indicator
+from dsl.risk import Risk
 
 StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CALL"]
 Operand = str | float
@@ -44,6 +45,7 @@ class Strategy(BaseModel):
     exit_alternatives: tuple[tuple[str, ...], ...] = ()
     avoid_adverse_regime: bool = False
     parameters: Parameters = Field(default_factory=Parameters)
+    risk: Risk | None = None
 
     def branches(self, side: Literal["entry", "exit"]) -> tuple[tuple[str, ...], ...]:
         """Return the primary conjunction followed by OR alternatives."""
@@ -200,6 +202,12 @@ def _contradictory(rules: list[Comparison]) -> bool:
 
 def validate(strategy: Strategy) -> Validation:
     """Reject missing rules, invalid operands and impossible conjunctions."""
+    if strategy.risk is not None and strategy.strategy_type.startswith("OPTIONS_"):
+        return Validation(False, "Risk management is available for long and short equity strategies")
+    if strategy.risk is not None:
+        error = strategy.risk.direction_error(strategy.strategy_type == "SHORT_EQUITY")
+        if error:
+            return Validation(False, error)
     if strategy.avoid_adverse_regime and strategy.strategy_type.startswith("OPTIONS_"):
         return Validation(False, "The regime entry filter is available for long and short equity strategies")
     operands: set[str] = set()

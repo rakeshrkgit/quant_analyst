@@ -14,6 +14,7 @@ from dsl.registry import (
     presentation,
     resolve_indicator,
 )
+from dsl.risk import Risk
 from dsl.rules import OPERATORS, parse_comparison, parse_idea, validate
 
 LIMIT = 8
@@ -60,6 +61,7 @@ class Draft(BaseModel):
     direction: Literal["buy", "short"] = "buy"
     entry: Side
     exit: Side
+    risk: Risk | None = None
 
 
 def _token(operand: OperandInput) -> tuple[str, str, dict[str, Any]]:
@@ -162,6 +164,8 @@ def compile_draft(draft: Draft) -> dict[str, Any]:
             errors[label] = str(error)
     if errors:
         return {"errors": errors, "warnings": warnings}
+    if draft.risk and (risk_error := draft.risk.direction_error(draft.direction == "short")):
+        return {"errors": {"risk": risk_error}, "warnings": warnings}
     entry, opening = compiled["entry"]
     exit_, closing = compiled["exit"]
     text = f"{draft.direction.title()} {draft.asset} when {entry}; exit when {exit_}"
@@ -173,7 +177,10 @@ def compile_draft(draft: Draft) -> dict[str, Any]:
         if "contradictory" in result.reason:
             warnings.append("The contradictory conjunction cannot trigger")
         return {"errors": {"strategy": result.reason}, "warnings": warnings}
-    return {"text": text, "summary": f"{draft.direction.title()} {draft.asset} when {opening}. Exit when {closing}.",
+    management = " " + draft.risk.summary() if draft.risk else ""
+    if draft.risk:
+        warnings.extend(draft.risk.warnings())
+    return {"text": text, "summary": f"{draft.direction.title()} {draft.asset} when {opening}. Exit when {closing}." + management,
             "errors": {}, "warnings": list(dict.fromkeys(warnings))}
 
 
