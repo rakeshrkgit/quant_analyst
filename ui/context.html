@@ -74,15 +74,19 @@
     const p = panel("Options positioning and volatility", result), d = result.data;
     if (!d.expiry) return;
     table(p, ["Measure", "Value"], [
-      ["Expiry", d.expiry], ["OI put/call ratio", d.pcr], ["PCR change, 1 / 5 comparable observations", [d.pcr_1,d.pcr_5].map(display)],
+      ["Expiry", d.expiry], ["OI put/call ratio", d.pcr],
+      ["PCR change, 1 comparable observation", d.pcr_1], ["PCR change, 5 comparable observations", d.pcr_5],
       ["PCR history percentile", d.pcr_percentile], ["ATM IV (%)", d.iv.atm_pct], ["Put–call ATM skew (pp)", d.skew_pp],
-      ["Max pain strike(s)", d.max_pain], ["Near-spot OI share", percent(d.near_spot_oi_fraction)],
-      ["Near-spot OI change", percent(d.near_spot_oi_change)], ["Largest call / put OI strikes", [display(d.max_call_oi_strikes),display(d.max_put_oi_strikes)]]
-    ]);
-    append(p, "p", "IV basis: " + d.iv_basis + ". OI and max pain are descriptive proxies. Dealer gamma is unavailable.");
-    table(p, ["Expiry", "ATM IV (%)", "Skew (pp)"], d.term.map(r => [r.expiry,r.atm_pct,r.skew_pp]));
-    table(p, ["Strike", "Call OI (Δ)", "Put OI (Δ)", "Call positioning", "Put positioning"],
-      d.strikes.map(r => [r.strike,[r.call_oi,display(r.call_oi_change)],[r.put_oi,display(r.put_oi_change)],r.call_position,r.put_position]));
+      ["Max pain strike(s)", d.max_pain],
+      ["Near-spot OI share", d.near_spot_oi_fraction == null ? null : percent(d.near_spot_oi_fraction)],
+      ["Near-spot OI change", d.near_spot_oi_change == null ? null : percent(d.near_spot_oi_change)],
+      ["Largest call OI strike(s)", d.max_call_oi_strikes], ["Largest put OI strike(s)", d.max_put_oi_strikes]
+    ].filter(([, value]) => value != null && (!Array.isArray(value) || value.length)));
+    append(p, "p", "IV basis: " + d.iv_basis + ". OI and max pain are descriptive proxies.");
+    const term = d.term.filter(r => r.atm_pct != null || r.skew_pp != null);
+    if (term.length > 1) {
+      table(p, ["Expiry", "ATM IV (%)", "Skew (pp)"], term.map(r => [r.expiry,r.atm_pct ?? "—",r.skew_pp ?? "—"]));
+    }
   }
   function render() {
     el("panels").replaceChildren(); el("alerts").replaceChildren();
