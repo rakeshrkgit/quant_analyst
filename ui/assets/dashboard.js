@@ -122,12 +122,21 @@
     if(filter)filter.oninput=redraw;
     redraw();
   }
+  function chartColors() {
+    const style=getComputedStyle(document.documentElement);
+    const surface=style.getPropertyValue("--surface").trim();
+    return {paper_bgcolor:surface,plot_bgcolor:surface,font:{color:style.getPropertyValue("--ink").trim()}};
+  }
+  function updateChartColors() {
+    const {font,...background}=chartColors();
+    for(const chart of by("widgets").querySelectorAll(".js-plotly-plot")) {
+      void Plotly.relayout(chart,{...background,"font.color":font.color});
+    }
+  }
   function chart(parent, data) {
     if (!data.chart || !window.Plotly) return;
     const target=add(parent,"div"), rows=data.rows, first=rows[0];
-    const style=getComputedStyle(document.documentElement);
-    const layout={height:265,margin:{l:42,r:18,t:10,b:36},paper_bgcolor:style.getPropertyValue("--surface"),
-      plot_bgcolor:style.getPropertyValue("--surface"),font:{color:style.getPropertyValue("--ink")}};
+    const layout={height:265,margin:{l:42,r:18,t:10,b:36},...chartColors()};
     let traces;
     if(data.chart==="breadth") traces=[{type:"bar",x:["Advances","Declines"],y:[first.advances,first.declines],
       marker:{color:["#159677","#d95360"]}}];
@@ -206,6 +215,9 @@
       }
     }catch(error){root.textContent=error.message;}
   };
+  by("symbol-form").querySelector("button").disabled=false;
+  new MutationObserver(updateChartColors).observe(document.documentElement,{attributeFilter:["data-theme"]});
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",updateChartColors);
   by("page-title").textContent=titles[page];
   document.title=titles[page]+" | NSE Dashboards";
   for(const link of document.querySelectorAll(".dashboard-sidebar nav a"))

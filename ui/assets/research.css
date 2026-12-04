@@ -74,7 +74,7 @@ label{font-weight:640}
   .grid{grid-template-columns:minmax(0,2fr) minmax(0,3fr);height:100%}
   .strategy-scroll,.results-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
   .jump-results{display:none}
-  .strategy-scroll{padding:10px 14px}
+  .strategy-scroll{padding:6px 14px}
   #builder .builder-section>label:first-of-type,#builder .rule-card>label:first-of-type{
     display:inline-flex;align-items:center;gap:6px;margin-bottom:0
   }
@@ -85,8 +85,11 @@ label{font-weight:640}
   .preset-row{margin:4px 0}
   #builder-summary:not(:empty){padding:5px 8px;margin:4px 0;line-height:17px;max-height:44px;overflow:auto}
   .builder-section,.rule-card{padding-top:3px;padding-bottom:3px;margin:3px 0}
-  .rule-tabs,.direction-row{margin-bottom:2px}
+  .rule-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:4px 0 2px}
+  .rule-tabs,.direction-row{margin:0}
   .strategy-options{gap:0 8px}
+  .strategy-options summary{font-size:12px}
+  #strategy-storage{margin:0}
   #preview,#advanced,.extra-settings{margin-top:2px}
   #market-history{margin:3px 0 6px}
 }
@@ -102,6 +105,9 @@ label{font-weight:640}
   .report-tabs{padding-bottom:4px}
   #metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .form-bottom{padding:6px 12px}
+}
+@media(max-width:520px){
+  #results-title{scroll-margin-top:160px}
 }
 .risk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.55rem;margin:.6rem 0}
 .risk-grid label{min-width:0}

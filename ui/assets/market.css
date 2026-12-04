@@ -4,6 +4,8 @@
 .market-page section,.market-page article,.market-page form{background:var(--surface);border:1px solid var(--line);padding:var(--s16);border-radius:var(--r);box-shadow:var(--shadow);min-width:0}
 .market-page section,.market-page form{margin:12px 0}
 .market-page label{display:inline-grid;gap:4px;margin:4px;min-width:0;font-weight:630}
+.market-page .checkbox-field{display:flex;align-items:center;gap:8px;min-height:44px;width:fit-content;cursor:pointer}
+.checkbox-field input[type=checkbox]{min-height:0}
 .market-page article,.market-page .scroll{overflow:auto}
 #panels,.context-summaries{display:grid;gap:10px;align-items:start}
 #panels{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}

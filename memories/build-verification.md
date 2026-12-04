@@ -13,3 +13,7 @@ Retain separate evidence for statistical behavior and rendering. Engine tests in
 When testing a strategy built from scratch, complete entry and exit independently. The compiler numbers rules within each side, so validation feedback outside a tab needs to include the side name.
 
 For daily risk orders, check open gaps separately from intraday touches. Keep entry-time indicator inputs and next-session trailing amendments distinct. Do not resample overlapping trade windows as if they were independent.
+
+Check sticky navigation after links wrap on a phone. Compare the scrolled results heading with the header bottom. On short mobile dashboard pages, compare the space between navigation and content with the configured grid gap.
+
+Use a delayed script response to inspect forms before their handlers attach. Switch the theme after Plotly renders and check both the chart background and text colors against the active CSS theme. Use isolated fixture data for screenshot comparisons.

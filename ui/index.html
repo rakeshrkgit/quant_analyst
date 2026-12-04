@@ -28,11 +28,10 @@
         <datalist id="scrips"></datalist>
         <p id="market-history" class="hint">Up to 20 years of daily adjusted Yahoo Finance history.</p>
         <div id="builder" aria-label="Strategy Builder"></div>
-        <div id="strategy-storage" class="preset-row"><button type="button" id="save-strategy" class="builder-action">Save strategy</button><button type="button" id="load-strategy" class="builder-action">Load strategy</button><small id="strategy-storage-status" role="status"></small></div>
         <p id="builder-summary" role="status"></p>
-        <details id="risk-management" class="extra-settings"><summary>Risk &amp; Exit Management</summary><div id="risk-controls"></div></details>
         <p id="builder-warning" role="status"></p>
         <div class="strategy-options">
+        <details id="risk-management" class="extra-settings"><summary>Risk &amp; Exit Management</summary><div id="risk-controls"></div></details>
         <details id="preview"><summary>Show the strategy text</summary><p id="compiled-text"></p></details>
         <details id="advanced"><summary>Advanced: type it instead</summary>
         <label for="idea">Trading idea</label>
@@ -47,6 +46,7 @@
           <label for="seed">Random seed</label>
           <input type="number" id="seed" name="seed" value="42" min="0" max="2147483647" required>
         </details>
+        <div id="strategy-storage" class="preset-row"><button type="button" id="save-strategy" class="builder-action">Save strategy</button><button type="button" id="load-strategy" class="builder-action">Load strategy</button><small id="strategy-storage-status" role="status"></small></div>
         </div>
         </div>
         <div class="form-bottom">

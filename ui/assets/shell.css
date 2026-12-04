@@ -56,7 +56,7 @@ small,.hint,.muted{color:var(--muted);font-size:12px}
 @media(max-width:767px){
   .top-inner{padding:6px var(--s12);flex-wrap:wrap;gap:0 8px;justify-content:space-between}
   .brand{font-size:15px;max-width:calc(100% - 95px)}
-  .site-nav{order:3;flex-basis:100%;overflow-x:auto;min-width:0}
+  .site-nav{order:3;flex-basis:100%;flex-wrap:wrap;min-width:0}
   button,.button,input,select,summary,.site-nav a{min-height:44px}
   summary{align-content:center}
   .shell-content{padding:var(--s12)}

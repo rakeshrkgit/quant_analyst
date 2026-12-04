@@ -23,5 +23,5 @@
 .dash-table progress{width:68px;accent-color:var(--accent)}
 .gain{color:var(--positive)}.loss,.dashboard-error{color:var(--danger)}
 #search-results button{margin:4px 4px 0 0}
-@media(max-width:900px){.market-workspace{grid-template-columns:1fr}.dashboard-sidebar{position:static}.dashboard-sidebar nav{display:flex;flex-wrap:wrap}}
+@media(max-width:900px){.market-workspace{grid-template-columns:1fr;align-content:start}.dashboard-sidebar{position:static}.dashboard-sidebar nav{display:flex;flex-wrap:wrap}}
 @media(max-width:650px){.dashboard-grid{grid-template-columns:1fr}}

@@ -194,7 +194,8 @@
       const info=node(details,"summary","ⓘ");info.setAttribute("aria-label","About "+preset.name);
       node(details,"p",preset.description);
     }
-    const direction=node(root,"div"); direction.className="direction-row";
+    const ruleNavigation=node(root,"div"); ruleNavigation.className="rule-navigation";
+    const direction=node(ruleNavigation,"div"); direction.className="direction-row";
     direction.setAttribute("role","group"); direction.setAttribute("aria-label","Direction");
     node(direction,"strong","Direction");
     for(const [value,text] of [["buy","Long"],["short","Short"]]) {
@@ -202,7 +203,7 @@
       radio.type="radio"; radio.name="builder-direction"; radio.value=value; radio.checked=draft.direction===value;
       radio.onchange=()=>{draft.direction=value;schedule();}; node(label,"span",text);
     }
-    const tabs=node(root,"div"); tabs.className="rule-tabs";
+    const tabs=node(ruleNavigation,"div"); tabs.className="rule-tabs";
     const panels={}, switches={};
     function show(side) {
       visibleSide=side;

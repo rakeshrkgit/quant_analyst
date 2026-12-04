@@ -5,7 +5,7 @@ title: Build state
 # Build State
 
 - Status — COMPLETE, phase 11.
-- Last completed task — equity risk and exit management from Strategy Builder through protected research validation.
+- Last completed task — full repository and webapp verification with responsive, dashboard search and chart theme fixes.
 - Next task — none scheduled.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
@@ -27,3 +27,5 @@ title: Build state
 - Phase 11 verification passed with 210 tests, 20 skips and 87% coverage. The isolated Edge workflow verified validation, resetting, saving, loading and managed report generation.
 - Pages uploads the synthetic demo in a build job before the dependent deployment job starts.
 - Stock Research displays NSE volume spike counts and recent rows. Verified through the local TCS endpoint.
+- Webapp QA verified the Strategy Builder, managed risk, report downloads and preview, four dashboard views, Market Context and NSE Explorer in Edge. The screenshot sweep covered 28 desktop and mobile light and dark states. Screenshots are under `reports_output/veteran-screenshot-qa/`.
+- December 4 verification passed all 233 pytest cases with the live NSE checks enabled and 87% coverage. Ruff, JavaScript syntax and metrics passed. Windows Application Control blocked the pinned mypy runtime. The fallback checker passed the changed browser test and reported diagnostics in six unchanged Python modules during its full scan.

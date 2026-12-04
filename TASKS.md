@@ -28,3 +28,8 @@ title: Research analyst tasks
 - [x] REQ-025. Add and verify the versioned risk schema, causal equity execution, builder round-trip, report attribution, and development-only comparisons in that order.
 - [x] When the Pages build uploads its artifact, the workflow shall finish the build job before starting deployment.
 - [x] When NSE supplies a volume spike count, the Stock Research widget shall display that count and the recent volume rows.
+- [x] When the dashboard stacks its navigation above Stock Research, the workspace shall preserve its configured row gap even when no symbol is selected.
+- [x] When a page opens at mobile width, the shell shall display all primary navigation links. When the context filter displays its synthetic-data checkbox, the control shall appear beside its label and remain tappable.
+- [x] When the Strategy Builder opens at 1440 × 900 with its initial draft, the validation summary and collapsed options shall fit above the action bar. Expanded or longer drafts shall remain scrollable.
+- [x] While dashboard JavaScript initializes, the symbol form shall prevent premature submission. When the theme changes, rendered dashboard charts shall update their background and text colors in place.
+- [x] When research results open on a narrow screen, the heading shall scroll below the sticky navigation.
