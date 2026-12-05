@@ -84,7 +84,7 @@ $python = ".\.venv\Scripts\python.exe"
 
 [Local verification commands](../README.md#verification) reproduce the [original acceptance checks](final-checks.txt). The [commit index](../docs/COMMIT_INDEX.md) traces the historical changes.
 
-For the finishing gate, run `python scripts/submission_check.py` in Linux or use `--ci-proof` on a clean checkout after that exact commit passes Linux CI. Run `python scripts/metrics.py` to regenerate the size and complexity snapshot. Add `NSE_LIVE_TESTS=1` to the local environment before starting the same coverage commands to reproduce the opt-in live checks.
+For the finishing gate, run `python scripts/submission_check.py`. The Windows fallback verifies the exact clean commit's Linux CI result. Run `python scripts/metrics.py` to regenerate the size and complexity snapshot. Add `NSE_LIVE_TESTS=1` to the local environment before starting the same coverage commands to reproduce the opt-in live checks.
 
 
 REQ-025 is exercised by [risk execution and observed NIFTY fill tests](../tests/test_risk_management.py), the [research API and persistence test](../tests/test_api.py), and the [offline Edge workflow](../tests/browser_risk_management.py).

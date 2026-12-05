@@ -75,10 +75,12 @@ No commits classified in this stage.
 - 2026-11-29 `eb48e64` fix: render NSE volume spike counts (inferred)
 - 2026-12-04 `9c7db9b` fix(ui): resolve webapp regressions found in QA (inferred)
 - 2026-12-05 `8c914f6` [Debug] exclude generated files from quality checks
+- 2026-12-05 `fb5ea5d` [Debug] include the web app import dependency in the container
 
 ## Review
 
 - 2026-11-28 `697425d` feat: complete research MVP acceptance audit (inferred)
+- 2026-12-05 `faa35d5` [Review] audit submission evidence and repository hygiene
 
 ## Ship
 

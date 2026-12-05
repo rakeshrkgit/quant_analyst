@@ -20,12 +20,12 @@ title: Competition finishing ledger
 | T3 | Codex evidence | VERIFIED | Evidence audit and rejection test pass | evidence_pack/final_submission.md, evidence_pack/session_log.md |
 | T4 | Agent guidance | VERIFIED | Reviewed scope, next-open, causal input, database, evidence and effort rules | AGENTS.md |
 | T5 | Commit history | VERIFIED | Generated and checked the stage-grouped index | docs/COMMIT_INDEX.md |
-| T6 | Runnable release | IN-PROGRESS | Local synthetic HTTP smoke passed. Confirm Linux clean clone, Compose and Render health. | docs/RELEASE_STEPS.md |
+| T6 | Runnable release and Render verification | BLOCKED-HUMAN | Linux clean clone, Compose and local synthetic HTTP smoke passed. Existing Render `/healthz` returned 404. Update the service as in H3. | [Linux run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47521261610), docs/RELEASE_STEPS.md |
 | T7 | Story and demo | VERIFIED | Both report triples generated, Pages deployed, engineered sample URL returned 200 | [Pages](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47520903202), docs/DEMO_SCRIPT.md |
 | T8 | Hygiene and compliance | VERIFIED | Regex and protected-path scan returned zero findings. Checked ignore rules and inventoried legacy fixture excerpts. | docs/DATA_HYGIENE.md |
 | T9 | Self-score | VERIFIED | Five criteria include evidence and limitations | SUBMISSION_SCORECARD.md |
 | T10 | Documentation polish | VERIFIED | Relative links and currently published URLs resolved | README.md, scripts/check_links.py |
-| T11 | Final gate | IN-PROGRESS | Run python scripts/submission_check.py or verify exact-commit Linux mypy via --ci-proof | scripts/submission_check.py |
+| T11 | Final gate | IN-PROGRESS | Run python scripts/submission_check.py on the final commit. Windows falls back to exact-commit Linux mypy proof. | scripts/submission_check.py |
 | H1 | Record demo video | BLOCKED-HUMAN | Follow the storyboard, upload the recording, and replace the README placeholder | docs/DEMO_SCRIPT.md |
 | H2 | Publish tag and release | BLOCKED-HUMAN | Run the four release commands after verification | docs/RELEASE_STEPS.md |
 | H3 | Set hosted demo environment | BLOCKED-HUMAN | Set the Render environment and deploy verified branch, then run scripts/smoke_live.py | docs/RELEASE_STEPS.md |

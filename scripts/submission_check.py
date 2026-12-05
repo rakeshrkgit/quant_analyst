@@ -81,6 +81,13 @@ def verified_ci_types() -> bool:
     return False
 
 
+def type_gate(prefer_ci: bool) -> bool:
+    """Use the local type checker or exact-commit CI proof on Windows."""
+    if prefer_ci:
+        return verified_ci_types()
+    return command("-m", "mypy", ".") or (os.name == "nt" and verified_ci_types())
+
+
 def main() -> int:
     """Report every mandatory result and human-owned publication step."""
     parser = ArgumentParser(description=__doc__)
@@ -97,8 +104,8 @@ def main() -> int:
         and "Research output only. Not investment advice." in readme,
         "Documentation links": lambda: command("scripts/check_links.py"),
         "Ruff": lambda: command("-m", "ruff", "check", "."),
-        "mypy": verified_ci_types if args.ci_proof else lambda: command("-m", "mypy", "."),
         "Full pytest and coverage": coverage_gate,
+        "mypy": lambda: type_gate(args.ci_proof),
         "Secret and protected-file scan": lambda: command("scripts/secret_scan.py"),
     }
     results = {name: check() for name, check in checks.items()}
