@@ -35,6 +35,7 @@ title: Research analyst tasks
 - [x] When research results open on a narrow screen, the heading shall scroll below the sticky navigation.
 - [x] REQ-025. Reproduce the managed sensitivity failure at the long percentage-stop cap, validate generated candidates before recording trials, and verify valid short and ATR boundary candidates still run.
 - [x] Establish a green, enforced Ruff format baseline.
+- [x] Reject stale recent-market history and cover duplicate and empty inputs.
 - [ ] Add boundary and failure-path regressions where the current suite lacks them.
 - [ ] Enable clean lint families and check boundary typing.
 - [ ] Run reproducible dependency, source, secret and container scans.

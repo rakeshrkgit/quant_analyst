@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,6 +30,11 @@ class MockProvider:
 class UnavailableProvider:
     def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
         raise OSError("network unavailable")
+
+
+class StaleProvider(MockProvider):
+    def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
+        return super().fetch(asset, end - timedelta(days=30), sessions)
 
 
 def test_synthetic_seed_price_schema_and_session_order() -> None:
@@ -66,6 +71,23 @@ def test_provider_failure_and_corrupt_cache_fall_back(tmp_path: Path) -> None:
     fallback = load_market("NIFTY", END, 20, 9, tmp_path, UnavailableProvider())
     assert fallback == synthetic_market("NIFTY", END, 20, seed=9)
     assert load_market("RELIANCE.NS", END, 20, 9, tmp_path) != fallback
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_stale_provider_history_is_not_used_or_cached(
+    tmp_path: Path, cached: bool
+) -> None:
+    """Apply the requested end-date tolerance to both fresh and cached observations."""
+    provider = StaleProvider()
+    cache_file = tmp_path / market_data._cache_key("NIFTY", END, 20)
+    if cached:
+        stale = provider.fetch("NIFTY", END, 20)
+        market_data._write_cache(cache_file, stale)
+
+    result = load_market("NIFTY", END, 20, 9, tmp_path, None if cached else provider)
+
+    assert result == synthetic_market("NIFTY", END, 20, seed=9)
+    assert cache_file.exists() is cached
 
 
 def test_yahoo_adapter_maps_adjusted_rows_without_network(
@@ -118,10 +140,14 @@ def test_invalid_market_shape_is_detected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="two"):
         synthetic_market("NIFTY", END, 1, 5)
     sample = synthetic_market("NIFTY", END, 2, 5)
+    with pytest.raises(ValueError, match="at least two"):
+        MarketData("NIFTY", (), (), "test", "none", True)
     with pytest.raises(ValueError, match="align"):
         MarketData("NIFTY", (), sample.bars, "test", "none", True)
     with pytest.raises(ValueError, match="chronological"):
         MarketData("NIFTY", sample.dates[::-1], sample.bars, "test", "none", True)
+    with pytest.raises(ValueError, match="unique"):
+        MarketData("NIFTY", (END, END), sample.bars, "test", "none", True)
 
 
 def test_provider_bar_normalizes_only_rounding_noise() -> None:

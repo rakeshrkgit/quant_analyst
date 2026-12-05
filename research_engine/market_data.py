@@ -20,6 +20,7 @@ SYNTHETIC_BANNER = (
     "SYNTHETIC DATA - results are not evidence of real-market performance."
 )
 _DEFAULT_ADJUSTMENT = "No corporate actions in synthetic input"
+_HISTORY_SLACK = timedelta(days=14)
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,12 @@ def _write_cache(path: Path, data: MarketData) -> None:
 
 
 def _matches(data: MarketData, asset: str, end: date, sessions: int) -> bool:
-    return data.asset == asset and data.dates[-1] <= end and len(data.bars) == sessions
+    age = end - data.dates[-1]
+    return (
+        data.asset == asset
+        and timedelta(0) <= age <= _HISTORY_SLACK
+        and len(data.bars) == sessions
+    )
 
 
 def _fetch(
@@ -188,11 +194,10 @@ class YahooProvider:
                 f"Yahoo could not supply adjusted daily prices for {asset}"
             ) from error
         first, last = market.dates[0], market.dates[-1]
-        slack = timedelta(days=14)
         if (
             first < start
-            or (require_full_history and first > start + slack)
-            or not end - slack <= last < end
+            or (require_full_history and first - start > _HISTORY_SLACK)
+            or not timedelta(0) < end - last <= _HISTORY_SLACK
         ):
             raise ValueError(
                 f"Yahoo did not cover the requested date range for {asset}: {first} to {last}"
