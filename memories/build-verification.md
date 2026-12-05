@@ -25,3 +25,5 @@ Test generated sensitivity candidates at the direction-specific boundary. A 100%
 Use concise Ruff format output in CI so a formatting regression identifies files without flooding the job log. Compare Python syntax trees for mechanical formatting commits.
 
 Exercise stale live responses and stale cache entries separately. Both must pass the same end-date tolerance before the research pipeline uses their provenance.
+
+Force an exception after a partial PDF write to verify both the CLI exit code and removal of the staging directory.

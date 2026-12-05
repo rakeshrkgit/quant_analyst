@@ -36,7 +36,7 @@ title: Research analyst tasks
 - [x] REQ-025. Reproduce the managed sensitivity failure at the long percentage-stop cap, validate generated candidates before recording trials, and verify valid short and ATR boundary candidates still run.
 - [x] Establish a green, enforced Ruff format baseline.
 - [x] Reject stale recent-market history and cover duplicate and empty inputs.
-- [ ] Add boundary and failure-path regressions where the current suite lacks them.
+- [x] Verify the CLI reports output I/O failure without publishing a partial report.
 - [ ] Enable clean lint families and check boundary typing.
 - [ ] Run reproducible dependency, source, secret and container scans.
 - [ ] Classify tests and retain JUnit and coverage evidence from CI.

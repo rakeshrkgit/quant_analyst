@@ -92,6 +92,8 @@ def main() -> None:
         )
     except ValueError as error:
         parser.error(str(error))
+    except OSError as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
     print(NOTICE)
     if result.market.synthetic:
         print(SYNTHETIC_BANNER)

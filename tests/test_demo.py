@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from datetime import date
 from os import environ
 from pathlib import Path
 
@@ -7,6 +8,10 @@ import pytest
 
 from demo import main as demo_main
 from examples.fixtures import load_fixtures
+from reports import export
+from reports.content import Section
+from research_engine import service
+from research_engine.service import Sample
 from scripts.batch import run_batch
 
 
@@ -51,6 +56,44 @@ def test_cli_fails_cleanly_on_unsupported_idea(
         demo_main()
     assert error.value.code == 2
     assert "supported" in capsys.readouterr().err
+
+
+def test_cli_export_failure_leaves_no_partial_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An interrupted PDF export cleans staging and surfaces a concise CLI error."""
+
+    def fail_pdf(path: Path, model: tuple[Section, ...]) -> None:
+        path.write_bytes(b"partial")
+        raise OSError("test PDF write failed")
+
+    output = tmp_path / "reports"
+    monkeypatch.setenv("QUANT_RESEARCH_DB", ":memory:")
+    monkeypatch.setattr(
+        service, "sample_settings", lambda: Sample("NIFTY", date(2025, 12, 31), 40, 42)
+    )
+    monkeypatch.setattr(export, "write_pdf", fail_pdf)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "demo.py",
+            "--offline",
+            "--output",
+            str(output),
+            "--cache",
+            str(tmp_path / "cache"),
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        demo_main()
+
+    captured = capsys.readouterr()
+    assert error.value.code == 1
+    assert "test PDF write failed" in captured.err
+    assert not captured.out
+    assert not list(output.iterdir())
 
 
 def test_batch_runs_every_fixture_and_checks_expected_dsl(tmp_path: Path) -> None:

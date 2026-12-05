@@ -10,6 +10,7 @@ title: Engineering decisions
 - The pre-change Linux CI run for `d4a0fe7` passed mypy and the container smoke. Locally, 223 tests passed, 20 opt-in tests skipped, 84% branch coverage, Ruff lint passed, and the secret scan had zero findings. Ruff formatting flagged 102 files, and Windows Application Control blocked local mypy.
 - Keep test evidence in temporary files or CI artifacts. Treat opt-in live checks as a separate lane and retain the existing 80% coverage gate.
 - Apply the existing 14-calendar-day history tolerance to both recent provider responses and cache replay. The deterministic fallback handles stale or future histories and preserves the requested synthetic provenance.
+- Use exit 1 for demo I/O failures and keep exit 2 for invalid input. Retain the report writer's existing staging and the independent research ledger.
 
 ## Managed stop sensitivity boundary
 
