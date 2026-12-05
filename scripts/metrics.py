@@ -55,10 +55,11 @@ def measure(root: Path) -> Metrics:
 def python_files(root: Path) -> list[Path]:
     """Find Python source while pruning hidden and generated directory trees."""
     paths: list[Path] = []
+    generated = {"__pycache__", "cache", "outputs", "reports_output"}
     for current, directories, files in os.walk(root):
         directories[:] = [
             name for name in directories
-            if not name.startswith(".") and name not in {"__pycache__", "cache", "reports_output"}
+            if not name.startswith(".") and name not in generated
         ]
         paths.extend(Path(current) / name for name in files if name.endswith(".py"))
     return paths

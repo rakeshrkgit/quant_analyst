@@ -9,6 +9,9 @@ def test_metrics_counts_source_tests_dependencies_and_complexity(tmp_path: Path)
     tests.mkdir()
     (tests / "test_sample.py").write_text("assert True\n")
     (tmp_path / "requirements.in").write_text("# direct\nnumpy\n\npandas\n")
+    generated = tmp_path / "outputs" / "qa-mypy"
+    generated.mkdir(parents=True)
+    (generated / "generated.py").write_text("def ignored():\n    return False\n")
 
     result = measure(tmp_path)
     assert (result.source_lines, result.test_lines, result.dependencies) == (2, 1, 2)

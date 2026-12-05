@@ -13,7 +13,7 @@ pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py311"
-extend-exclude = ["data/cache", "reports_output"]
+extend-exclude = ["data/cache", "outputs", "reports_output"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
@@ -21,7 +21,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-exclude = '^\.venv/'
+exclude = '^(\.venv|outputs|reports_output)/'
 
 [tool.coverage.run]
 branch = true
