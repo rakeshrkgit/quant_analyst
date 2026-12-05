@@ -16,3 +16,11 @@ The starting run executed 223 of 243 collected cases, with 223 passes, no failur
 | Holdout reuse, retry, races and lineage | [Ledger](../tests/test_ledger.py), [pipeline](../tests/test_pipeline.py) |
 | API validation, CLI errors and atomic report publication | [API](../tests/test_api.py), [CLI](../tests/test_demo.py), [reports](../tests/test_reports.py) |
 | Hosted and local browser smoke | [Linux Compose](../.github/workflows/ci.yml), [browser workflow](../tests/browser_ui_redesign.py) |
+
+## Security checks
+
+The Linux security job uses the [scanner lock](../requirements-security.txt) to run a complete Git-history secret scan, pip-audit against both locks, Bandit for Python source, and GitHub dependency review on pull requests. The `python-security` artifact keeps dependency and source JSON alongside the secret scan result. Missing evidence, a Python advisory, a scanner error or a high-severity source finding fails the job.
+
+The initial source review checked parameterized SQLite queries, fixed-argument subprocess calls, the workflow test's constructor-free YAML loader, workspace-relative output patterns, restricted strategy compilation, official NSE endpoints and operator-supplied diagnostic URLs. The remaining medium Bandit findings are contextual warnings about validated code generation and URL opening. The NSE operational log records exception classes and hashed arguments.
+
+Trivy scans the same image that passed the synthetic API smoke. Review high and critical findings, affected package versions and available fixes in the `container-security` artifact. Container findings are advisory during baseline collection. Missing output or scanner failure fails CI.

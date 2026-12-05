@@ -8,6 +8,39 @@ import yaml  # type: ignore[import-untyped]
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 
 
+def test_security_scans_run_and_retain_evidence() -> None:
+    """Check job coverage, full secret history and upload on scanner failure."""
+    jobs = yaml.load(
+        (WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )["jobs"]
+    steps = jobs["security"]["steps"]
+    assert steps[0]["with"]["fetch-depth"] == "0"
+    commands = "\n".join(step.get("run", "") for step in steps)
+    assert all(
+        command in commands
+        for command in ("scripts/secret_scan.py", "pip_audit", "bandit")
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/dependency-review-action@")
+        for step in steps
+    )
+    assert any(
+        step.get("if") == "always()"
+        and step.get("with", {}).get("name") == "python-security"
+        for step in steps
+    )
+    container = jobs["clean-clone"]["steps"]
+    scan = next(
+        step
+        for step in container
+        if step.get("uses", "").startswith("aquasecurity/trivy-action@")
+    )
+    assert scan["with"]["format"] == "json" and scan["with"]["version"].startswith("v")
+    assert any(
+        step.get("with", {}).get("name") == "container-security" for step in container
+    )
+
+
 def test_static_checks_enforce_formatter_lint_and_strict_types() -> None:
     """Require the reviewed static checks in local configuration and Linux CI."""
     root = Path(__file__).resolve().parents[1]

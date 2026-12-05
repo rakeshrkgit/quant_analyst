@@ -7,8 +7,8 @@ title: Build state
 - Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
 - Status — COMPLETE, phase 11.
-- Last completed task — log the NSE exception class without retaining raw upstream failure text.
-- Next task — enforce reproducible security scans.
+- Last completed task — add pinned scans for dependency advisories, source, history secrets and the smoke-tested image.
+- Next task — isolate test lanes and publish machine-readable test and coverage evidence.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py --offline` writes Markdown, HTML and PDF. Use `python demo.py --bad` for the engineered overfit fixture.
