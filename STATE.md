@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Competition finishing work is tracked in [the competition ledger](COMPETITION_TASKS.md). The shipping gate requires exact-commit Linux mypy proof where Windows Application Control blocks the pinned runtime.
+
 - Status — COMPLETE, phase 11.
 - Last completed task — full repository and webapp verification with responsive, dashboard search and chart theme fixes.
 - Next task — none scheduled.

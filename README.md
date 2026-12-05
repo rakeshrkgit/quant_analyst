@@ -4,11 +4,28 @@ title: AI Quant Research Analyst
 ---
 # AI Quant Research Analyst
 
-The [demo application](https://quant-analyst-eeym.onrender.com/) is available on Render.
+Backtests can look convincing after repeated tuning. Quant Analyst reserves a protected 30% holdout, records trials with a Bonferroni adjustment, compares against seeded random schedules, and reports uncertainty intervals.
 
-The Strategy Builder includes [daily OHLCV indicators](docs/indicators.md) with searchable aliases, output lines, lookback controls, causal transforms, and adjusted-price previews. The generated reference lists formula conventions and the available rule syntax.
+[Live app on Render](https://quant-analyst-eeym.onrender.com/) · [Synthetic demo on Pages](https://rakeshrkgit.github.io/quant_analyst/) · [Codex Evidence Pack](evidence_pack/final_submission.md)
 
-Most AI trading tools answer “What should I trade?” This project asks “Is this strategy statistically valid, robust, and likely to survive real-world markets?” It turns supported daily NIFTY and NSE strategy ideas into repeatable research with benchmarks, uncertainty, and held-out validation.
+Run `docker compose up --build` and open `http://localhost:8000` for the synthetic web app.
+
+| Stage | Evidence |
+|---|---|
+| Understand | [Requirements](REQUIREMENTS.md) |
+| Plan | [Roadmap](ROADMAP.md) |
+| Set up | [Quality workflow](.github/workflows/ci.yml) |
+| Build | [Research pipeline](research_engine/pipeline.py) |
+| Test | [Holdout tests](tests/test_ledger.py) |
+| Debug | [Corrections and failures](evidence_pack/final_submission.md#corrections-and-failures) |
+| Review | [Lifecycle and commit evidence](docs/LIFECYCLE.md) |
+| Ship and automate | [Automation](docs/AUTOMATION.md) and [release steps](docs/RELEASE_STEPS.md) |
+
+Codex was used in the build process. The product is deterministic, and optional LLM parsing was deferred by design.
+
+Demo video link pending recording. [Two-minute storyboard](docs/DEMO_SCRIPT.md)
+
+Research output only. Not investment advice.
 
 ## Run the offline demo
 
@@ -23,6 +40,14 @@ $python = ".\.venv\Scripts\python.exe"
 
 If the Windows `python` launcher is unavailable, use the full path to your Python installation to create the virtual environment. For another supported Python version or platform, install the compatible dependencies from `requirements.in`. Each analysis prints its Markdown, HTML, and PDF paths under `reports_output/`. The HTML includes the Plotly runtime and works offline.
 
+On Linux and macOS, from the repository root with Python 3.13 installed:
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python demo.py --offline
+```
+
 ```powershell
 & $python demo.py --offline --idea "Buy NIFTY when RSI < 30; exit when RSI > 65"
 & $python demo.py --offline --bad
@@ -32,7 +57,17 @@ If the Windows `python` launcher is unavailable, use the full path to your Pytho
 
 Explore the [public GitHub Pages demo](https://rakeshrkgit.github.io/quant_analyst/) or open the sample in [interactive HTML](https://rakeshrkgit.github.io/quant_analyst/sample/report.html), [Markdown](https://rakeshrkgit.github.io/quant_analyst/sample/report.md), or [PDF](https://rakeshrkgit.github.io/quant_analyst/sample/report.pdf). The Pages workflow generates these exports from an isolated offline run with synthetic data.
 
-After starting FastAPI, open `http://127.0.0.1:8000` for the Strategy Builder and live backtests, or visit `/docs` on that server for the API schema. Enter an NSE scrip such as `RELIANCE.NS` or `NIFTY`. The form requests up to 20 years of available adjusted daily Yahoo Finance data through the previous calendar day in India. The result shows the actual first and last sessions. If Yahoo cannot supply usable data, the request fails with a source error.
+After starting FastAPI, open `http://127.0.0.1:8000` for the Strategy Builder or visit `/docs` for the API schema. The [daily OHLCV indicator reference](docs/indicators.md) lists lookbacks, outputs and causal transforms. Set `QUANT_WEB_DATA_MODE=synthetic` before starting bare Uvicorn for a provider-free backtest. The Compose and Render configurations select that mode by default. In live mode the builder requests up to 20 years of adjusted daily Yahoo Finance data and shows the actual session range or a source error.
+
+## Judging criteria map
+
+| Criterion | Evidence |
+|---|---|
+| Lifecycle coverage and depth | [Lifecycle map](docs/LIFECYCLE.md), [automation](docs/AUTOMATION.md), [commit index](docs/COMMIT_INDEX.md) |
+| Codex capability use and fit | [Contributor rules](AGENTS.md), [evidence pack](evidence_pack/final_submission.md), [session log](evidence_pack/session_log.md) |
+| Model and reasoning-effort discipline | [Provenance and policy](evidence_pack/final_submission.md#model-and-reasoning-effort-discipline), [session log](evidence_pack/session_log.md) |
+| Working result and engineering craft | [Offline release](docs/RELEASE_STEPS.md), [CI](.github/workflows/ci.yml), [fill tests](tests/test_backtest.py) |
+| Problem worth solving and originality | [Requirements](REQUIREMENTS.md), [holdout regression](tests/test_pipeline.py), [demo storyboard](docs/DEMO_SCRIPT.md) |
 
 For `POST /api/research`, send `idea`, `asset`, and optionally `seed`. Existing callers can omit `asset` to use the symbol in the idea, or NIFTY for an EMA shorthand. Use the returned links to download the reports.
 
@@ -167,6 +202,8 @@ See [architecture](ARCHITECTURE.md), [requirements](REQUIREMENTS.md), [model and
 ```
 
 ## Limitations
+
+NSE and Yahoo Finance data are for informational, noncommercial research in this project. Use provider data only where authorized and follow its terms. The software license does not grant rights to third-party market data. The [data hygiene record](docs/DATA_HYGIENE.md) identifies the legacy test fixture excerpts and verification scope.
 
 - Synthetic prices model regimes, fat tails, and clustered volatility. They use weekday sessions and provide no evidence of real-market performance.
 - Use the Yahoo adapter where authorized. `--years` explicitly enables the date-range workflow. The default cache-backed workflow uses `QUANT_ENABLE_ONLINE_DATA=1` to enable downloads.

@@ -10,6 +10,35 @@ Research output only. Not investment advice.
 
 **SYNTHETIC DATA - results are not evidence of real-market performance.**
 
+## Lifecycle attribution
+
+| Stage | Codex capability used | Model | Reasoning effort | Why this model or effort | Output | What was corrected or rejected |
+|---|---|---|---|---|---|---|
+| Understand | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | [Requirements](../REQUIREMENTS.md) | Scope bounded to supported daily research. |
+| Plan | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | [Roadmap](../ROADMAP.md) | The fixed vertical slice came before broader rules. |
+| Set Up | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `bec1915` | Windows runtime limitations were documented. |
+| Build | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `644efc7`, `955d326` | Restricted compilation and bounded accounting. |
+| Test | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `86f2449`, `cf41095` | The four-bar split expectation was corrected. |
+| Debug | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `39620cd`, `9b0f342` | Export-path holdout reset and Pages artifact race. |
+| Review | AGENTS.md guidance, sandboxed checks and Git evidence review in the finishing run | not recorded | not recorded | Gap reason: no verifiable runtime metadata | [Lifecycle](../docs/LIFECYCLE.md), [session log](session_log.md) | Generated fallback files distorted the initial lint and metrics. |
+| Ship | Codex implementation and local checks of requested Actions workflows | not recorded | not recorded | Gap reason: no verifiable runtime metadata | [Automation](../docs/AUTOMATION.md) | Scheduled jobs use synthetic inputs and isolate databases. |
+
+## Model and reasoning effort discipline
+
+The available historical artifacts support a contrast in task risk, from formatting to holdout integrity. They do not support a comparison of actual model or effort settings. The finishing policy assigns low effort to mechanical edits and high effort to validation, holdout, evidence and CI design, with escalation if a change affects an invariant or evidentiary claim. [Contributor guide](../AGENTS.md)
+
+## Human direction
+
+The user set the scope freeze, protected research invariants and required verifiable attribution. Codex was delegated the competition finishing work. Older records document the decision to defer optional LLM parsing, automated variant selection and advanced options. The records establish the decisions. Individual decision authorship is not recorded. [Decision log](../DECISIONS.md)
+
+## Corrections and failures
+
+The original split test incorrectly rejected four bars and was corrected to verify the actual two-by-two split. An export destination could have reopened holdout state before `39620cd`. The Pages artifact race was corrected by deploying only after the build job completed in `9b0f342`. [Decision log](../DECISIONS.md) · [Window tests](../tests/test_windows.py) · [Pipeline tests](../tests/test_pipeline.py)
+
+## Finishing baseline
+
+The December 5 run collected 233 tests, passed 213 and skipped 20 opt-in live tests. Combined branch coverage was 87%. Ruff passed after generated outputs were excluded. Windows Application Control prevented the pinned mypy runtime from starting. The Linux workflow contains the mypy gate. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
+
 ## Headline run
 
 The offline EMA50/200 demo used synthetic NIFTY daily bars from 2012-08-02 to 2025-12-31 and seed 42. The development sample produced eight completed trades and a CAGR of 0.95% with a 95% bootstrap interval of -16.24% to 15.93%. Sharpe was 0.2343 with an interval of -0.4904 to 0.5413. The matched-entry benchmark ran 1,000 schedules and returned Inconclusive. The heuristic score was 60/100 and the grade was insufficient evidence. The engineered sparse fixture produced 18 trades and a profit factor of 3.5 and was flagged as overfit. The fixture batch also caught a look-ahead signal, rejected contradictory rules, found holdout collapse, and withheld contaminated holdout metrics. [Validation measures](phase-05-metrics.json) · [Benchmark measures](phase-06-metrics.json) · [Research measures](phase-07-metrics.json) · [Fixture outcomes](phase-09-fixtures.json)
@@ -51,7 +80,7 @@ $python = ".\.venv\Scripts\python.exe"
 & $python -m uvicorn ui.app:app --host 127.0.0.1 --port 8000
 ```
 
-[Local verification commands](../README.md#verification) reproduce the [final gate](final-checks.txt). Milestone output is retained alongside this submission.
+[Local verification commands](../README.md#verification) reproduce the [original acceptance checks](final-checks.txt). The [commit index](../docs/COMMIT_INDEX.md) traces the historical changes.
 
 
 REQ-025 is exercised by [risk execution and observed NIFTY fill tests](../tests/test_risk_management.py), the [research API and persistence test](../tests/test_api.py), and the [offline Edge workflow](../tests/browser_risk_management.py).

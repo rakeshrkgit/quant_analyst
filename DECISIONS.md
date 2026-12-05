@@ -4,6 +4,16 @@ title: Engineering decisions
 ---
 # Engineering Decisions
 
+## Competition finishing
+
+- Include Automate under Ship because the brief specifies eight headings and also names automation as the final activity.
+- Exclude generated output trees from Python source checks because the local fallback type checker polluted lint and metrics.
+- Use seeded synthetic data and a separate catalog lineage for scheduled audits because the jobs need to run without providers or vendor retention.
+- Add MIT for repository software because no license was present and the submission request explicitly selects MIT in that case. Provider content retains its own terms.
+- Use the lower-risk EMA comparison alongside the engineered overfit case because its negative holdout shows that a better evidence grade can still require validation.
+- Use the Linux Actions clean-clone job because Docker and WSL are unavailable on the current Windows host.
+- Declare the already locked PyYAML dependency directly because workflow tests now import it.
+
 | Date | Question | Options | Choice and reason |
 |---|---|---|---|
 | 2026-11-28 | How to handle ambiguity and review? | Earlier interactive contributor guide with parallel agents, or current sole-owner instruction | Use the current non-interactive single-owner loop. Record decisions here and verify with tests and self-review. |

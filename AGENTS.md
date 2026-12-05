@@ -30,4 +30,20 @@ Test next-open fills, costs, leak-free indicators and chronological validation. 
 
 Use Google’s Open Knowledge Format (OKF) for repository Markdown files. Give concept documents YAML frontmatter with a `type` field and follow the specification’s conventions for special files. Record task learnings, decisions, and pitfalls in `memories/` and consult them during planning. [OKF specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
 
-Commit incrementally on `codex/main-build` with conventional subjects. For non-trivial commits, add `Simplest acceptable because: <reason>` to the body. Keep secrets in the environment and preserve Git history.
+During the competition finishing phase, limit scope to verification fixes, evidence, packaging and automation. Use only observations available at the signal timestamp. Rule orders use next-open fills by default, with modeled risk exceptions documented in the risk guide. Reserve the last 30% for one release per lineage and retain one SQLite database for related variants. Preserve fill arithmetic, causal rules and holdout semantics. Never stage research databases or vendor dumps.
+
+Commit incrementally on `codex/main-build` with subjects in the form `[Stage] summary`. For non-trivial commits, add `Simplest acceptable because: <reason>` to the body. Keep secrets in the environment and preserve Git history.
+
+## Verification commands
+
+Run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`. Record a Windows runtime blockage and use the Linux CI gate for mypy proof.
+
+## Model and effort policy
+
+Use low effort for mechanical edits and documentation. Use high effort for validation, holdout protection, evidence integrity and CI design. Escalate when a mechanical change affects an invariant or a submission claim. Attribute a model, effort, human decision or Codex capability only with an identifiable source. Record unavailable attribution as “not recorded.”
+
+## Lessons learned
+
+- Keep database identity independent of report folders. Commit `39620cd` tests this holdout regression.
+- Deploy Pages after the build job finishes. Commit `9b0f342` corrected an artifact lookup failure.
+- Exclude generated tool trees from source discovery. The finishing baseline counted the temporary mypy fallback tree until the output directory was pruned.
