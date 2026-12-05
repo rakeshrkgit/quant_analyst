@@ -42,7 +42,11 @@ from ui.dashboard import routes as dashboard_routes
 from validation.windows import split_index
 
 ReportFormat = Literal["md", "html", "pdf"]
-_MEDIA: dict[ReportFormat, str] = {"md": "text/markdown", "html": "text/html", "pdf": "application/pdf"}
+_MEDIA: dict[ReportFormat, str] = {
+    "md": "text/markdown",
+    "html": "text/html",
+    "pdf": "application/pdf",
+}
 
 
 class IdeaRequest(BaseModel):
@@ -90,13 +94,18 @@ def _daily_market(asset: str, end: date) -> MarketData:
     year = end.year - 20
     start = date(year, end.month, min(end.day, monthrange(year, end.month)[1]))
     try:
-        market = YahooProvider().fetch_range(asset, start, end, require_full_history=False)
+        market = YahooProvider().fetch_range(
+            asset, start, end, require_full_history=False
+        )
         if market.synthetic or market.asset != asset:
             raise ValueError("Mismatched market history")
         return market
     except (ValueError, OSError) as error:
-        raise HTTPException(503, f"Adjusted Yahoo Finance history is unavailable for {asset}. "
-                            "Check the symbol or try again later.") from error
+        raise HTTPException(
+            503,
+            f"Adjusted Yahoo Finance history is unavailable for {asset}. "
+            "Check the symbol or try again later.",
+        ) from error
 
 
 def _real_market(asset: str) -> MarketData:
@@ -111,17 +120,24 @@ class IndicatorPreview(BaseModel):
 
 
 def create_app(
-    output: Path = DEFAULT_OUTPUT, cache: Path = DEFAULT_CACHE, *, offline: bool = False,
-    storage: Path | None = None, disable_providers: bool = False,
+    output: Path = DEFAULT_OUTPUT,
+    cache: Path = DEFAULT_CACHE,
+    *,
+    offline: bool = False,
+    storage: Path | None = None,
+    disable_providers: bool = False,
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
     app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
     database = (storage or research_storage()).resolve()
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
+
     def require_providers() -> None:
         if disable_providers:
-            raise HTTPException(status_code=503, detail="Live providers are disabled in this deployment")
+            raise HTTPException(
+                status_code=503, detail="Live providers are disabled in this deployment"
+            )
 
     def synthetic(asset: str, seed: int) -> MarketData:
         sample = sample_settings()
@@ -129,8 +145,15 @@ def create_app(
 
     app.include_router(context_routes(database, disable_providers=disable_providers))
     dashboard = dashboard_routes(database)
-    app.include_router(dashboard, dependencies=[Depends(require_providers)] if disable_providers else None)
-    app.mount("/ui-assets", StaticFiles(directory=Path(__file__).with_name("assets")), name="ui-assets")
+    app.include_router(
+        dashboard,
+        dependencies=[Depends(require_providers)] if disable_providers else None,
+    )
+    app.mount(
+        "/ui-assets",
+        StaticFiles(directory=Path(__file__).with_name("assets")),
+        name="ui-assets",
+    )
 
     @app.get("/healthz")
     def health() -> dict[str, str]:
@@ -138,11 +161,16 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        return FileResponse(Path(__file__).with_name("index.html"), media_type="text/html")
+        return FileResponse(
+            Path(__file__).with_name("index.html"), media_type="text/html"
+        )
 
     @app.get("/strategy-builder.js", include_in_schema=False)
     def builder_script() -> FileResponse:
-        return FileResponse(Path(__file__).with_name("strategy-builder.js"), media_type="text/javascript")
+        return FileResponse(
+            Path(__file__).with_name("strategy-builder.js"),
+            media_type="text/javascript",
+        )
 
     @app.get("/api/strategy-builder/schema")
     def builder_schema() -> dict[str, Any]:
@@ -161,8 +189,11 @@ def create_app(
             values = indicator_values(token, market.bars)
             if not any(value is not None for value in values):
                 raise ValueError("Insufficient usable history for this indicator")
-            return {"label": f"{label} (synthetic)" if market.synthetic else label,
-                    "dates": market.dates[-180:], "values": values[-180:]}
+            return {
+                "label": f"{label} (synthetic)" if market.synthetic else label,
+                "dates": market.dates[-180:],
+                "values": values[-180:],
+            }
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -189,25 +220,47 @@ def create_app(
             if disable_providers:
                 market = synthetic(strategy.asset, request.seed)
             if market is not None:
-                missing = missing_history(strategy, market.bars[:split_index(len(market.bars))])
+                missing = missing_history(
+                    strategy, market.bars[: split_index(len(market.bars))]
+                )
                 if missing:
-                    raise ValueError("Insufficient usable development history for " + ", ".join(missing))
+                    raise ValueError(
+                        "Insufficient usable development history for "
+                        + ", ".join(missing)
+                    )
             research, _ = research_and_export(
-                request.idea, output, cache=cache, offline=offline, seed=request.seed, storage=database,
-                market=market, asset_override=selected,
+                request.idea,
+                output,
+                cache=cache,
+                offline=offline,
+                seed=request.seed,
+                storage=database,
+                market=market,
+                asset_override=selected,
                 avoid_adverse_regime=request.avoid_adverse_regime,
                 risk=request.risk,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
         return RunSummary(
-            run_id=research.run_id, provider=research.market.provider, asset=research.market.asset,
-            first_session=research.market.dates[0], last_session=research.market.dates[-1],
-            synthetic=research.market.synthetic, grade=research.grade,
-            benchmark=research.benchmarks.verdict, overfit_score=research.overfit.score,
+            run_id=research.run_id,
+            provider=research.market.provider,
+            asset=research.market.asset,
+            first_session=research.market.dates[0],
+            last_session=research.market.dates[-1],
+            synthetic=research.market.synthetic,
+            grade=research.grade,
+            benchmark=research.benchmarks.verdict,
+            overfit_score=research.overfit.score,
             trade_count=research.development.metrics.trade_count,
             downloads={fmt: f"/reports/{research.run_id}/{fmt}" for fmt in _MEDIA},
-            exit_reasons=dict(Counter(fill.reason for trade in research.development.trades for fill in trade.fills)),
+            exit_reasons=dict(
+                Counter(
+                    fill.reason
+                    for trade in research.development.trades
+                    for fill in trade.fills
+                )
+            ),
             ambiguous_bars=research.development.ambiguous_bars,
             risk_notes=research.development.risk_notes,
         )
@@ -217,8 +270,11 @@ def create_app(
         path = output / f"run-{run_id}" / f"report.{format_}"
         if not path.is_file():
             raise HTTPException(status_code=404, detail="Report unavailable")
-        return FileResponse(path, media_type=_MEDIA[format_],
-                            filename=None if format_ == "html" else f"research-{run_id}.{format_}")
+        return FileResponse(
+            path,
+            media_type=_MEDIA[format_],
+            filename=None if format_ == "html" else f"research-{run_id}.{format_}",
+        )
 
     return app
 

@@ -17,8 +17,13 @@ def _build_ema_cross(page: Any) -> None:
         rule.get_by_label("Right indicator").select_option("ema")
         rule.get_by_label("Trading sessions").last.select_option("13")
         if side == "Entry":
-            page.get_by_text("Exit: Rule 1: Choose an indicator or a number on the right", exact=False).wait_for()
-            assert page.get_by_role("button", name="Exit (check rules)", exact=True).is_visible()
+            page.get_by_text(
+                "Exit: Rule 1: Choose an indicator or a number on the right",
+                exact=False,
+            ).wait_for()
+            assert page.get_by_role(
+                "button", name="Exit (check rules)", exact=True
+            ).is_visible()
             assert page.get_by_role("button", name="Run research").is_disabled()
     page.locator("#builder-summary").get_by_text("Exit when", exact=False).wait_for()
     assert page.get_by_role("button", name="Run research").is_enabled()
@@ -35,7 +40,8 @@ def _build(page: Any) -> None:
     second.get_by_label("Right indicator").select_option("sma")
     page.get_by_text("Show the strategy text", exact=True).click()
     page.locator("#compiled-text").get_by_text(
-        "Buy NIFTY when rsi14 < 30 AND close > sma200; exit when rsi14 > 65", exact=True,
+        "Buy NIFTY when rsi14 < 30 AND close > sma200; exit when rsi14 > 65",
+        exact=True,
     ).wait_for()
 
 
@@ -55,7 +61,9 @@ def main() -> None:
         desktop.get_by_text("Report ready.", exact=True).wait_for(timeout=100_000)
         assert desktop.get_by_role("link", name="PDF", exact=True).is_visible()
         desktop.screenshot(path=output / "desktop.png", full_page=True)
-        mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        mobile = browser.new_page(
+            viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+        )
         mobile.goto(base)
         _build(mobile)
         assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")

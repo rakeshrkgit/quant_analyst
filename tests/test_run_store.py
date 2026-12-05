@@ -24,7 +24,10 @@ def test_runs_round_trip_across_connections(tmp_path: Path) -> None:
         assert load_result(db, first) == result
         assert load_result(db, second) == result
         assert load_result(db, second + 1) is None
-        assert db.execute("SELECT provider, synthetic FROM runs").fetchone() == (market.provider, 1)
+        assert db.execute("SELECT provider, synthetic FROM runs").fetchone() == (
+            market.provider,
+            1,
+        )
         with pytest.raises(IntegrityError):
             db.execute("INSERT INTO equity VALUES (0, 0, '2025-01-01', 1.0)")
         db.rollback()

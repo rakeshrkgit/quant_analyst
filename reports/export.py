@@ -36,7 +36,9 @@ class ReportPaths:
 
 
 def _warning(value: str) -> bool:
-    return value.startswith(("SYNTHETIC DATA", "MODELED OPTION PRICES", "OOS CONTAMINATED"))
+    return value.startswith(
+        ("SYNTHETIC DATA", "MODELED OPTION PRICES", "OOS CONTAMINATED")
+    )
 
 
 def _md_text(text: str) -> str:
@@ -44,11 +46,21 @@ def _md_text(text: str) -> str:
 
 
 def _markdown(model: tuple[Section, ...]) -> str:
-    parts = ["---", "type: Research Report", f"title: {TITLE}", "---", f"# {TITLE}", "", NOTICE]
+    parts = [
+        "---",
+        "type: Research Report",
+        f"title: {TITLE}",
+        "---",
+        f"# {TITLE}",
+        "",
+        NOTICE,
+    ]
     for section in model:
         parts.extend(("", f"## {section.title}", ""))
-        parts.extend(f"> **{_md_text(text)}**" if _warning(text) else _md_text(text) + "\n"
-                     for text in section.text)
+        parts.extend(
+            f"> **{_md_text(text)}**" if _warning(text) else _md_text(text) + "\n"
+            for text in section.text
+        )
         if section.table:
             for index, row in enumerate(section.table):
                 parts.append("| " + " | ".join(map(_md_text, row)) + " |")
@@ -66,27 +78,44 @@ def _plot(chart: Chart, bundle: bool) -> str:
         if chart.histogram:
             figure.add_histogram(x=path, marker_color="#28678d")
         else:
-            figure.add_scatter(x=chart.x, y=path, mode="lines", showlegend=False,
-                               line={"width": 1 if len(chart.paths) > 1 else 2,
-                                     "color": "#28678d"},
-                               opacity=0.17 if len(chart.paths) > 1 else 1,
-                               name=f"Path {index + 1}")
+            figure.add_scatter(
+                x=chart.x,
+                y=path,
+                mode="lines",
+                showlegend=False,
+                line={"width": 1 if len(chart.paths) > 1 else 2, "color": "#28678d"},
+                opacity=0.17 if len(chart.paths) > 1 else 1,
+                name=f"Path {index + 1}",
+            )
     figure.update_layout(
-        template="plotly_white", height=340, margin={"l": 52, "r": 24, "t": 20, "b": 44},
+        template="plotly_white",
+        height=340,
+        margin={"l": 52, "r": 24, "t": 20, "b": 44},
         yaxis_title="Count" if chart.histogram else chart.y_axis,
         xaxis_title=chart.y_axis if chart.histogram else None,
     )
     if chart.percent:
-        (figure.update_xaxes if chart.histogram else figure.update_yaxes)(tickformat=".0%")
-    return str(figure.to_html(full_html=False, include_plotlyjs=bundle, config={"responsive": True}))
+        (figure.update_xaxes if chart.histogram else figure.update_yaxes)(
+            tickformat=".0%"
+        )
+    return str(
+        figure.to_html(
+            full_html=False, include_plotlyjs=bundle, config={"responsive": True}
+        )
+    )
 
 
 def _html_table(table: tuple[tuple[str, ...], ...]) -> str:
     def row(values: tuple[str, ...], tag: str) -> str:
         return "<tr>" + "".join(f"<{tag}>{escape(v)}</{tag}>" for v in values) + "</tr>"
 
-    return ('<div class="table-wrap"><table><thead>' + row(table[0], "th") + "</thead><tbody>"
-            + "".join(row(values, "td") for values in table[1:]) + "</tbody></table></div>")
+    return (
+        '<div class="table-wrap"><table><thead>'
+        + row(table[0], "th")
+        + "</thead><tbody>"
+        + "".join(row(values, "td") for values in table[1:])
+        + "</tbody></table></div>"
+    )
 
 
 def _html(model: tuple[Section, ...]) -> str:
@@ -127,4 +156,8 @@ def write_reports(result: Research, root: Path) -> ReportPaths:
         (source / "report.html").write_text(_html(model), encoding="utf-8")
         write_pdf(source / "report.pdf", model)
         source.rename(destination)
-    return ReportPaths(destination / "report.md", destination / "report.html", destination / "report.pdf")
+    return ReportPaths(
+        destination / "report.md",
+        destination / "report.html",
+        destination / "report.pdf",
+    )

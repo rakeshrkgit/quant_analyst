@@ -11,7 +11,11 @@ DEFAULT_URL = "https://quant-analyst-eeym.onrender.com"
 
 def fetch(base: str, path: str, timeout: float, payload: bytes | None = None) -> bytes:
     """Read one deployment response."""
-    request = Request(base.rstrip("/") + path, data=payload, headers={"Content-Type": "application/json"})
+    request = Request(
+        base.rstrip("/") + path,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+    )
     with urlopen(request, timeout=timeout) as response:
         return bytes(response.read())
 
@@ -31,7 +35,9 @@ def main() -> int:
             if health != {"status": "ok", "data_mode": "synthetic"}:
                 print("FAIL: expected a healthy synthetic deployment")
                 return 1
-            payload = dumps({"idea": "EMA50 > EMA200", "asset": "NIFTY", "seed": 42}).encode()
+            payload = dumps(
+                {"idea": "EMA50 > EMA200", "asset": "NIFTY", "seed": 42}
+            ).encode()
             result = loads(fetch(args.url, "/api/research", args.timeout, payload))
             if result.get("synthetic") is True and result.get("downloads"):
                 print("PASS: home, docs, health and synthetic report request")

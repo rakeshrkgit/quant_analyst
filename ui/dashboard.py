@@ -18,8 +18,12 @@ Page = Literal["pulse", "watchlist", "research", "rotation"]
 
 def symbols(value: str) -> list[str]:
     """Normalize and enforce NSE's bulk-quote cap."""
-    items = list(dict.fromkeys(item.strip().upper() for item in value.split(",") if item.strip()))
-    if len(items) > 50 or any(not re.fullmatch(r"[A-Z0-9&-]{1,25}", item) for item in items):
+    items = list(
+        dict.fromkeys(item.strip().upper() for item in value.split(",") if item.strip())
+    )
+    if len(items) > 50 or any(
+        not re.fullmatch(r"[A-Z0-9&-]{1,25}", item) for item in items
+    ):
         raise HTTPException(422, "Enter up to 50 NSE symbols")
     return items
 
@@ -32,7 +36,9 @@ def routes(database: Path) -> APIRouter:
     @router.get("/nse-dashboard", include_in_schema=False)
     @router.get("/nse-dashboard/{page}", include_in_schema=False)
     def page_file(page: Page = "pulse") -> FileResponse:
-        return FileResponse(Path(__file__).with_name("dashboard.html"), media_type="text/html")
+        return FileResponse(
+            Path(__file__).with_name("dashboard.html"), media_type="text/html"
+        )
 
     @router.get("/api/nse-dashboard/session")
     async def session() -> dict[str, str | bool | None]:
@@ -40,11 +46,19 @@ def routes(database: Path) -> APIRouter:
         regular = now.weekday() < 5 and time(9, 15) <= now.time() < time(15, 30)
         try:
             feed = await client.call("cm_get_data_status")
-            stamps = [item.get("lastCrawled") for item in feed.data["indices"].values() if item.get("lastCrawled")]
+            stamps = [
+                item.get("lastCrawled")
+                for item in feed.data["indices"].values()
+                if item.get("lastCrawled")
+            ]
             latest = max(stamps, default=None)
         except (MCPFailure, KeyError, TypeError):
             latest = None
-        return {"timestamp": now.isoformat(), "scheduled_open": regular, "feed_as_of": latest}
+        return {
+            "timestamp": now.isoformat(),
+            "scheduled_open": regular,
+            "feed_as_of": latest,
+        }
 
     @router.get("/api/nse-dashboard/search")
     async def search(q: str = Query(min_length=1, max_length=32)) -> Widget:
@@ -54,10 +68,14 @@ def routes(database: Path) -> APIRouter:
             raise HTTPException(502, str(error)) from error
 
     @router.get("/api/nse-dashboard/{page}/{widget}")
-    async def widget_data(page: Page, widget: str, tickers: str = Query(default="", max_length=1300),
-                          months: int = 3,
-                          left: str = Query(default="NIFTY 50", max_length=40),
-                          right: str = Query(default="NIFTY BANK", max_length=40)) -> Widget:
+    async def widget_data(
+        page: Page,
+        widget: str,
+        tickers: str = Query(default="", max_length=1300),
+        months: int = 3,
+        left: str = Query(default="NIFTY 50", max_length=40),
+        right: str = Query(default="NIFTY BANK", max_length=40),
+    ) -> Widget:
         day = datetime.now(IST).date()
         if months not in {1, 3, 6, 12, 36}:
             raise HTTPException(422, "Choose a supported history range")
@@ -84,6 +102,8 @@ def routes(database: Path) -> APIRouter:
         try:
             return await call
         except (MCPFailure, KeyError, TypeError, ValueError) as error:
-            raise HTTPException(502, f"NSE {widget} data is unavailable: {error}") from error
+            raise HTTPException(
+                502, f"NSE {widget} data is unavailable: {error}"
+            ) from error
 
     return router

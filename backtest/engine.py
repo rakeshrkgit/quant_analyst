@@ -73,8 +73,13 @@ def _check_inputs(bars: Sequence[Bar], strategy: Strategy) -> float:
         raise ValueError("Prices and signals must align across at least two bars")
     if not all(map(_valid_bar, bars)):
         raise ValueError("Prices must be finite and positive")
-    if any(bar.low > min(bar.open, bar.close) or bar.high < max(bar.open, bar.close)
-           or not isfinite(bar.volume) or bar.volume < 0 for bar in bars):
+    if any(
+        bar.low > min(bar.open, bar.close)
+        or bar.high < max(bar.open, bar.close)
+        or not isfinite(bar.volume)
+        or bar.volume < 0
+        for bar in bars
+    ):
         raise ValueError("Invalid OHLC or volume")
     parameters = strategy.parameters
     friction = (parameters.costs_bps + parameters.slippage_bps) / 10_000
@@ -84,19 +89,30 @@ def _check_inputs(bars: Sequence[Bar], strategy: Strategy) -> float:
 
 
 def _open(
-    bar: Bar, index: int, cash: float, volatility: float, kind: str,
+    bar: Bar,
+    index: int,
+    cash: float,
+    volatility: float,
+    kind: str,
 ) -> _Position:
     contract = None
     price = bar.open
     if kind.startswith("OPTIONS_"):
-        contract = Contract(price, index + OPTION_EXPIRY_SESSIONS, kind == "OPTIONS_PUT")
+        contract = Contract(
+            price, index + OPTION_EXPIRY_SESSIONS, kind == "OPTIONS_PUT"
+        )
         price = contract.price(price, index, volatility)
     return _Position(index, price, cash, contract)
 
 
 def _value(
-    pos: _Position, price: float, friction: float, short: bool, closing: bool,
-    *, long_allocation: float = 1.0,
+    pos: _Position,
+    price: float,
+    friction: float,
+    short: bool,
+    closing: bool,
+    *,
+    long_allocation: float = 1.0,
 ) -> float:
     exit_cost = friction if closing else 0.0
     if short:
@@ -115,7 +131,6 @@ def _expired(pos: _Position, index: int) -> bool:
     return pos.contract is not None and index >= pos.contract.expires
 
 
-
 @dataclass(frozen=True)
 class PreparedExecution:
     """Validated market and precomputed causal inputs reusable across signal paths."""
@@ -127,26 +142,40 @@ class PreparedExecution:
     long_allocation: float = 1.0
 
     def run(
-        self, flags: Sequence[Signal], seed: int, *, liquidate_at_end: bool = True,
+        self,
+        flags: Sequence[Signal],
+        seed: int,
+        *,
+        liquidate_at_end: bool = True,
     ) -> Result:
         """Mark daily, trade at the next open, and liquidate at the terminal close."""
         return _execute(self, flags, seed, liquidate_at_end)
 
 
 def prepare_execution(
-    bars: Sequence[Bar], strategy: Strategy, *, long_allocation: float = 1.0,
+    bars: Sequence[Bar],
+    strategy: Strategy,
+    *,
+    long_allocation: float = 1.0,
 ) -> PreparedExecution:
     """Validate immutable inputs and compute the volatility path once."""
     friction = _check_inputs(bars, strategy)
     if not 0 < long_allocation <= 1:
         raise ValueError("Long allocation must be in (0, 1]")
     kind = strategy.strategy_type
-    volatilities = tuple(realized_volatility(bars)) if kind.startswith("OPTIONS_") else (0.0,) * len(bars)
+    volatilities = (
+        tuple(realized_volatility(bars))
+        if kind.startswith("OPTIONS_")
+        else (0.0,) * len(bars)
+    )
     return PreparedExecution(tuple(bars), kind, friction, volatilities, long_allocation)
 
 
 def _execute(
-    market: PreparedExecution, flags: Sequence[Signal], seed: int, liquidate_at_end: bool,
+    market: PreparedExecution,
+    flags: Sequence[Signal],
+    seed: int,
+    liquidate_at_end: bool,
 ) -> Result:
     bars, kind, friction = market.bars, market.kind, market.friction
     if len(flags) != len(bars):
@@ -155,30 +184,67 @@ def _execute(
     trades: list[Trade] = []
     equity = [1.0]
     pos: _Position | None = None
-    for index, ((enter, leave), bar) in enumerate(zip(flags[:-1], bars[1:], strict=True), start=1):
+    for index, ((enter, leave), bar) in enumerate(
+        zip(flags[:-1], bars[1:], strict=True), start=1
+    ):
         cash = equity[-1]
         volatility = market.volatilities[index - 1]
         if pos is None and enter and cash > 0:
             pos = _open(bar, index, cash, volatility, kind)
         elif pos is not None and leave:
             mark = _mark(pos, bar.open, index, volatility)
-            cash = _value(pos, mark, friction, short, closing=True, long_allocation=market.long_allocation)
+            cash = _value(
+                pos,
+                mark,
+                friction,
+                short,
+                closing=True,
+                long_allocation=market.long_allocation,
+            )
             trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
             pos = None
         if pos is not None:
             mark = _mark(pos, bar.close, index, volatility)
-            cash = _value(pos, mark, friction, short, closing=False, long_allocation=market.long_allocation)
-            if cash == 0 or _expired(pos, index) or (liquidate_at_end and index == len(bars) - 1):
-                cash = _value(pos, mark, friction, short, closing=True, long_allocation=market.long_allocation)
+            cash = _value(
+                pos,
+                mark,
+                friction,
+                short,
+                closing=False,
+                long_allocation=market.long_allocation,
+            )
+            if (
+                cash == 0
+                or _expired(pos, index)
+                or (liquidate_at_end and index == len(bars) - 1)
+            ):
+                cash = _value(
+                    pos,
+                    mark,
+                    friction,
+                    short,
+                    closing=True,
+                    long_allocation=market.long_allocation,
+                )
                 trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
                 pos = None
         equity.append(cash)
-    return Result(tuple(equity), tuple(trades), summarize(equity, [t.net_return for t in trades]), seed)
+    return Result(
+        tuple(equity),
+        tuple(trades),
+        summarize(equity, [t.net_return for t in trades]),
+        seed,
+    )
 
 
 def execute(
-    bars: Sequence[Bar], flags: Sequence[Signal], strategy: Strategy, seed: int,
-    *, liquidate_at_end: bool = True, history: Sequence[Bar] = (),
+    bars: Sequence[Bar],
+    flags: Sequence[Signal],
+    strategy: Strategy,
+    seed: int,
+    *,
+    liquidate_at_end: bool = True,
+    history: Sequence[Bar] = (),
 ) -> Result:
     """Run one signal path with validated inputs and shared execution rules."""
     if strategy.risk is not None:
@@ -186,10 +252,16 @@ def execute(
 
         _check_inputs(bars, strategy)
         if len(bars) != len(flags) or strategy.strategy_type.startswith("OPTIONS_"):
-            raise ValueError("Risk management requires aligned equity signals and prices")
-        market = prepare(bars, strategy.risk, strategy.strategy_type == "SHORT_EQUITY", history)
+            raise ValueError(
+                "Risk management requires aligned equity signals and prices"
+            )
+        market = prepare(
+            bars, strategy.risk, strategy.strategy_type == "SHORT_EQUITY", history
+        )
         return run(market, flags, seed, liquidate_at_end)
-    return prepare_execution(bars, strategy).run(flags, seed, liquidate_at_end=liquidate_at_end)
+    return prepare_execution(bars, strategy).run(
+        flags, seed, liquidate_at_end=liquidate_at_end
+    )
 
 
 def run_backtest(strategy: Strategy, bars: Sequence[Bar], seed: int = 42) -> Result:
@@ -198,18 +270,24 @@ def run_backtest(strategy: Strategy, bars: Sequence[Bar], seed: int = 42) -> Res
 
 
 def execute_reversals(
-    bars: Sequence[Bar], directions: Sequence[int], parameters: Parameters | None = None,
+    bars: Sequence[Bar],
+    directions: Sequence[int],
+    parameters: Parameters | None = None,
 ) -> Result:
     """Switch exposure at the following open on a nonzero signed signal."""
     strategy = Strategy(parameters=parameters or Parameters())
     friction = _check_inputs(bars, strategy)
-    if len(bars) != len(directions) or any(direction not in (-1, 0, 1) for direction in directions):
+    if len(bars) != len(directions) or any(
+        direction not in (-1, 0, 1) for direction in directions
+    ):
         raise ValueError("Prices and signed signals must align")
     equity = [1.0]
     trades: list[Trade] = []
     pos: _Position | None = None
     side = 0
-    for index, (signal, bar) in enumerate(zip(directions[:-1], bars[1:], strict=True), start=1):
+    for index, (signal, bar) in enumerate(
+        zip(directions[:-1], bars[1:], strict=True), start=1
+    ):
         cash = equity[-1]
         if signal and signal != side:
             if pos is not None:
@@ -224,4 +302,9 @@ def execute_reversals(
                 trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
                 pos, side = None, 0
         equity.append(cash)
-    return Result(tuple(equity), tuple(trades), summarize(equity, [t.net_return for t in trades]), 42)
+    return Result(
+        tuple(equity),
+        tuple(trades),
+        summarize(equity, [t.net_return for t in trades]),
+        42,
+    )

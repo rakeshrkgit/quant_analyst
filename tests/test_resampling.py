@@ -26,7 +26,9 @@ def test_trade_order_preserves_endpoint_but_changes_drawdown() -> None:
 def test_bootstrap_resamples_trade_blocks_and_reports_missing_metrics() -> None:
     equity = (1.0, 1.0, 1.1, 1.1, 1.01)
     trades = (Trade(2, 2, 0.1), Trade(4, 4, 1.01 / 1.1 - 1))
-    result = Result(equity, trades, summarize(equity, tuple(t.net_return for t in trades)), 21)
+    result = Result(
+        equity, trades, summarize(equity, tuple(t.net_return for t in trades)), 21
+    )
     intervals = bootstrap(result, draws=250)
     assert intervals == bootstrap(result, draws=250)
     assert intervals["average_trade"] is not None
@@ -34,9 +36,12 @@ def test_bootstrap_resamples_trade_blocks_and_reports_missing_metrics() -> None:
     assert intervals["average_trade"].high == pytest.approx(0.1)
     assert intervals["trade_count"] is not None
     assert intervals["trade_count"].low == intervals["trade_count"].high == 2
-    assert all(interval is None for interval in bootstrap(
-        Result((1.0, 1.0), (), summarize((1.0, 1.0), ()), 21)
-    ).values())
+    assert all(
+        interval is None
+        for interval in bootstrap(
+            Result((1.0, 1.0), (), summarize((1.0, 1.0), ()), 21)
+        ).values()
+    )
 
 
 def test_bonferroni_uses_trial_count_and_stays_bounded() -> None:

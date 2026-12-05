@@ -10,7 +10,9 @@ from scripts.check_links import check_local
 from scripts.commit_index import stage
 
 
-def test_windows_type_gate_requires_successful_ci_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_windows_type_gate_requires_successful_ci_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Windows runtime failure is acceptable only if CI proves the current commit."""
     monkeypatch.setattr(submission_check, "os", SimpleNamespace(name="nt"))
     monkeypatch.setattr(submission_check, "command", lambda *_: False)
@@ -20,7 +22,9 @@ def test_windows_type_gate_requires_successful_ci_fallback(monkeypatch: pytest.M
     assert not submission_check.type_gate(False)
 
 
-def test_lifecycle_rejects_missing_stage_artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_lifecycle_rejects_missing_stage_artifacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A stage requires two different existing artifacts."""
     monkeypatch.setattr(submission_check, "ROOT", tmp_path)
     docs = tmp_path / "docs"
@@ -28,8 +32,12 @@ def test_lifecycle_rejects_missing_stage_artifacts(tmp_path: Path, monkeypatch: 
     path = docs / "LIFECYCLE.md"
     for name in ("one.md", "two.md"):
         (docs / name).touch()
-    path.write_text("\n".join(f"## {name}\n[a](one.md) [b](two.md)" for name in submission_check.STAGES),
-                    encoding="utf-8")
+    path.write_text(
+        "\n".join(
+            f"## {name}\n[a](one.md) [b](two.md)" for name in submission_check.STAGES
+        ),
+        encoding="utf-8",
+    )
     assert submission_check.lifecycle_valid()
     (docs / "two.md").unlink()
     assert not submission_check.lifecycle_valid()

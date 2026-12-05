@@ -21,3 +21,5 @@ Use a delayed script response to inspect forms before their handlers attach. Swi
 Run the built Compose image in Linux. A successful image build can hide an omitted import-time module. Capture service logs before CI removes the container. For Windows Application Control failures, require successful mypy evidence for the exact clean commit.
 
 Test generated sensitivity candidates at the direction-specific boundary. A 100% long stop implies a zero price even though the distance model accepts 100%. Validate generated strategies before logging them so the trial count reflects actual evaluations.
+
+Use concise Ruff format output in CI so a formatting regression identifies files without flooding the job log. Compare Python syntax trees for mechanical formatting commits.

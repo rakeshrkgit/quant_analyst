@@ -33,7 +33,8 @@ def test_random_schedules_match_duration_count_and_bounds() -> None:
 def test_buy_hold_math_and_seeded_matched_runs() -> None:
     bars = _bars([100, 100, 110, 121, 133.1, 146.41])
     strategy = Strategy(
-        entry_conditions=("close > 100",), exit_conditions=("close > 125",),
+        entry_conditions=("close > 100",),
+        exit_conditions=("close > 125",),
         parameters=Parameters(costs_bps=0, slippage_bps=0),
     )
     result = run_backtest(strategy, bars)
@@ -69,7 +70,8 @@ def test_verdict_uses_return_risk_adjustment_and_random_rank() -> None:
 def test_random_entries_show_no_edge_on_flat_data_and_pay_costs() -> None:
     bars = _bars([100.0] * 25)
     free = Strategy(
-        entry_conditions=("close > 50",), exit_conditions=("close < 50",),
+        entry_conditions=("close > 50",),
+        exit_conditions=("close < 50",),
         parameters=Parameters(costs_bps=0, slippage_bps=0),
     )
     paid = free.model_copy(update={"parameters": Parameters()})
@@ -83,8 +85,11 @@ def test_random_entries_show_no_edge_on_flat_data_and_pay_costs() -> None:
 
 def test_modeled_put_baseline_preserves_expiry_holding_period() -> None:
     bars = _bars([100.0] * 30)
-    strategy = Strategy(strategy_type="OPTIONS_PUT", entry_conditions=("close > 50",),
-                        exit_conditions=("close < 50",))
+    strategy = Strategy(
+        strategy_type="OPTIONS_PUT",
+        entry_conditions=("close > 50",),
+        exit_conditions=("close < 50",),
+    )
     benchmark = compare(strategy, bars, run_backtest(strategy, bars))
     assert benchmark.random_runs == 1000
     assert benchmark.buy_and_hold_context

@@ -39,7 +39,9 @@ def decode(reply: dict[str, Any]) -> Any:
     """Read the official server's structured payload or JSON text items."""
     if reply.get("structuredContent") is not None:
         return reply["structuredContent"]
-    items = [json.loads(row["text"]) for row in reply["content"] if row.get("type") == "text"]
+    items = [
+        json.loads(row["text"]) for row in reply["content"] if row.get("type") == "text"
+    ]
     return items[0] if len(items) == 1 else items
 
 
@@ -52,22 +54,39 @@ class NSEClient:
         self.config: dict[str, int] = json.loads(config.read_text(encoding="utf-8"))
         self.limiter = asyncio.Semaphore(self.config["concurrency"])
 
-    def _cache(self, key: str, item: Observation | None = None, ttl: int = 0) -> Observation | None:
+    def _cache(
+        self, key: str, item: Observation | None = None, ttl: int = 0
+    ) -> Observation | None:
         self.cache.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.cache, timeout=10)) as db, db:
-            db.execute("CREATE TABLE IF NOT EXISTS nse_cache (key TEXT PRIMARY KEY, until REAL, payload TEXT, stamp TEXT)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS nse_cache (key TEXT PRIMARY KEY, until REAL, payload TEXT, stamp TEXT)"
+            )
             if item is not None:
-                db.execute("INSERT OR REPLACE INTO nse_cache VALUES (?, ?, ?, ?)",
-                           (key, time() + ttl if ttl else 1e20, json.dumps(item.data), item.retrieved_at))
+                db.execute(
+                    "INSERT OR REPLACE INTO nse_cache VALUES (?, ?, ?, ?)",
+                    (
+                        key,
+                        time() + ttl if ttl else 1e20,
+                        json.dumps(item.data),
+                        item.retrieved_at,
+                    ),
+                )
                 return item
-            row = db.execute("SELECT payload, stamp FROM nse_cache WHERE key = ? AND until > ?",
-                             (key, time())).fetchone()
+            row = db.execute(
+                "SELECT payload, stamp FROM nse_cache WHERE key = ? AND until > ?",
+                (key, time()),
+            ).fetchone()
         return Observation(json.loads(row[0]), row[1]) if row else None
 
-    async def call(self, tool: str, *, ttl: str = "live", **arguments: Any) -> Observation:
+    async def call(
+        self, tool: str, *, ttl: str = "live", **arguments: Any
+    ) -> Observation:
         """Return cached or newly fetched NSE data and log the request outcome."""
         server: Server = "cash-market" if tool.startswith("cm_") else "bhavcopy"
-        digest = sha256(json.dumps([server, tool, arguments], sort_keys=True).encode()).hexdigest()
+        digest = sha256(
+            json.dumps([server, tool, arguments], sort_keys=True).encode()
+        ).hexdigest()
         started = monotonic()
         error = None
         hit = False
@@ -77,7 +96,9 @@ class NSEClient:
                 hit = True
                 return cached
             async with self.limiter:
-                result = await asyncio.wait_for(self._fetch(server, tool, arguments), self.config["timeout"])
+                result = await asyncio.wait_for(
+                    self._fetch(server, tool, arguments), self.config["timeout"]
+                )
             item = Observation(result, datetime.now(timezone.utc).isoformat())
             await asyncio.to_thread(self._cache, digest, item, self.config.get(ttl, 0))
             return item
@@ -85,18 +106,29 @@ class NSEClient:
             error = str(exc) or "NSE request timed out"
             raise MCPFailure(tool, error) from exc
         finally:
-            LOG.info(json.dumps({"tool": tool, "args_hash": digest, "latency_ms": round((monotonic()-started)*1000),
-                                 "cache_hit": hit, "error": error}))
+            LOG.info(
+                json.dumps(
+                    {
+                        "tool": tool,
+                        "args_hash": digest,
+                        "latency_ms": round((monotonic() - started) * 1000),
+                        "cache_hit": hit,
+                        "error": error,
+                    }
+                )
+            )
 
     async def _fetch(self, server: Server, tool: str, arguments: dict[str, Any]) -> Any:
         for attempt in range(3):
             try:
-                payload = decode(await asyncio.to_thread(run_tool, server, tool, arguments))
+                payload = decode(
+                    await asyncio.to_thread(run_tool, server, tool, arguments)
+                )
                 if isinstance(payload, dict) and payload.get("error"):
                     raise ValueError(str(payload["error"]))
                 return payload
             except OSError:
                 if attempt == 2:
                     raise
-                await asyncio.sleep(.4 * 2**attempt)
+                await asyncio.sleep(0.4 * 2**attempt)
         raise AssertionError("Unreachable retry state")

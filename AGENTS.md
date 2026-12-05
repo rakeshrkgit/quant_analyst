@@ -36,7 +36,7 @@ Commit incrementally on `codex/main-build` with subjects in the form `[Stage] su
 
 ## Verification commands
 
-Run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`. Record a Windows runtime blockage and use the Linux CI gate for mypy proof.
+Run `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`. Record a Windows runtime blockage and use the Linux CI gate for mypy proof.
 
 ## Model and effort policy
 

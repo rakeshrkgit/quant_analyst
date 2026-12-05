@@ -31,7 +31,9 @@ def load_fixtures() -> tuple[Fixture, ...]:
     )
 
 
-def _trade_path(bars: list[Bar], offsets: Sequence[int], returns: Sequence[float]) -> None:
+def _trade_path(
+    bars: list[Bar], offsets: Sequence[int], returns: Sequence[float]
+) -> None:
     parameters = Parameters()
     friction = (parameters.costs_bps + parameters.slippage_bps) / 10_000
     for index, net in zip(offsets, returns, strict=True):
@@ -51,11 +53,15 @@ def engineered_market(end: date, seed: int, *, collapse: bool = False) -> Market
     if collapse:
         start = split_index(count) + 2
         _trade_path(bars, tuple(range(start, start + 18 * 4, 4)), (-0.02,) * 18)
-    return replace(sample, bars=tuple(bars), provider="Engineered synthetic acceptance fixture")
+    return replace(
+        sample, bars=tuple(bars), provider="Engineered synthetic acceptance fixture"
+    )
 
 
 def future_dependent(
-    evaluate: Callable[[Sequence[Bar]], Sequence[object]], bars: Sequence[Bar], boundary: int,
+    evaluate: Callable[[Sequence[Bar]], Sequence[object]],
+    bars: Sequence[Bar],
+    boundary: int,
 ) -> bool:
     """Detect whether including future bars changes a previously observed signal."""
     return tuple(evaluate(bars[:boundary])) != tuple(evaluate(bars)[:boundary])
@@ -67,9 +73,12 @@ def caught_cheating_fixture() -> bool:
     bars = [Bar(value, value, value, value, 1) for value in values]
 
     def cheating(data: Sequence[Bar]) -> list[bool]:
-        return [tomorrow.close > today.close if tomorrow else False
-                for today, tomorrow in zip(data, [*data[1:], None], strict=True)]
+        return [
+            tomorrow.close > today.close if tomorrow else False
+            for today, tomorrow in zip(data, [*data[1:], None], strict=True)
+        ]
 
     program = compile_strategy(Strategy(entry_conditions=("close > 100",)))
-    return (future_dependent(cheating, bars, 3)
-            and not future_dependent(lambda sample: signals(program, sample), bars, 3))
+    return future_dependent(cheating, bars, 3) and not future_dependent(
+        lambda sample: signals(program, sample), bars, 3
+    )

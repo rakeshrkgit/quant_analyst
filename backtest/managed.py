@@ -65,9 +65,15 @@ class Market:
 
     def indicator(self, kind: str, period: int, index: int) -> float | None:
         """Read the indicator as of the supplied session."""
-        return self.series[f"{kind}{period}"][index + self.offset] if index + self.offset >= 0 else None
+        return (
+            self.series[f"{kind}{period}"][index + self.offset]
+            if index + self.offset >= 0
+            else None
+        )
 
-    def distance(self, spec: Distance, entry: float, initial: float | None, index: int) -> float | None:
+    def distance(
+        self, spec: Distance, entry: float, initial: float | None, index: int
+    ) -> float | None:
         """Convert a relative threshold into points using known data."""
         if spec.kind == "percent":
             return entry * spec.value / 100
@@ -81,9 +87,13 @@ class Market:
     def fill(self, price: float, direction: int) -> float:
         """Apply adverse slippage to an executable OHLC quote."""
         ex = self.risk.execution
-        slip = price * ex.slippage / 100 if ex.slippage_unit == "percent" else ex.slippage
+        slip = (
+            price * ex.slippage / 100 if ex.slippage_unit == "percent" else ex.slippage
+        )
         if price + direction * slip <= 0:
-            raise ValueError("Slippage exceeds a fill price. Reduce the points setting.")
+            raise ValueError(
+                "Slippage exceeds a fill price. Reduce the points setting."
+            )
         return price + direction * slip
 
     def fee(self, price: float, qty: float) -> float:
@@ -92,18 +102,36 @@ class Market:
         return ex.brokerage + price * qty * ex.transaction_pct / 100
 
 
-def prepare(bars: Sequence[Bar], risk: Risk, short: bool, history: Sequence[Bar]) -> Market:
+def prepare(
+    bars: Sequence[Bar], risk: Risk, short: bool, history: Sequence[Bar]
+) -> Market:
     """Prepare shared indicators without borrowing future observations."""
-    specs = [risk.stop, risk.trail, *risk.targets, risk.trail.activation if risk.trail else None,
-             risk.breakeven.trigger if risk.breakeven else None]
-    tokens = {f"{spec.kind}{spec.period}" for spec in specs if spec and spec.kind in {"atr", "ema", "sma"}}
+    specs = [
+        risk.stop,
+        risk.trail,
+        *risk.targets,
+        risk.trail.activation if risk.trail else None,
+        risk.breakeven.trigger if risk.breakeven else None,
+    ]
+    tokens = {
+        f"{spec.kind}{spec.period}"
+        for spec in specs
+        if spec and spec.kind in {"atr", "ema", "sma"}
+    }
     full = (*history, *bars)
-    return Market(full, risk, -1 if short else 1,
-                  {token: indicator_values(token, full) for token in tokens}, len(history))
+    return Market(
+        full,
+        risk,
+        -1 if short else 1,
+        {token: indicator_values(token, full) for token in tokens},
+        len(history),
+    )
 
 
 def _mark(account: Account, price: float, side: int) -> float:
-    return account.cash + sum((price - lot.entry) * side * lot.remaining for lot in account.lots)
+    return account.cash + sum(
+        (price - lot.entry) * side * lot.remaining for lot in account.lots
+    )
 
 
 def _initial_stop(market: Market, entry: float, known: int) -> float | None:
@@ -116,15 +144,21 @@ def _initial_stop(market: Market, entry: float, known: int) -> float | None:
         end = known + market.offset + 1
         if end < spec.period:
             return None
-        bars = market.bars[end - spec.period:end]
-        return min(bar.low for bar in bars) if side == 1 else max(bar.high for bar in bars)
+        bars = market.bars[end - spec.period : end]
+        return (
+            min(bar.low for bar in bars) if side == 1 else max(bar.high for bar in bars)
+        )
     distance = market.distance(spec, entry, None, known)
     return entry - side * distance if distance is not None else None
 
 
-def _quantity(market: Market, account: Account, entry: float, initial: float | None, equity: float) -> float:
+def _quantity(
+    market: Market, account: Account, entry: float, initial: float | None, equity: float
+) -> float:
     sizing = market.risk.sizing
-    available = equity * sizing.exposure - sum(lot.remaining * entry for lot in account.lots)
+    available = equity * sizing.exposure - sum(
+        lot.remaining * entry for lot in account.lots
+    )
     requested = sizing.value
     if sizing.kind == "capital":
         requested /= entry
@@ -133,15 +167,21 @@ def _quantity(market: Market, account: Account, entry: float, initial: float | N
     elif sizing.kind == "risk":
         assert initial is not None
         requested *= equity / (100 * initial)
-    return max(0, floor(min(requested, available / entry) / sizing.lot_size) * sizing.lot_size)
+    return max(
+        0, floor(min(requested, available / entry) / sizing.lot_size) * sizing.lot_size
+    )
 
 
-def _enter(market: Market, account: Account, index: int, known: int, price: float) -> Lot | None:
+def _enter(
+    market: Market, account: Account, index: int, known: int, price: float
+) -> Lot | None:
     equity = _mark(account, price, market.side)
     entry = market.fill(price, market.side)
     stop = _initial_stop(market, entry, known)
     initial = (entry - stop) * market.side if stop is not None else None
-    if market.risk.stop and (initial is None or initial <= 0 or (stop is not None and stop <= 0)):
+    if market.risk.stop and (
+        initial is None or initial <= 0 or (stop is not None and stop <= 0)
+    ):
         account.skipped_levels += 1
         return None
     targets = []
@@ -179,7 +219,12 @@ def _excursion(lot: Lot, price: float, side: int) -> None:
 
 
 def _exit(
-    market: Market, account: Account, lot: Lot, index: int, price: float, reason: str,
+    market: Market,
+    account: Account,
+    lot: Lot,
+    index: int,
+    price: float,
+    reason: str,
     qty: float | None = None,
 ) -> None:
     qty = lot.remaining if qty is None else qty
@@ -193,8 +238,20 @@ def _exit(
     if lot.remaining > 0:
         return
     multiple = lot.pnl / (lot.initial_risk * lot.qty) if lot.initial_risk else None
-    account.trades.append(Trade(lot.index, index, lot.pnl / lot.equity, reason, lot.entry, fill,
-                                lot.mae, lot.mfe, multiple, tuple(lot.fills)))
+    account.trades.append(
+        Trade(
+            lot.index,
+            index,
+            lot.pnl / lot.equity,
+            reason,
+            lot.entry,
+            fill,
+            lot.mae,
+            lot.mfe,
+            multiple,
+            tuple(lot.fills),
+        )
+    )
     account.lots.remove(lot)
     if reason in {"stop loss", "trailing stop", "breakeven stop"}:
         account.stopped = index
@@ -210,7 +267,9 @@ def _ratchet(lot: Lot, level: float, reason: str, side: int) -> None:
         lot.stop, lot.reason = level, reason
 
 
-def _target(market: Market, account: Account, lot: Lot, index: int, price: float) -> None:
+def _target(
+    market: Market, account: Account, lot: Lot, index: int, price: float
+) -> None:
     _, fraction = lot.targets.pop(0)
     lot.target_fraction += fraction
     lot_size = market.risk.sizing.lot_size
@@ -218,10 +277,14 @@ def _target(market: Market, account: Account, lot: Lot, index: int, price: float
     if lot.target_fraction >= 100 - 1e-9:
         qty = lot.remaining
     if qty > 0:
-        _exit(market, account, lot, index, price, "take profit", min(qty, lot.remaining))
+        _exit(
+            market, account, lot, index, price, "take profit", min(qty, lot.remaining)
+        )
 
 
-def _bracket(market: Market, account: Account, lot: Lot, index: int, bar: Bar, *, gap: bool) -> None:
+def _bracket(
+    market: Market, account: Account, lot: Lot, index: int, bar: Bar, *, gap: bool
+) -> None:
     side = market.side
     adverse, favourable = (bar.low, bar.high) if side == 1 else (bar.high, bar.low)
     if gap:
@@ -234,18 +297,26 @@ def _bracket(market: Market, account: Account, lot: Lot, index: int, bar: Bar, *
     if hit_stop and hit_target and not gap:
         account.warnings += 1
         assert stop is not None and target is not None
-        target_first = policy == "target" or (policy == "nearest" and abs(bar.open - target) < abs(bar.open - stop))
+        target_first = policy == "target" or (
+            policy == "nearest" and abs(bar.open - target) < abs(bar.open - stop)
+        )
         if not target_first:
             _exit(market, account, lot, index, stop, lot.reason)
             return
-    while lot.remaining > 0 and lot.targets and (favourable - lot.targets[0][0]) * side >= 0:
+    while (
+        lot.remaining > 0
+        and lot.targets
+        and (favourable - lot.targets[0][0]) * side >= 0
+    ):
         _target(market, account, lot, index, bar.open if gap else lot.targets[0][0])
     if hit_stop and lot.remaining > 0:
         assert stop is not None
         _exit(market, account, lot, index, bar.open if gap else stop, lot.reason)
 
 
-def _activated(market: Market, lot: Lot, spec: Distance | None, index: int, price: float) -> bool:
+def _activated(
+    market: Market, lot: Lot, spec: Distance | None, index: int, price: float
+) -> bool:
     if spec is None:
         return True
     threshold = market.distance(spec, lot.entry, lot.initial_risk, index)
@@ -256,16 +327,22 @@ def _trail(market: Market, lot: Lot, index: int, bar: Bar) -> None:
     risk, side = market.risk, market.side
     favourable = bar.high if side == 1 else bar.low
     breakeven = risk.breakeven
-    if risk.breakeven_after_first and any(fill.reason == "take profit" for fill in lot.fills):
+    if risk.breakeven_after_first and any(
+        fill.reason == "take profit" for fill in lot.fills
+    ):
         _ratchet(lot, lot.entry, "breakeven stop", side)
     if breakeven and _activated(market, lot, breakeven.trigger, index, favourable):
-        _ratchet(lot, lot.entry + side * breakeven.offset_points, "breakeven stop", side)
+        _ratchet(
+            lot, lot.entry + side * breakeven.offset_points, "breakeven stop", side
+        )
     trail = risk.trail
     if trail is None:
         return
     basis = bar.close if trail.basis == "close" else favourable
     lot.anchor = max(lot.anchor, basis) if side == 1 else min(lot.anchor, basis)
-    lot.trailing_active = lot.trailing_active or _activated(market, lot, trail.activation, index, lot.anchor)
+    lot.trailing_active = lot.trailing_active or _activated(
+        market, lot, trail.activation, index, lot.anchor
+    )
     if not lot.trailing_active:
         return
     if trail.kind in {"ema", "sma"}:
@@ -285,14 +362,24 @@ def _allowed(market: Market, state: Account, index: int, fresh: bool) -> bool:
     risk = market.risk
     if state.killed or index <= max(state.pause_until, state.daily_block):
         return False
-    if state.lots and (not fresh or len(state.lots) >= risk.max_positions or state.adds >= risk.max_adds):
+    if state.lots and (
+        not fresh
+        or len(state.lots) >= risk.max_positions
+        or state.adds >= risk.max_adds
+    ):
         return False
     if risk.reentry == "cooldown" and index <= state.stopped + risk.cooldown:
         return False
-    return not (risk.reentry == "fresh" and state.fresh_required and not (fresh and index > state.stopped))
+    return not (
+        risk.reentry == "fresh"
+        and state.fresh_required
+        and not (fresh and index > state.stopped)
+    )
 
 
-def _open_orders(market: Market, state: Account, index: int, bar: Bar, leave: bool) -> None:
+def _open_orders(
+    market: Market, state: Account, index: int, bar: Bar, leave: bool
+) -> None:
     for lot in state.lots[:]:
         _excursion(lot, bar.open, market.side)
         _bracket(market, state, lot, index, bar, gap=True)
@@ -310,21 +397,36 @@ def _close_orders(market: Market, state: Account, index: int, bar: Bar) -> None:
         _excursion(lot, bar.low, market.side)
         held = index - lot.index + (risk.execution.entry_fill == "next_bar_open")
         pnl = lot.pnl + (bar.close - lot.entry) * market.side * lot.remaining
-        timed = (risk.max_hold is not None and held >= risk.max_hold
-                 or risk.unprofitable_after is not None and held >= risk.unprofitable_after and pnl <= 0)
+        timed = (
+            risk.max_hold is not None
+            and held >= risk.max_hold
+            or risk.unprofitable_after is not None
+            and held >= risk.unprofitable_after
+            and pnl <= 0
+        )
         if timed:
             _exit(market, state, lot, index, bar.close, "time exit")
         else:
             _trail(market, lot, index, bar)
 
 
-def _limits(market: Market, state: Account, index: int, close: float, previous: float) -> None:
+def _limits(
+    market: Market, state: Account, index: int, close: float, previous: float
+) -> None:
     equity = _mark(state, close, market.side)
     state.peak = max(state.peak, equity)
     risk = market.risk
-    state.killed = state.killed or equity <= 0 or (
-        risk.drawdown_pct is not None and equity <= state.peak * (1 - risk.drawdown_pct / 100))
-    daily = risk.daily_loss_pct is not None and equity <= previous * (1 - risk.daily_loss_pct / 100)
+    state.killed = (
+        state.killed
+        or equity <= 0
+        or (
+            risk.drawdown_pct is not None
+            and equity <= state.peak * (1 - risk.drawdown_pct / 100)
+        )
+    )
+    daily = risk.daily_loss_pct is not None and equity <= previous * (
+        1 - risk.daily_loss_pct / 100
+    )
     if daily:
         state.daily_block = index
     if daily or state.killed:
@@ -333,7 +435,10 @@ def _limits(market: Market, state: Account, index: int, close: float, previous: 
 
 
 def run(
-    market: Market, flags: Sequence[Signal], seed: int, liquidate: bool,
+    market: Market,
+    flags: Sequence[Signal],
+    seed: int,
+    liquidate: bool,
 ) -> Result:
     """Execute open orders, intraday brackets, and close decisions in causal order."""
     capital = market.risk.starting_capital
@@ -341,7 +446,7 @@ def run(
     values: list[float] = []
     prior = False
     same_close = market.risk.execution.entry_fill == "same_bar_close"
-    bars = market.bars[market.offset:]
+    bars = market.bars[market.offset :]
     for index, bar in enumerate(bars):
         terminal = liquidate and index == len(bars) - 1
         next_enter, leave = flags[index - 1] if index else (False, False)
@@ -351,25 +456,49 @@ def run(
             state.fresh_required = False
         existing = bool(state.lots)
         _open_orders(market, state, index, bar, leave)
-        if not same_close and enter and not (leave and existing) and _allowed(market, state, index, fresh):
+        if (
+            not same_close
+            and enter
+            and not (leave and existing)
+            and _allowed(market, state, index, fresh)
+        ):
             lot = _enter(market, state, index, index - 1, bar.open)
             if lot is not None:
                 _bracket(market, state, lot, index, bar, gap=True)
         _close_orders(market, state, index, bar)
-        _limits(market, state, index, bar.close, values[-1] * capital if values else capital)
+        _limits(
+            market, state, index, bar.close, values[-1] * capital if values else capital
+        )
         if terminal:
             for lot in state.lots[:]:
                 _exit(market, state, lot, index, bar.close, "end of data")
-        if same_close and not terminal and enter and not flags[index][1] and _allowed(market, state, index, fresh):
+        if (
+            same_close
+            and not terminal
+            and enter
+            and not flags[index][1]
+            and _allowed(market, state, index, fresh)
+        ):
             _enter(market, state, index, index, bar.close)
         values.append(max(0, _mark(state, bar.close, market.side)) / capital)
         prior = enter
     trades = state.trades
     metric_path = [1.0, *values] if same_close else values
     notes = (
-        (f"{state.skipped_levels} entry signals lacked an in-range stop or target with available history.",
-         state.skipped_levels > 0),
-        ("At some entries, trailing activation was farther away than the first profit target.", state.late_trail),
+        (
+            f"{state.skipped_levels} entry signals lacked an in-range stop or target with available history.",
+            state.skipped_levels > 0,
+        ),
+        (
+            "At some entries, trailing activation was farther away than the first profit target.",
+            state.late_trail,
+        ),
     )
-    return Result(tuple(values), tuple(trades), summarize(metric_path, [trade.net_return for trade in trades]),
-                  seed, state.warnings, tuple(note for note, present in notes if present))
+    return Result(
+        tuple(values),
+        tuple(trades),
+        summarize(metric_path, [trade.net_return for trade in trades]),
+        seed,
+        state.warnings,
+        tuple(note for note, present in notes if present),
+    )

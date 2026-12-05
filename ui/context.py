@@ -36,28 +36,41 @@ def _nse_routes(disabled: bool) -> APIRouter:
 
     @router.get("/market-context/nse", include_in_schema=False)
     def explorer() -> FileResponse:
-        return FileResponse(Path(__file__).with_name("nse.html"), media_type="text/html")
+        return FileResponse(
+            Path(__file__).with_name("nse.html"), media_type="text/html"
+        )
 
     @router.get("/api/nse/{server}/tools")
     def catalog(server: Server) -> tuple[dict[str, Any], ...]:
         if disabled:
-            raise HTTPException(503, "Live NSE providers are disabled in this deployment")
+            raise HTTPException(
+                503, "Live NSE providers are disabled in this deployment"
+            )
         try:
             return tool_catalog(server)
         except (OSError, ValueError) as error:
-            raise HTTPException(502, "NSE tool catalog is temporarily unavailable") from error
+            raise HTTPException(
+                502, "NSE tool catalog is temporarily unavailable"
+            ) from error
 
     @router.post("/api/nse/{server}/tools/{name}")
     def query(server: Server, name: str, request: NSEQuery) -> dict[str, Any]:
         if disabled:
-            raise HTTPException(503, "Live NSE providers are disabled in this deployment")
+            raise HTTPException(
+                503, "Live NSE providers are disabled in this deployment"
+            )
         try:
             data = run_tool(server, name, request.arguments)
         except OSError as error:
             raise HTTPException(502, "NSE data is temporarily unavailable") from error
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
-        return {"source": server, "tool": name, "retrieved_at": datetime.now(timezone.utc), "result": data}
+        return {
+            "source": server,
+            "tool": name,
+            "retrieved_at": datetime.now(timezone.utc),
+            "result": data,
+        }
 
     return router
 
@@ -69,17 +82,25 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
 
     @router.get("/market-context", include_in_schema=False)
     def page() -> FileResponse:
-        return FileResponse(Path(__file__).with_name("context.html"), media_type="text/html")
+        return FileResponse(
+            Path(__file__).with_name("context.html"), media_type="text/html"
+        )
 
     @router.get("/market-context/plotly.js", include_in_schema=False)
     def chart_script() -> Response:
         get_plotlyjs = import_module("plotly.offline").get_plotlyjs
-        return Response(get_plotlyjs(), media_type="text/javascript",
-                        headers={"Cache-Control": "public, max-age=86400"})
+        return Response(
+            get_plotlyjs(),
+            media_type="text/javascript",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @router.get("/api/market-context")
-    def brief(as_of: datetime | None = None, expiry: date | None = None,
-              synthetic: bool = False) -> dict[str, Any]:
+    def brief(
+        as_of: datetime | None = None,
+        expiry: date | None = None,
+        synthetic: bool = False,
+    ) -> dict[str, Any]:
         cutoff = as_of if as_of is not None else datetime.now(timezone.utc)
         try:
             inputs = ContextStore(storage).as_of(cutoff, synthetic=synthetic)
@@ -91,7 +112,9 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
     def hypothesis(item: ContextHypothesis) -> dict[str, Any]:
         try:
             with DeskJournal(storage) as journal:
-                return asdict(journal.record(item.session, item.asset, item.question, item.due))
+                return asdict(
+                    journal.record(item.session, item.asset, item.question, item.due)
+                )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 

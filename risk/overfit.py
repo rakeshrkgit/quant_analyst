@@ -32,7 +32,9 @@ class Overfit:
     reasons: tuple[str, ...]
 
 
-def _performance_flags(metrics: Metrics, evidence: Evidence) -> tuple[tuple[bool, int, str], ...]:
+def _performance_flags(
+    metrics: Metrics, evidence: Evidence
+) -> tuple[tuple[bool, int, str], ...]:
     factor = metrics.profit_factor
     outlier = factor >= 3 if factor is not None else metrics.win_rate > 0
     oos = evidence.oos
@@ -58,11 +60,15 @@ def assess_overfit(metrics: Metrics, evidence: Evidence) -> Overfit:
         (evidence.survivorship, 15, "Survivorship bias from current constituents"),
         (evidence.contaminated, 40, OOS_CONTAMINATED),
     )
-    return Overfit(min(100, sum(weight for present, weight, _ in flags if present)),
-                   tuple(reason for present, _, reason in flags if present))
+    return Overfit(
+        min(100, sum(weight for present, weight, _ in flags if present)),
+        tuple(reason for present, _, reason in flags if present),
+    )
 
 
-def research_grade(metrics: Metrics, assessment: Overfit, *, passes_validation: bool) -> str:
+def research_grade(
+    metrics: Metrics, assessment: Overfit, *, passes_validation: bool
+) -> str:
     """Withhold a grade on sparse evidence and require both gates for a pass."""
     if metrics.trade_count < MINIMUM_TRADES:
         return "insufficient evidence"

@@ -27,8 +27,10 @@ class Metrics:
 
 def daily_returns(equity: Sequence[float]) -> list[float]:
     """Compute one-period portfolio returns; insolvency is absorbing."""
-    return [current / previous - 1 if previous > 0 else 0.0
-            for previous, current in zip(equity, equity[1:])]
+    return [
+        current / previous - 1 if previous > 0 else 0.0
+        for previous, current in zip(equity, equity[1:])
+    ]
 
 
 def drawdowns(equity: Sequence[float]) -> list[float]:
@@ -52,10 +54,19 @@ def summarize(equity: Sequence[float], trades: Sequence[float]) -> Metrics:
     cagr = (1 + total) ** (1 / years) - 1 if years else 0.0
     drawdown = max(drawdowns(equity), default=0.0)
     win_rate, profit_factor = _trade_metrics(trades)
-    return Metrics(cagr, total, avg * SESSIONS_PER_YEAR, win_rate, profit_factor,
-                   _ratio(avg, volatility), _ratio(avg, downside), drawdown,
-                   cagr / drawdown if drawdown else None,
-                   fmean(trades) if trades else 0.0, len(trades))
+    return Metrics(
+        cagr,
+        total,
+        avg * SESSIONS_PER_YEAR,
+        win_rate,
+        profit_factor,
+        _ratio(avg, volatility),
+        _ratio(avg, downside),
+        drawdown,
+        cagr / drawdown if drawdown else None,
+        fmean(trades) if trades else 0.0,
+        len(trades),
+    )
 
 
 def _ratio(mean: float, deviation: float) -> float:
@@ -65,4 +76,6 @@ def _ratio(mean: float, deviation: float) -> float:
 def _trade_metrics(trades: Sequence[float]) -> tuple[float, float | None]:
     wins = [item for item in trades if item > 0]
     losses = -sum(min(item, 0) for item in trades)
-    return len(wins) / len(trades) if trades else 0.0, sum(wins) / losses if losses else None
+    return len(wins) / len(trades) if trades else 0.0, sum(
+        wins
+    ) / losses if losses else None

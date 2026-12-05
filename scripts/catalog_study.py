@@ -46,9 +46,13 @@ def assess(row: dict[str, str], daily: Daily, end: int) -> Metrics:
     if row["strategy_family"] == "Options-Inspired":
         raise Unsupported("Historical option-chain IV/skew unavailable")
     if row["timeframe"] != "1D":
-        raise Unsupported(f"Historical {row['timeframe']} bars unavailable in the daily dataset")
+        raise Unsupported(
+            f"Historical {row['timeframe']} bars unavailable in the daily dataset"
+        )
     if row["strategy_family"] == "Volume Profile":
-        raise Unsupported("Only daily total volume available, volume-at-price unavailable")
+        raise Unsupported(
+            "Only daily total volume available, volume-at-price unavailable"
+        )
     parts = ENTRY.fullmatch(row["entry_rule"])
     _, profile, _ = row["strategy_name"].split(" / ")
     if parts is None or profile not in HOLD:
@@ -68,11 +72,28 @@ def _evaluate(rows: Sequence[dict[str, str]], daily: Daily, end: int) -> list[Ou
     for row in rows:
         try:
             metrics = assess(row, daily, end)
-            item = Outcome(row, daily.market.asset, metrics, "ran" if metrics.trade_count else "zero_trades")
+            item = Outcome(
+                row,
+                daily.market.asset,
+                metrics,
+                "ran" if metrics.trade_count else "zero_trades",
+            )
         except Unsupported as error:
             item = Outcome(row, daily.market.asset, None, "blocked", str(error))
-        except (ValueError, TypeError, AttributeError, ZeroDivisionError, OverflowError) as error:
-            item = Outcome(row, daily.market.asset, None, "error", f"{type(error).__name__}: {error}")
+        except (
+            ValueError,
+            TypeError,
+            AttributeError,
+            ZeroDivisionError,
+            OverflowError,
+        ) as error:
+            item = Outcome(
+                row,
+                daily.market.asset,
+                None,
+                "error",
+                f"{type(error).__name__}: {error}",
+            )
         outcomes.append(item)
     return outcomes
 
@@ -80,16 +101,44 @@ def _evaluate(rows: Sequence[dict[str, str]], daily: Daily, end: int) -> list[Ou
 def _write_csv(output: Path, outcomes: Sequence[Outcome]) -> None:
     with (output / "results.csv").open("w", encoding="utf-8", newline="") as handle:
         csv = writer(handle)
-        columns = ("strategy_id", "strategy_name", "strategy_family", "market_bias", "timeframe")
-        csv.writerow((*columns, "asset", "status", "reason", "cagr", "sharpe", "max_drawdown", "trades"))
+        columns = (
+            "strategy_id",
+            "strategy_name",
+            "strategy_family",
+            "market_bias",
+            "timeframe",
+        )
+        csv.writerow(
+            (
+                *columns,
+                "asset",
+                "status",
+                "reason",
+                "cagr",
+                "sharpe",
+                "max_drawdown",
+                "trades",
+            )
+        )
         for item in outcomes:
             m = item.metrics
-            values = (m.cagr, m.sharpe, m.max_drawdown, m.trade_count) if m else ("",) * 4
-            csv.writerow((*[item.rule[column] for column in columns], item.asset, item.status,
-                          item.reason, *values))
+            values = (
+                (m.cagr, m.sharpe, m.max_drawdown, m.trade_count) if m else ("",) * 4
+            )
+            csv.writerow(
+                (
+                    *[item.rule[column] for column in columns],
+                    item.asset,
+                    item.status,
+                    item.reason,
+                    *values,
+                )
+            )
 
 
-def _rank(outcomes: Sequence[Outcome]) -> list[tuple[float, str, str, float, float, int]]:
+def _rank(
+    outcomes: Sequence[Outcome],
+) -> list[tuple[float, str, str, float, float, int]]:
     by_id: dict[str, list[Outcome]] = defaultdict(list)
     for item in outcomes:
         by_id[item.rule["strategy_id"]].append(item)
@@ -98,14 +147,25 @@ def _rank(outcomes: Sequence[Outcome]) -> list[tuple[float, str, str, float, flo
         metrics = [item.metrics for item in group if item.metrics is not None]
         if len(metrics) != len(UNIVERSE) or median(m.trade_count for m in metrics) < 30:
             continue
-        ranked.append((median(m.sharpe for m in metrics), identifier, group[0].rule["strategy_name"],
-                       median(m.cagr for m in metrics), median(m.max_drawdown for m in metrics),
-                       sum(m.cagr > 0 for m in metrics)))
+        ranked.append(
+            (
+                median(m.sharpe for m in metrics),
+                identifier,
+                group[0].rule["strategy_name"],
+                median(m.cagr for m in metrics),
+                median(m.max_drawdown for m in metrics),
+                sum(m.cagr > 0 for m in metrics),
+            )
+        )
     return sorted(ranked, reverse=True)
 
 
 def _report(
-    output: Path, outcomes: Sequence[Outcome], market: MarketData, end: int, benchmark: float,
+    output: Path,
+    outcomes: Sequence[Outcome],
+    market: MarketData,
+    end: int,
+    benchmark: float,
 ) -> Path:
     dates = market.dates
     counts = Counter(item.status for item in outcomes)
@@ -116,22 +176,36 @@ def _report(
         for sharpe, identifier, name, cagr, dd, positive in ranked[:10]
     ]
     lines = [
-        "---", "type: Research Report", "title: Strategy catalog coverage and development screen", "---",
-        "# Strategy Catalog Coverage and Development Screen", "", NOTICE, "",
+        "---",
+        "type: Research Report",
+        "title: Strategy catalog coverage and development screen",
+        "---",
+        "# Strategy Catalog Coverage and Development Screen",
+        "",
+        NOTICE,
+        "",
         *([f"**{SYNTHETIC_BANNER}**", ""] if market.synthetic else []),
         "Universe: " + ", ".join(UNIVERSE) + ".",
-        f"{market.provider}, {dates[0]} to {dates[-1]}. Development ends {dates[end-1]}.",
+        f"{market.provider}, {dates[0]} to {dates[-1]}. Development ends {dates[end - 1]}.",
         "Later sessions were excluded from ranking and no holdout was evaluated in this screen.",
-        f"Audit: {len(outcomes):,} pairs. " + "; ".join(f"{key}: {value:,}" for key, value in sorted(counts.items())),
+        f"Audit: {len(outcomes):,} pairs. "
+        + "; ".join(f"{key}: {value:,}" for key, value in sorted(counts.items())),
         f"Completed strategies: {len({x.rule['strategy_id'] for x in outcomes if x.metrics is not None}):,}.",
         f"Candidates meeting the median 30-trade screen: {len(ranked):,}. "
         f"Median buy-and-hold CAGR on the same development dates: {benchmark:.2%}.",
-        "", "## Development Ranking", "",
+        "",
+        "## Development Ranking",
+        "",
         "| ID | Rule | Median Sharpe | Median CAGR | Median drawdown | Positive stocks |",
-        "|---|---|---:|---:|---:|---:|", *table,
-        "", "## Coverage Gaps", "",
+        "|---|---|---:|---:|---:|---:|",
+        *table,
+        "",
+        "## Coverage Gaps",
+        "",
         *(f"- {reason}: {count:,} pairs" for reason, count in reasons.most_common()),
-        "", "## Execution Assumptions", "",
+        "",
+        "## Execution Assumptions",
+        "",
         "Next-open entries and scheduled exits. Daily bracket checks use the opening price after gaps "
         "and assume stop first if both prices touch. Fees and slippage total 10 bps per fill. "
         "Long exposure is 100%, short exposure is 50%, and the adjusted-price tick proxy is INR 0.05.",
@@ -143,7 +217,8 @@ def _report(
         "Chart patterns use strict confirmed price pivots. Where the catalog omits a pivot window, "
         "the primary pattern uses three bars on either side. Harmonic and Elliott rules are "
         "mechanical tests of catalog ratios and confirmed swing sequences.",
-        "", "[All per-stock outcomes](results.csv)",
+        "",
+        "[All per-stock outcomes](results.csv)",
     ]
     path = output / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -152,19 +227,31 @@ def _report(
 
 def _panel(end: date, offline: bool) -> list[MarketData]:
     if offline:
-        return _common([synthetic_market(asset, end - date.resolution, 520, 42 + i)
-                        for i, asset in enumerate(UNIVERSE)])
+        return _common(
+            [
+                synthetic_market(asset, end - date.resolution, 520, 42 + i)
+                for i, asset in enumerate(UNIVERSE)
+            ]
+        )
     provider = YahooProvider()
-    return _common([provider.fetch_range(asset, date(2007, 9, 17), end) for asset in UNIVERSE])
+    return _common(
+        [provider.fetch_range(asset, date(2007, 9, 17), end) for asset in UNIVERSE]
+    )
 
 
 def main() -> None:
     """Load a common daily panel and account for every catalog pair."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, default=CATALOG)
-    parser.add_argument("--end-date", type=date.fromisoformat, default=date(2026, 11, 28))
+    parser.add_argument(
+        "--end-date", type=date.fromisoformat, default=date(2026, 11, 28)
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT / "catalog-study")
-    parser.add_argument("--offline", action="store_true", help="Audit execution on labeled synthetic prices.")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Audit execution on labeled synthetic prices.",
+    )
     args = parser.parse_args()
     with args.catalog.open(encoding="utf-8", newline="") as handle:
         rows = list(DictReader(handle))
@@ -176,18 +263,31 @@ def main() -> None:
     outcomes, benchmarks = [], []
     for market in panel:
         outcomes.extend(_evaluate(rows, Daily(market), end))
-        benchmarks.append(execute_reversals(market.bars[:end], [1] + [0] * (end - 1)).metrics.cagr)
+        benchmarks.append(
+            execute_reversals(market.bars[:end], [1] + [0] * (end - 1)).metrics.cagr
+        )
         print(f"{market.asset}: assessed {len(rows)} catalog rows", flush=True)
     args.output.mkdir(parents=True, exist_ok=True)
-    snapshot = sha256(repr([(market.asset, market.dates[:end], market.bars[:end]) for market in panel]).encode()).hexdigest()
+    snapshot = sha256(
+        repr(
+            [(market.asset, market.dates[:end], market.bars[:end]) for market in panel]
+        ).encode()
+    ).hexdigest()
     with connect(research_storage()) as db:
         init_ledger(db)
         with db:
-            db.executemany("INSERT INTO trials (lineage, variant) VALUES (?, ?)", [
-                (f"catalog-screen-v1:{item.asset}" + (":synthetic" if args.offline else ""),
-                 f"{snapshot}:{item.rule['strategy_id']}")
-                for item in outcomes if item.metrics is not None
-            ])
+            db.executemany(
+                "INSERT INTO trials (lineage, variant) VALUES (?, ?)",
+                [
+                    (
+                        f"catalog-screen-v1:{item.asset}"
+                        + (":synthetic" if args.offline else ""),
+                        f"{snapshot}:{item.rule['strategy_id']}",
+                    )
+                    for item in outcomes
+                    if item.metrics is not None
+                ],
+            )
     _write_csv(args.output, outcomes)
     print(_report(args.output, outcomes, panel[0], end, median(benchmarks)).resolve())
 

@@ -23,16 +23,45 @@ def main() -> None:
     """Run the default strategy or the engineered evidence-sparsity fixture."""
     parser = ArgumentParser(description=__doc__)
     ideas = parser.add_mutually_exclusive_group()
-    ideas.add_argument("--idea", default=DEFAULT_IDEA, help="Supported plain-English strategy idea.")
-    ideas.add_argument("--bad", action="store_true", help="Run the deliberately overfit fixture.")
-    parser.add_argument("--offline", action="store_true", help="Use only a local cache or synthetic input.")
-    parser.add_argument("--years", type=int, choices=(10, 20), help="Require real daily Yahoo Finance data.")
-    parser.add_argument("--end-date", type=date.fromisoformat, help="Exclusive end for --years (YYYY-MM-DD).")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Report and ledger directory.")
-    parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Adjusted-price cache directory.")
+    ideas.add_argument(
+        "--idea", default=DEFAULT_IDEA, help="Supported plain-English strategy idea."
+    )
+    ideas.add_argument(
+        "--bad", action="store_true", help="Run the deliberately overfit fixture."
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use only a local cache or synthetic input.",
+    )
+    parser.add_argument(
+        "--years",
+        type=int,
+        choices=(10, 20),
+        help="Require real daily Yahoo Finance data.",
+    )
+    parser.add_argument(
+        "--end-date",
+        type=date.fromisoformat,
+        help="Exclusive end for --years (YYYY-MM-DD).",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+        help="Report and ledger directory.",
+    )
+    parser.add_argument(
+        "--cache",
+        type=Path,
+        default=DEFAULT_CACHE,
+        help="Adjusted-price cache directory.",
+    )
     args = parser.parse_args()
     if args.years and (args.offline or args.bad):
-        parser.error("--years requires online market data and cannot be combined with --offline or --bad")
+        parser.error(
+            "--years requires online market data and cannot be combined with --offline or --bad"
+        )
     if args.end_date and not args.years:
         parser.error("--end-date requires --years")
     market = None
@@ -54,16 +83,27 @@ def main() -> None:
             start = date(end.year - args.years, end.month, day)
             market = YahooProvider().fetch_range(parse_idea(idea).asset, start, end)
         result, paths = research_and_export(
-            idea, output, offline=args.offline, cache=args.cache, market=market, storage=storage,
+            idea,
+            output,
+            offline=args.offline,
+            cache=args.cache,
+            market=market,
+            storage=storage,
         )
     except ValueError as error:
         parser.error(str(error))
     print(NOTICE)
     if result.market.synthetic:
         print(SYNTHETIC_BANNER)
-    label = "Likely Overfit" if result.overfit.score >= HIGH_RISK_SCORE else "Overfit assessment"
+    label = (
+        "Likely Overfit"
+        if result.overfit.score >= HIGH_RISK_SCORE
+        else "Overfit assessment"
+    )
     metrics = result.development.metrics
-    print(f"{result.grade} | {result.benchmarks.verdict} | {metrics.trade_count} development trades")
+    print(
+        f"{result.grade} | {result.benchmarks.verdict} | {metrics.trade_count} development trades"
+    )
     print(f"{label}: {result.overfit.score}/100 | seed {result.development.seed}")
     for path in (paths.markdown, paths.html, paths.pdf):
         print(path.resolve())

@@ -34,3 +34,9 @@ title: Research analyst tasks
 - [x] While dashboard JavaScript initializes, the symbol form shall prevent premature submission. When the theme changes, rendered dashboard charts shall update their background and text colors in place.
 - [x] When research results open on a narrow screen, the heading shall scroll below the sticky navigation.
 - [x] REQ-025. Reproduce the managed sensitivity failure at the long percentage-stop cap, validate generated candidates before recording trials, and verify valid short and ATR boundary candidates still run.
+- [x] Establish a green, enforced Ruff format baseline.
+- [ ] Add boundary and failure-path regressions where the current suite lacks them.
+- [ ] Enable clean lint families and check boundary typing.
+- [ ] Run reproducible dependency, source, secret and container scans.
+- [ ] Classify tests and retain JUnit and coverage evidence from CI.
+- [ ] Pin CI actions and the container base, and verify Docker context exclusions.

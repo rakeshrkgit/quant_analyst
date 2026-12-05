@@ -7,8 +7,8 @@ title: Build state
 - Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
 - Status — COMPLETE, phase 11.
-- Last completed task — validate generated stop-sensitivity strategies before logging or running them. A valid 90% long stop now completes with its 72% comparator and submitted holdout. Valid capped short and ATR candidates still run.
-- Next task — none scheduled under the one-task audit.
+- Last completed task — establish and enforce the Ruff formatting baseline.
+- Next task — add boundary and failure-path regressions where the current suite lacks them.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py --offline` writes Markdown, HTML and PDF. Use `python demo.py --bad` for the engineered overfit fixture.

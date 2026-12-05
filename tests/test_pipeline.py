@@ -14,26 +14,39 @@ from validation.windows import run_period
 END = date(2025, 12, 31)
 
 
-@pytest.mark.parametrize(("side", "kind", "value", "expected"), [
-    ("Buy", "percent", 90, [72, 90]),
-    ("Short", "percent", 90, [72, 90, 100]),
-    ("Buy", "atr", 90, [72, 90, 100]),
-    ("Buy", "percent", 2, [1.6, 2, 2.4]),
-])
+@pytest.mark.parametrize(
+    ("side", "kind", "value", "expected"),
+    [
+        ("Buy", "percent", 90, [72, 90]),
+        ("Short", "percent", 90, [72, 90, 100]),
+        ("Buy", "atr", 90, [72, 90, 100]),
+        ("Buy", "percent", 2, [1.6, 2, 2.4]),
+    ],
+)
 def test_stop_sensitivity_evaluates_only_valid_candidates(
-    side: str, kind: Literal["percent", "atr"], value: int, expected: list[float],
+    side: str,
+    kind: Literal["percent", "atr"],
+    value: int,
+    expected: list[float],
 ) -> None:
     """Check the grid, actual trial count and submitted holdout at the stop boundary."""
     market = synthetic_market("NIFTY", END, 40, seed=42)
     risk = Risk(stop=Distance(kind=kind, value=value), max_hold=3, sensitivity=True)
-    result = run_research(f"{side} NIFTY when close > 0; exit when close < 0",
-                          market, Path(":memory:"), risk_settings=risk)
+    result = run_research(
+        f"{side} NIFTY when close > 0; exit when close < 0",
+        market,
+        Path(":memory:"),
+        risk_settings=risk,
+    )
 
     assert [distance for distance, _ in result.stop_grid] == pytest.approx(expected)
     assert result.attempt_count == result.variant_count == len(expected) + 1
     assert result.development_end == 28
     assert not result.holdout.contaminated and not result.holdout.reused
-    assert result.holdout.metrics == run_period(result.strategy, market.bars, 28, 40, seed=42).metrics
+    assert (
+        result.holdout.metrics
+        == run_period(result.strategy, market.bars, 28, 40, seed=42).metrics
+    )
 
 
 def test_entire_engine_studies_development_and_reuses_holdout(tmp_path: Path) -> None:
@@ -54,7 +67,9 @@ def test_entire_engine_studies_development_and_reuses_holdout(tmp_path: Path) ->
 
     repeat = run_research("EMA50 > EMA200", market, db)
     assert repeat.holdout.reused and repeat.holdout.metrics == first.holdout.metrics
-    changed = run_research("Buy NIFTY when close > 150; exit when close < 150", market, db)
+    changed = run_research(
+        "Buy NIFTY when close > 150; exit when close < 150", market, db
+    )
     assert changed.holdout.contaminated and changed.holdout.metrics is None
     assert "OOS CONTAMINATED" in changed.overfit.reasons
 
@@ -65,17 +80,24 @@ def test_rejects_asset_mismatch_and_invalid_rules(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="asset"):
         run_research("Short INFY.NS when close > 10; exit when close < 10", market, db)
     with pytest.raises(ValueError, match="contradictory"):
-        run_research("Buy NIFTY when RSI > 70 AND RSI < 30; exit when RSI < 50", market, db)
+        run_research(
+            "Buy NIFTY when RSI > 70 AND RSI < 30; exit when RSI < 50", market, db
+        )
 
 
 def test_changing_report_directory_does_not_reset_holdout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     storage = tmp_path / "protected.sqlite3"
     monkeypatch.setenv("QUANT_RESEARCH_DB", str(storage))
     market = synthetic_market("NIFTY", END, 40, seed=42)
-    first, paths1 = service.research_and_export("EMA50 > EMA200", tmp_path / "first", market=market)
-    second, paths2 = service.research_and_export("EMA50 > EMA200", tmp_path / "second", market=market)
+    first, paths1 = service.research_and_export(
+        "EMA50 > EMA200", tmp_path / "first", market=market
+    )
+    second, paths2 = service.research_and_export(
+        "EMA50 > EMA200", tmp_path / "second", market=market
+    )
     assert paths1.pdf != paths2.pdf
     assert second.run_id > first.run_id
     assert not first.holdout.reused and second.holdout.reused

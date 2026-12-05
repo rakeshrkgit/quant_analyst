@@ -194,6 +194,7 @@ See [architecture](ARCHITECTURE.md), [requirements](REQUIREMENTS.md), [model and
 
 ```powershell
 & $python -m ruff check .
+& $python -m ruff format --check .
 & $python -m mypy .
 & $python -m coverage run -m pytest
 & $python -m coverage combine

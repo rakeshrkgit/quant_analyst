@@ -169,7 +169,7 @@ Output: `{"valid": false, "reason": "contradictory conditions"}`
 Converts the DSL into executable Python.
 
 ```python
-entry_signal = (df["EMA50"] < df["EMA200"])
+entry_signal = df["EMA50"] < df["EMA200"]
 ```
 
 Generated code runs in a restricted sandbox: an operation whitelist, no imports, no file or network access, no arbitrary `eval`.

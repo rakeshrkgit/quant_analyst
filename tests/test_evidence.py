@@ -16,8 +16,14 @@ def test_final_submission_maps_every_requirement_and_milestone() -> None:
         assert (evidence / target).is_file(), target
     for phase in range(1, 10):
         assert (evidence / f"phase-{phase:02}.md").is_file()
-        assert (evidence / f"phase-{phase:02}-checks.txt").read_text(encoding="utf-8").strip()
-    outcomes = loads((evidence / "phase-09-fixtures.json").read_text(encoding="utf-8"))["outcomes"]
+        assert (
+            (evidence / f"phase-{phase:02}-checks.txt")
+            .read_text(encoding="utf-8")
+            .strip()
+        )
+    outcomes = loads((evidence / "phase-09-fixtures.json").read_text(encoding="utf-8"))[
+        "outcomes"
+    ]
     assert {row["key"]: row["status"] for row in outcomes} == {
         fixture.key: fixture.expected for fixture in load_fixtures()
     }

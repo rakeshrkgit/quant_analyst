@@ -17,9 +17,19 @@ StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CA
 Operand = str | float
 ENTRY = "ema50 > ema200"
 EXIT = "ema50 < ema200"
-_IDEA = re.compile(r"(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when\s*:?\s*(.+)", re.S)
-OPERATORS = {"<": "Is below", ">": "Is above", "<=": "Is at or below", ">=": "Is at or above",
-             "==": "Equals", "crosses above": "Crosses above", "crosses below": "Crosses below"}
+_IDEA = re.compile(
+    r"(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when\s*:?\s*(.+)",
+    re.S,
+)
+OPERATORS = {
+    "<": "Is below",
+    ">": "Is above",
+    "<=": "Is at or below",
+    ">=": "Is at or above",
+    "==": "Equals",
+    "crosses above": "Crosses above",
+    "crosses below": "Crosses below",
+}
 
 
 class Parameters(BaseModel):
@@ -72,8 +82,11 @@ class Validation:
 
 
 def _conditions(text: str) -> tuple[str, ...]:
-    return tuple(_natural_condition(part.strip()) for part in re.split(r"\s+and\s+|[\n,]+", text)
-                 if part.strip())
+    return tuple(
+        _natural_condition(part.strip())
+        for part in re.split(r"\s+and\s+|[\n,]+", text)
+        if part.strip()
+    )
 
 
 def _natural_condition(part: str) -> str:
@@ -94,15 +107,22 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
     if shorthand:
         left, operator, right = shorthand.groups()
         opposite = "<" if operator == ">" else ">"
-        return Strategy(asset=asset_override or "NIFTY", entry_conditions=(f"{left} {operator} {right}",),
-                        exit_conditions=(f"{left} {opposite} {right}",))
+        return Strategy(
+            asset=asset_override or "NIFTY",
+            entry_conditions=(f"{left} {operator} {right}",),
+            exit_conditions=(f"{left} {opposite} {right}",),
+        )
     match = _IDEA.fullmatch(text)
     if match is None:
-        raise ValueError("Expected a supported entry such as 'Buy NIFTY when RSI < 30; exit when RSI > 65'. "
-                         "Use the Strategy Builder to select rules.")
+        raise ValueError(
+            "Expected a supported entry such as 'Buy NIFTY when RSI < 30; exit when RSI > 65'. "
+            "Use the Strategy Builder to select rules."
+        )
     verb, asset, option, conditions = match.groups()
     if asset_override is not None and asset.upper() != asset_override:
-        raise ValueError(f"The idea names {asset.upper()}, but the scrip field selects {asset_override}")
+        raise ValueError(
+            f"The idea names {asset.upper()}, but the scrip field selects {asset_override}"
+        )
     kind: StrategyType = "SHORT_EQUITY" if verb == "short" else "LONG_EQUITY"
     if option:
         if verb == "short":
@@ -117,9 +137,14 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
         exits = (ENTRY,)
     else:
         raise ValueError("Specify an exit with 'exit when'")
-    return Strategy(asset=asset.upper(), strategy_type=kind,
-                    entry_conditions=entries, exit_conditions=exits,
-                    entry_alternatives=tuple(entry_alternatives), exit_alternatives=tuple(exit_alternatives))
+    return Strategy(
+        asset=asset.upper(),
+        strategy_type=kind,
+        entry_conditions=entries,
+        exit_conditions=exits,
+        entry_alternatives=tuple(entry_alternatives),
+        exit_alternatives=tuple(exit_alternatives),
+    )
 
 
 def _operand(text: str) -> Operand:
@@ -137,32 +162,59 @@ def _operand(text: str) -> Operand:
         value = float(text)
         if isfinite(value):
             return value
-    choices = [token.format(id=item.id, period=item.parameters[0].default if item.parameters else 1)
-               for item in REGISTRY.values() for token in item.lines.values()]
-    suggestion = get_close_matches(base, choices, n=1, cutoff=.65)
-    raise ValueError(f"Found unknown operand: {text}" + (f". Did you mean {suggestion[0]}?" if suggestion else ""))
+    choices = [
+        token.format(
+            id=item.id, period=item.parameters[0].default if item.parameters else 1
+        )
+        for item in REGISTRY.values()
+        for token in item.lines.values()
+    ]
+    suggestion = get_close_matches(base, choices, n=1, cutoff=0.65)
+    raise ValueError(
+        f"Found unknown operand: {text}"
+        + (f". Did you mean {suggestion[0]}?" if suggestion else "")
+    )
 
 
 def parse_comparison(condition: str) -> Comparison:
     """Parse an allowlisted binary comparison with no arbitrary expressions."""
-    phrase = re.fullmatch(r"\s*([\w]+) is (rising for|falling for|highest in|lowest in) (\d+) bars?\s*",
-                          condition.lower())
+    phrase = re.fullmatch(
+        r"\s*([\w]+) is (rising for|falling for|highest in|lowest in) (\d+) bars?\s*",
+        condition.lower(),
+    )
     if phrase:
         name, operation, count = phrase.groups()
-        kind = {"rising for":"rising","falling for":"falling","highest in":"high","lowest in":"low"}[operation]
+        kind = {
+            "rising for": "rising",
+            "falling for": "falling",
+            "highest in": "high",
+            "lowest in": "low",
+        }[operation]
         transformed = _operand(f"{name}__{kind}_{count}")
-        return (Comparison(transformed, "==", 1.0) if kind in {"rising","falling"}
-                else Comparison(_operand(name), "==", transformed))
-    operators = "|".join(re.escape(value) for value in sorted(OPERATORS, key=len, reverse=True))
-    match = re.fullmatch(rf"\s*([\w.-]+)\s*({operators}|within \d+(?:\.\d+)?% of)\s*([\w.-]+)\s*",
-                         condition.lower())
+        return (
+            Comparison(transformed, "==", 1.0)
+            if kind in {"rising", "falling"}
+            else Comparison(_operand(name), "==", transformed)
+        )
+    operators = "|".join(
+        re.escape(value) for value in sorted(OPERATORS, key=len, reverse=True)
+    )
+    match = re.fullmatch(
+        rf"\s*([\w.-]+)\s*({operators}|within \d+(?:\.\d+)?% of)\s*([\w.-]+)\s*",
+        condition.lower(),
+    )
     if match is None:
         raise ValueError(f"Expected a supported comparison: {condition}")
     lhs, operation, rhs = match.groups()
-    if operation.startswith("within") and not 0 < float(operation.split()[1][:-1]) <= 100:
+    if (
+        operation.startswith("within")
+        and not 0 < float(operation.split()[1][:-1]) <= 100
+    ):
         raise ValueError("Use a distance greater than 0 and at most 100%")
     rule = Comparison(_operand(lhs), operation, _operand(rhs))
-    if operation.startswith("crosses") and not any(isinstance(value, str) for value in (rule.left, rule.right)):
+    if operation.startswith("crosses") and not any(
+        isinstance(value, str) for value in (rule.left, rule.right)
+    ):
         raise ValueError("A crossover needs at least one indicator")
     return rule
 
@@ -174,8 +226,14 @@ def _order_edges(rules: list[Comparison]) -> list[tuple[Operand, Operand, bool]]
             edges.append((rule.left, rule.right, rule.operator == "<"))
         if rule.operator in {">", ">=", "=="}:
             edges.append((rule.right, rule.left, rule.operator == ">"))
-    numbers = sorted({value for left, right, _ in edges for value in (left, right)
-                      if isinstance(value, float)})
+    numbers = sorted(
+        {
+            value
+            for left, right, _ in edges
+            for value in (left, right)
+            if isinstance(value, float)
+        }
+    )
     edges.extend((left, right, True) for left, right in pairwise(numbers))
     return edges
 
@@ -203,13 +261,18 @@ def _contradictory(rules: list[Comparison]) -> bool:
 def validate(strategy: Strategy) -> Validation:
     """Reject missing rules, invalid operands and impossible conjunctions."""
     if strategy.risk is not None and strategy.strategy_type.startswith("OPTIONS_"):
-        return Validation(False, "Risk management is available for long and short equity strategies")
+        return Validation(
+            False, "Risk management is available for long and short equity strategies"
+        )
     if strategy.risk is not None:
         error = strategy.risk.direction_error(strategy.strategy_type == "SHORT_EQUITY")
         if error:
             return Validation(False, error)
     if strategy.avoid_adverse_regime and strategy.strategy_type.startswith("OPTIONS_"):
-        return Validation(False, "The regime entry filter is available for long and short equity strategies")
+        return Validation(
+            False,
+            "The regime entry filter is available for long and short equity strategies",
+        )
     operands: set[str] = set()
     for label in ("entry", "exit"):
         groups = strategy.branches(label)
@@ -221,9 +284,13 @@ def validate(strategy: Strategy) -> Validation:
                 return outcome
             for condition in group:
                 rule = parse_comparison(condition)
-                operands.update(item for item in (rule.left, rule.right) if isinstance(item, str))
+                operands.update(
+                    item for item in (rule.left, rule.right) if isinstance(item, str)
+                )
     if len(operands) > 24:
-        return Validation(False, "Use at most 24 distinct indicator outputs or transforms")
+        return Validation(
+            False, "Use at most 24 distinct indicator outputs or transforms"
+        )
     parameters = strategy.parameters
     if parameters.costs_bps + parameters.slippage_bps >= 10_000:
         return Validation(False, "Total trading costs must be below 100%")
@@ -243,8 +310,11 @@ def _validate_group(group: tuple[str, ...], label: str) -> Validation:
 
 def vary_windows(strategy: Strategy, scale: float) -> Strategy:
     """Scale only explicit indicator lookbacks, leaving thresholds and costs stable."""
+
     def operand(value: Operand) -> str:
-        base, transform, length = operand_parts(value) if isinstance(value, str) else ("", None, None)
+        base, transform, length = (
+            operand_parts(value) if isinstance(value, str) else ("", None, None)
+        )
         indicator = resolve_indicator(base) if base else None
         if indicator is None:
             return value if isinstance(value, str) else format(Decimal(str(value)), "f")
@@ -260,9 +330,15 @@ def vary_windows(strategy: Strategy, scale: float) -> Strategy:
         rule = parse_comparison(text)
         return f"{operand(rule.left)} {rule.operator} {operand(rule.right)}"
 
-    return strategy.model_copy(update={
-        "entry_conditions": tuple(map(comparison, strategy.entry_conditions)),
-        "exit_conditions": tuple(map(comparison, strategy.exit_conditions)),
-        "entry_alternatives": tuple(tuple(map(comparison, branch)) for branch in strategy.entry_alternatives),
-        "exit_alternatives": tuple(tuple(map(comparison, branch)) for branch in strategy.exit_alternatives),
-    })
+    return strategy.model_copy(
+        update={
+            "entry_conditions": tuple(map(comparison, strategy.entry_conditions)),
+            "exit_conditions": tuple(map(comparison, strategy.exit_conditions)),
+            "entry_alternatives": tuple(
+                tuple(map(comparison, branch)) for branch in strategy.entry_alternatives
+            ),
+            "exit_alternatives": tuple(
+                tuple(map(comparison, branch)) for branch in strategy.exit_alternatives
+            ),
+        }
+    )

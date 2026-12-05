@@ -63,8 +63,12 @@ class Options(ObservationBase):
     @model_validator(mode="after")
     def validate_chain(self) -> Self:
         """Require one row per strike and an unexpired chain at observation session."""
-        if self.expiry < self.session or len({row.strike for row in self.strikes}) != len(self.strikes):
-            raise ValueError("Option chain requires distinct strikes and expiry on or after its session")
+        if self.expiry < self.session or len(
+            {row.strike for row in self.strikes}
+        ) != len(self.strikes):
+            raise ValueError(
+                "Option chain requires distinct strikes and expiry on or after its session"
+            )
         return self
 
 
@@ -91,9 +95,13 @@ class Breadth(ObservationBase):
     def validate_membership(self) -> Self:
         """Disallow backdating a future membership set."""
         if self.effective > self.session or not self.members:
-            raise ValueError("Breadth requires effective membership on the observation session")
+            raise ValueError(
+                "Breadth requires effective membership on the observation session"
+            )
         if self.universe == "NIFTY 100" and len(self.members) != 100:
-            raise ValueError("NIFTY 100 requires 100 member identifiers, with null for missing prices")
+            raise ValueError(
+                "NIFTY 100 requires 100 member identifiers, with null for missing prices"
+            )
         return self
 
 
@@ -109,7 +117,9 @@ class Prices(ObservationBase):
     def validate_closes(self) -> Self:
         """Require final session provenance to match the stored bars."""
         if len(self.closes) < 2 or max(self.closes) != self.session:
-            raise ValueError("Price series requires at least two closes ending on its session")
+            raise ValueError(
+                "Price series requires at least two closes ending on its session"
+            )
         return self
 
 
@@ -130,7 +140,9 @@ class ExchangeBreadth(ObservationBase):
         return self
 
 
-Observation = Annotated[Options | Flows | Breadth | Prices | ExchangeBreadth, Field(discriminator="kind")]
+Observation = Annotated[
+    Options | Flows | Breadth | Prices | ExchangeBreadth, Field(discriminator="kind")
+]
 _ARRAY = TypeAdapter(list[Observation])
 _RECORD = TypeAdapter(Observation)
 
@@ -151,7 +163,9 @@ class ContextStore:
                 id TEXT PRIMARY KEY, observed_at TEXT NOT NULL, synthetic INTEGER NOT NULL,
                 payload TEXT NOT NULL
             )""")
-            db.execute("CREATE INDEX IF NOT EXISTS context_as_of ON context_observations (synthetic, observed_at)")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS context_as_of ON context_observations (synthetic, observed_at)"
+            )
 
     def insert(self, observations: list[Observation]) -> int:
         """Insert observations atomically, ignoring identical duplicates."""
@@ -159,14 +173,20 @@ class ContextStore:
             for obs in observations:
                 payload = obs.model_dump_json()
                 key = sha256(payload.encode()).hexdigest()
-                db.execute("INSERT OR IGNORE INTO context_observations VALUES (?, ?, ?, ?)",
-                           (key, utc_key(obs.observed_at), obs.synthetic, payload))
+                db.execute(
+                    "INSERT OR IGNORE INTO context_observations VALUES (?, ?, ?, ?)",
+                    (key, utc_key(obs.observed_at), obs.synthetic, payload),
+                )
             return db.total_changes
 
     def as_of(self, cutoff: datetime, *, synthetic: bool = False) -> list[Observation]:
         """Load only observations available by the cutoff and in the chosen provenance mode."""
         with closing(connect(self.path, timeout=15)) as db:
-            return [_RECORD.validate_json(payload) for (payload,) in db.execute(
-                "SELECT payload FROM context_observations WHERE synthetic = ? AND observed_at <= ? "
-                "ORDER BY observed_at, id", (synthetic, utc_key(cutoff)),
-            )]
+            return [
+                _RECORD.validate_json(payload)
+                for (payload,) in db.execute(
+                    "SELECT payload FROM context_observations WHERE synthetic = ? AND observed_at <= ? "
+                    "ORDER BY observed_at, id",
+                    (synthetic, utc_key(cutoff)),
+                )
+            ]

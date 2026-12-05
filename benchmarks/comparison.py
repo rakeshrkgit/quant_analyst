@@ -49,7 +49,10 @@ class Benchmarks:
 
 
 def assess(
-    observed: Metrics, reference: Metrics, sharpe_percentile: float, cagr_percentile: float,
+    observed: Metrics,
+    reference: Metrics,
+    sharpe_percentile: float,
+    cagr_percentile: float,
 ) -> Assessment:
     """Require both comparable metrics and both empirical ranks to agree."""
     returns = observed.cagr - reference.cagr
@@ -64,10 +67,16 @@ def assess(
 
 
 def random_schedule(
-    durations: Sequence[int], sessions: int, rng: Random,
+    durations: Sequence[int],
+    sessions: int,
+    rng: Random,
 ) -> tuple[tuple[int, int], ...]:
     """Shuffle durations and sample an ordered fit over disjoint fill intervals."""
-    if sessions < 2 or any(duration < 0 for duration in durations) or durations.count(0) > 1:
+    if (
+        sessions < 2
+        or any(duration < 0 for duration in durations)
+        or durations.count(0) > 1
+    ):
         raise ValueError("Trade durations cannot fit in the sample")
     terminal = 0 in durations
     spans = [duration + 1 for duration in durations if duration]
@@ -90,7 +99,9 @@ def random_schedule(
     return tuple(schedule)
 
 
-def _flags(spans: Sequence[tuple[int, int]], sessions: int, options: bool) -> list[Signal]:
+def _flags(
+    spans: Sequence[tuple[int, int]], sessions: int, options: bool
+) -> list[Signal]:
     flags = [(False, False)] * sessions
     for start, end in spans:
         flags[start - 1] = (True, False)
@@ -99,7 +110,9 @@ def _flags(spans: Sequence[tuple[int, int]], sessions: int, options: bool) -> li
     return flags
 
 
-def _random_results(strategy: Strategy, bars: Sequence[Bar], observed: Result) -> list[Metrics]:
+def _random_results(
+    strategy: Strategy, bars: Sequence[Bar], observed: Result
+) -> list[Metrics]:
     rng = Random(observed.seed)
     if strategy.risk is not None:
         return _managed_random(strategy, bars, observed, rng)
@@ -112,14 +125,21 @@ def _random_results(strategy: Strategy, bars: Sequence[Bar], observed: Result) -
     for _ in range(2 * RANDOM_RUNS):
         schedule = random_schedule(durations, len(bars), rng)
         alternative = prepared.run(_flags(schedule, len(bars), options), observed.seed)
-        if sorted(trade.exit_bar - trade.entry_bar for trade in alternative.trades) == durations:
+        if (
+            sorted(trade.exit_bar - trade.entry_bar for trade in alternative.trades)
+            == durations
+        ):
             matched.append(alternative.metrics)
         if len(matched) == RANDOM_RUNS:
             return matched
-    raise ValueError("Could not sample enough matching paths with the same execution constraints")
+    raise ValueError(
+        "Could not sample enough matching paths with the same execution constraints"
+    )
 
 
-def _managed_random(strategy: Strategy, bars: Sequence[Bar], observed: Result, rng: Random) -> list[Metrics]:
+def _managed_random(
+    strategy: Strategy, bars: Sequence[Bar], observed: Result, rng: Random
+) -> list[Metrics]:
     from backtest.managed import prepare, run
 
     assert strategy.risk is not None
@@ -147,15 +167,26 @@ def _ema(strategy: Strategy, bars: Sequence[Bar], seed: int) -> Metrics | None:
     negative = strategy.strategy_type in {"SHORT_EQUITY", "OPTIONS_PUT"}
     entry, exit_ = (EXIT, ENTRY) if negative else (ENTRY, EXIT)
     pairs = (strategy.entry_conditions, strategy.exit_conditions)
-    if not strategy.avoid_adverse_regime and not strategy.entry_alternatives and not strategy.exit_alternatives and tuple(
-        tuple(map(parse_comparison, group)) for group in pairs
-    ) == (
-        (parse_comparison(entry),), (parse_comparison(exit_),),
+    if (
+        not strategy.avoid_adverse_regime
+        and not strategy.entry_alternatives
+        and not strategy.exit_alternatives
+        and tuple(tuple(map(parse_comparison, group)) for group in pairs)
+        == (
+            (parse_comparison(entry),),
+            (parse_comparison(exit_),),
+        )
     ):
         return None
-    baseline = strategy.model_copy(update={"entry_conditions": (entry,), "exit_conditions": (exit_,),
-                                           "entry_alternatives": (), "exit_alternatives": (),
-                                           "avoid_adverse_regime": False})
+    baseline = strategy.model_copy(
+        update={
+            "entry_conditions": (entry,),
+            "exit_conditions": (exit_,),
+            "entry_alternatives": (),
+            "exit_alternatives": (),
+            "avoid_adverse_regime": False,
+        }
+    )
     return run_backtest(baseline, bars, seed).metrics
 
 
@@ -163,7 +194,10 @@ def compare(strategy: Strategy, bars: Sequence[Bar], result: Result) -> Benchmar
     """Compare a strategy with unconditional equity, directional EMA and matched entries."""
     holding_flags = [(True, False)] + [(False, False)] * (len(bars) - 1)
     buy = execute(
-        bars, holding_flags, strategy.model_copy(update={"strategy_type": "LONG_EQUITY", "risk": None}), result.seed,
+        bars,
+        holding_flags,
+        strategy.model_copy(update={"strategy_type": "LONG_EQUITY", "risk": None}),
+        result.seed,
     ).metrics
     reference = _ema(strategy, bars, result.seed)
     alternatives = _random_results(strategy, bars, result)
@@ -176,7 +210,15 @@ def compare(strategy: Strategy, bars: Sequence[Bar], result: Result) -> Benchmar
     random_reference = replace(buy, cagr=median_cagr, sharpe=median_sharpe)
     primary = (reference or random_reference) if contextual else buy
     return Benchmarks(
-        buy, contextual, reference, "N/A (same strategy)" if reference is None else "Directional EMA50/200",
-        len(alternatives), sharpe_pct, cagr_pct, median_cagr, median_sharpe, max(sharpe_p, cagr_p),
+        buy,
+        contextual,
+        reference,
+        "N/A (same strategy)" if reference is None else "Directional EMA50/200",
+        len(alternatives),
+        sharpe_pct,
+        cagr_pct,
+        median_cagr,
+        median_sharpe,
+        max(sharpe_p, cagr_p),
         assess(result.metrics, primary, sharpe_pct, cagr_pct),
     )

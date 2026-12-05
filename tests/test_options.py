@@ -39,7 +39,9 @@ def test_put_gains_from_price_drop_but_pays_friction() -> None:
     bars = _bars([100.0, 100.0, 90.0])
     flags = [(True, False), (False, True), (False, False)]
     strategy = Strategy(strategy_type="OPTIONS_PUT")
-    free = strategy.model_copy(update={"parameters": Parameters(costs_bps=0, slippage_bps=0)})
+    free = strategy.model_copy(
+        update={"parameters": Parameters(costs_bps=0, slippage_bps=0)}
+    )
     free_result = execute(bars, flags, free, 1)
     paid_result = execute(bars, flags, strategy, 1)
     assert 1 < paid_result.equity[-1] < free_result.equity[-1]

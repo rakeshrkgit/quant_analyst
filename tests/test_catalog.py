@@ -25,7 +25,7 @@ def test_same_bar_bracket_uses_stop_first() -> None:
     entries = confirmations(bars, [True, False], [False, False], [0, 0], 1, "Close")
     metrics = run(bars, entries, [False, False], [0, 0], [1, 1], 1, "Close")
     assert metrics.trade_count == 1
-    assert metrics.total_return == pytest.approx(98.95 * .999 / (100 * 1.001) - 1)
+    assert metrics.total_return == pytest.approx(98.95 * 0.999 / (100 * 1.001) - 1)
 
 
 def test_retest_entry_separates_trigger_from_confirmation() -> None:
@@ -36,7 +36,9 @@ def test_retest_entry_separates_trigger_from_confirmation() -> None:
 
 def test_harmonic_completion_never_appears_before_the_right_window() -> None:
     nodes = [112.0, 100, 200, 138.2, 165, 121.4, 133]
-    prices = [a + (b-a)*step/4 for a, b in zip(nodes, nodes[1:]) for step in range(4)] + [nodes[-1]]
+    prices = [
+        a + (b - a) * step / 4 for a, b in zip(nodes, nodes[1:]) for step in range(4)
+    ] + [nodes[-1]]
     dates = tuple(date(2025, 1, 1) + timedelta(days=i) for i in range(len(prices)))
     bars = tuple(Bar(p, p, p, p, 10) for p in prices)
     expression = "confirmed_XABCD(B_XA=0.618,D_XA=0.786,BC_AB=0.382..0.886,CD_BC=1.272..1.618,tolerance=0.05,d)"
@@ -44,7 +46,9 @@ def test_harmonic_completion_never_appears_before_the_right_window() -> None:
     result = Daily(market).trigger(expression, 1)
     assert [i for i, flag in enumerate(result) if flag] == [23]
     for stop in (21, 22, 23, 24):
-        truncated = MarketData("NIFTY", dates[:stop], bars[:stop], "synthetic fixture", "none", True)
+        truncated = MarketData(
+            "NIFTY", dates[:stop], bars[:stop], "synthetic fixture", "none", True
+        )
         assert Daily(truncated).trigger(expression, 1) == result[:stop]
 
 
@@ -56,6 +60,13 @@ def test_entire_catalog_runs_when_requested_daily_inputs_exist() -> None:
     executed = [row for row in outcomes if row.metrics is not None]
     assert len(executed) == 544
     assert {row.status for row in outcomes} <= {"ran", "zero_trades", "blocked"}
-    assert all(row.rule["timeframe"] != "1D" or row.rule["strategy_family"] in {
-        "Options-Inspired", "Volume Profile",
-    } for row in outcomes if row.status == "blocked")
+    assert all(
+        row.rule["timeframe"] != "1D"
+        or row.rule["strategy_family"]
+        in {
+            "Options-Inspired",
+            "Volume Profile",
+        }
+        for row in outcomes
+        if row.status == "blocked"
+    )

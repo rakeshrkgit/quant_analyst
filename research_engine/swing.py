@@ -14,7 +14,7 @@ def swing_setups(bars: Sequence[Bar], right: int) -> list[int]:
     left = 3 * right
     confirmed = [0] * len(bars)
     for pivot in range(left, len(bars) - right):
-        peers = (*bars[pivot - left:pivot], *bars[pivot + 1:pivot + right + 1])
+        peers = (*bars[pivot - left : pivot], *bars[pivot + 1 : pivot + right + 1])
         low = bars[pivot].low < min(bar.low for bar in peers)
         high = bars[pivot].high > max(bar.high for bar in peers)
         confirmed[pivot + right] = int(low) - int(high)
@@ -22,7 +22,9 @@ def swing_setups(bars: Sequence[Bar], right: int) -> list[int]:
 
 
 def crossings(
-    fast: Sequence[float | None], slow: Sequence[float | None], setups: Sequence[int] | None,
+    fast: Sequence[float | None],
+    slow: Sequence[float | None],
+    setups: Sequence[int] | None,
 ) -> list[Cross]:
     """Consume the latest qualifying setup and record the interpolated EMA level."""
     if setups is None:
@@ -53,5 +55,8 @@ def crossings(
 
 def swing_crossings(bars: Sequence[Bar], right: int | None) -> list[Cross]:
     """Generate 9/25 EMA crossovers, optionally gated by confirmed swings."""
-    return crossings(indicator_values("ema9", bars), indicator_values("ema25", bars),
-                     None if right is None else swing_setups(bars, right))
+    return crossings(
+        indicator_values("ema9", bars),
+        indicator_values("ema25", bars),
+        None if right is None else swing_setups(bars, right),
+    )

@@ -22,7 +22,10 @@ def audit(path: Path, root: Path = ROOT) -> list[str]:
             issues.append(f"{path.name}: missing path {target}")
     for oid in set(COMMIT.findall(content)):
         result = subprocess.run(
-            ["git", "cat-file", "-e", f"{oid}^{{commit}}"], cwd=root, capture_output=True, check=False,
+            ["git", "cat-file", "-e", f"{oid}^{{commit}}"],
+            cwd=root,
+            capture_output=True,
+            check=False,
         )
         if result.returncode:
             issues.append(f"{path.name}: unknown commit {oid}")
@@ -34,9 +37,17 @@ def audit(path: Path, root: Path = ROOT) -> list[str]:
 
 def main() -> int:
     """Verify the final submission, lifecycle and session attribution."""
-    files = ("evidence_pack/final_submission.md", "evidence_pack/session_log.md", "docs/LIFECYCLE.md")
+    files = (
+        "evidence_pack/final_submission.md",
+        "evidence_pack/session_log.md",
+        "docs/LIFECYCLE.md",
+    )
     issues = [issue for name in files for issue in audit(ROOT / name)]
-    print("\n".join(issues) if issues else "Evidence references and provenance gaps verified.")
+    print(
+        "\n".join(issues)
+        if issues
+        else "Evidence references and provenance gaps verified."
+    )
     return int(bool(issues))
 
 

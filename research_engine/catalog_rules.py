@@ -18,8 +18,13 @@ ENTRY = re.compile(r"d=(-?1); trigger=\((.*?)\); (.*)")
 _INTERVAL = re.compile(r"(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)")
 _NAMED_DIRECTION = re.compile(r"((?:confirmed_XABCD|confirmed_ABC)\([^()]*),d\)")
 _PATTERN_FIELDS = {
-    "confirmed_neckline", "right_shoulder_volume", "left_shoulder_volume",
-    "pattern_neckline", "pattern_midpoint", "wave1_endpoint", "wave3_endpoint",
+    "confirmed_neckline",
+    "right_shoulder_volume",
+    "left_shoulder_volume",
+    "pattern_neckline",
+    "pattern_midpoint",
+    "wave1_endpoint",
+    "wave3_endpoint",
     "wave_C_last_minor_pivot",
 }
 
@@ -33,21 +38,31 @@ class Daily:
 
     def __init__(self, market: MarketData) -> None:
         self.market = market
-        self.fields = {name: pd.Series([getattr(bar, name) for bar in market.bars], dtype=float)
-                       for name in ("open", "high", "low", "close", "volume")}
+        self.fields = {
+            name: pd.Series([getattr(bar, name) for bar in market.bars], dtype=float)
+            for name in ("open", "high", "low", "close", "volume")
+        }
         price = self.fields["close"]
-        self.fields["OBV"] = (price.diff().map(lambda x: (x > 0) - (x < 0)) * self.fields["volume"]).cumsum()
-        self.fields["true_range"] = pd.concat([
-            self.fields["high"] - self.fields["low"],
-            (self.fields["high"] - price.shift()).abs(),
-            (self.fields["low"] - price.shift()).abs(),
-        ], axis=1).max(axis=1)
-        self.fields["inside_bar"] = ((self.fields["high"] < self.fields["high"].shift()) &
-                                     (self.fields["low"] > self.fields["low"].shift()))
+        self.fields["OBV"] = (
+            price.diff().map(lambda x: (x > 0) - (x < 0)) * self.fields["volume"]
+        ).cumsum()
+        self.fields["true_range"] = pd.concat(
+            [
+                self.fields["high"] - self.fields["low"],
+                (self.fields["high"] - price.shift()).abs(),
+                (self.fields["low"] - price.shift()).abs(),
+            ],
+            axis=1,
+        ).max(axis=1)
+        self.fields["inside_bar"] = (
+            self.fields["high"] < self.fields["high"].shift()
+        ) & (self.fields["low"] > self.fields["low"].shift())
         self.fields["previous_period_pivot"] = (
             (self.fields["high"] + self.fields["low"] + price) / 3
         ).shift()
-        weeks = pd.Series([day - pd.Timedelta(days=day.weekday()) for day in market.dates])
+        weeks = pd.Series(
+            [day - pd.Timedelta(days=day.weekday()) for day in market.dates]
+        )
         previous = price.groupby(weeks).last()
         average = previous.ewm(span=20, adjust=False, min_periods=20).mean()
         self.weekly = weeks.map((previous - average).shift())
@@ -59,7 +74,9 @@ class Daily:
         """Reuse the research engine's indicator warm-up definitions."""
         key = name, window
         if key not in self.cache:
-            self.cache[key] = pd.Series(indicator_values(f"{name}{window}", self.market.bars), dtype=float)
+            self.cache[key] = pd.Series(
+                indicator_values(f"{name}{window}", self.market.bars), dtype=float
+            )
         return self.cache[key]
 
     def moving(self, name: str, *args: Any) -> Any:
@@ -72,64 +89,96 @@ class Daily:
         if name == "sma":
             return price.rolling(window).mean()
         weights = list(range(1, window + 1))
-        return price.rolling(window).apply(lambda a: a.dot(weights) / sum(weights), raw=True)
+        return price.rolling(window).apply(
+            lambda a: a.dot(weights) / sum(weights), raw=True
+        )
 
     def _functions(self) -> dict[str, Callable[..., Any]]:
         price = self.fields["close"]
         return {
-            "abs": abs, "lag": lambda x, n: x.shift(n), "slope": lambda x, n: (x - x.shift(n)) / n,
+            "abs": abs,
+            "lag": lambda x, n: x.shift(n),
+            "slope": lambda x, n: (x - x.shift(n)) / n,
             "side": lambda a, b, d: a if d == 1 else b,
             "dir_gt": lambda a, b, d: (a - b) * d > 0,
             "dir_lt": lambda a, b, d: (a - b) * d < 0,
-            "cross_dir": cross, "becomes": lambda x: x & ~x.shift(fill_value=False),
-            "rising_dir": lambda x, n, d: ((x.diff() * d > 0).rolling(n).sum() == n),
-            "ordered_dir": lambda items, d: and_series([(a - b) * d > 0 for a, b in zip(items, items[1:])]),
-            "EMA": lambda *x: self.moving("ema", *x), "SMA": lambda *x: self.moving("sma", *x),
+            "cross_dir": cross,
+            "becomes": lambda x: x & ~x.shift(fill_value=False),
+            "rising_dir": lambda x, n, d: (x.diff() * d > 0).rolling(n).sum() == n,
+            "ordered_dir": lambda items, d: and_series(
+                [(a - b) * d > 0 for a, b in zip(items, items[1:])]
+            ),
+            "EMA": lambda *x: self.moving("ema", *x),
+            "SMA": lambda *x: self.moving("sma", *x),
             "WMA": lambda *x: self.moving("wma", *x),
             "RSI": lambda n: self.indicator("rsi", n),
             "ATR": lambda n: self.indicator("atr", n),
             "ROC": lambda n: 100 * (price / price.shift(n) - 1),
             "prior_extreme": lambda x, n, d: extreme(x.shift(), n, d),
             "prior_extreme_price": self.prior_price,
-            "prior_range_midpoint": lambda n: (self.prior_price(n, 1) + self.prior_price(n, -1)) / 2,
-            "close_breaks_previous_bar": lambda d: (price - self.prior_price(1, d)) * d > 0,
+            "prior_range_midpoint": lambda n: (
+                (self.prior_price(n, 1) + self.prior_price(n, -1)) / 2
+            ),
+            "close_breaks_previous_bar": lambda d: (
+                (price - self.prior_price(1, d)) * d > 0
+            ),
             "percentile_rank": lambda x, n: 100 * x.rolling(n).rank(pct=True),
             "rolling_median": lambda x, n: x.rolling(n).median(),
             "ZSCORE": lambda x, n: (x - x.rolling(n).mean()) / x.rolling(n).std(ddof=0),
-            "annualized_volatility": lambda n: price.pct_change().rolling(n).std() * 252**0.5,
+            "annualized_volatility": lambda n: (
+                price.pct_change().rolling(n).std() * 252**0.5
+            ),
             "mean": lambda x: sum(x) / len(x),
             "zscore": lambda x, n: (x - x.rolling(n).mean()) / x.rolling(n).std(ddof=0),
-            "CMF": self.cmf, "WILLR": self.willr, "MACD": self.macd,
-            "BB": lambda n, k: self.channel(price.rolling(n).mean(), k * price.rolling(n).std(ddof=0)),
-            "KC": lambda n, k: self.channel(self.indicator("ema", n), k * self.indicator("atr", n)),
+            "CMF": self.cmf,
+            "WILLR": self.willr,
+            "MACD": self.macd,
+            "BB": lambda n, k: self.channel(
+                price.rolling(n).mean(), k * price.rolling(n).std(ddof=0)
+            ),
+            "KC": lambda n, k: self.channel(
+                self.indicator("ema", n), k * self.indicator("atr", n)
+            ),
             "STOCH": self.stochastic,
             "rolling_VWAP": self.vwap,
             "rolling_VWAP_band": self.vwap_band,
             "pullback_reclaim": pullback,
             "bar_edge": lambda d: self.fields["high" if d == 1 else "low"],
             "previous_period_R1_or_S1": lambda d: (
-                2 * self.fields["previous_period_pivot"] - self.fields["low" if d == 1 else "high"].shift()
+                2 * self.fields["previous_period_pivot"]
+                - self.fields["low" if d == 1 else "high"].shift()
             ),
             "previous_period_R2_or_S2": lambda d: (
-                self.fields["previous_period_pivot"] + d * (self.fields["high"] - self.fields["low"]).shift()
+                self.fields["previous_period_pivot"]
+                + d * (self.fields["high"] - self.fields["low"]).shift()
             ),
             "engulfing_body": self.engulfing,
-            "DI_PLUS": lambda n: self.directional(n, 1), "DI_MINUS": lambda n: self.directional(n, -1),
+            "DI_PLUS": lambda n: self.directional(n, 1),
+            "DI_MINUS": lambda n: self.directional(n, -1),
             "ADX": self.adx,
         }
 
     def prior_price(self, window: int, side: int) -> Any:
         """Take completed highs or lows before the current candle."""
-        return extreme(self.fields["high" if side == 1 else "low"].shift(), window, side)
+        return extreme(
+            self.fields["high" if side == 1 else "low"].shift(), window, side
+        )
 
     def cmf(self, n: int) -> Any:
         """Calculate rolling Chaikin money flow."""
-        high, low, close, volume = (self.fields[x] for x in ("high", "low", "close", "volume"))
-        return (((2 * close - high - low) / (high - low)).fillna(0) * volume).rolling(n).sum() / volume.rolling(n).sum()
+        high, low, close, volume = (
+            self.fields[x] for x in ("high", "low", "close", "volume")
+        )
+        return (((2 * close - high - low) / (high - low)).fillna(0) * volume).rolling(
+            n
+        ).sum() / volume.rolling(n).sum()
 
     def willr(self, n: int) -> Any:
         """Calculate Williams percent range on completed daily bars."""
-        high, low = self.fields["high"].rolling(n).max(), self.fields["low"].rolling(n).min()
+        high, low = (
+            self.fields["high"].rolling(n).max(),
+            self.fields["low"].rolling(n).min(),
+        )
         return -100 * (high - self.fields["close"]) / (high - low)
 
     def macd(self, fast: int, slow: int, smooth: int) -> dict[str, Any]:
@@ -140,8 +189,12 @@ class Daily:
 
     def channel(self, basis: Any, distance: Any) -> dict[str, Any]:
         """Return the midpoint and symmetric price envelopes."""
-        return {"basis": basis, "width": 2 * distance / basis,
-                "band": lambda d: basis + d * distance, "opposite_band": lambda d: basis - d * distance}
+        return {
+            "basis": basis,
+            "width": 2 * distance / basis,
+            "band": lambda d: basis + d * distance,
+            "opposite_band": lambda d: basis - d * distance,
+        }
 
     def stochastic(self, window: int, smooth: int, signal: int) -> dict[str, Any]:
         """Return slow stochastic lines using trailing daily highs and lows."""
@@ -150,22 +203,32 @@ class Daily:
 
     def vwap(self, window: int) -> Any:
         """Calculate the volume-weighted rolling typical price from daily bars."""
-        high, low, close, volume = (self.fields[x] for x in ("high", "low", "close", "volume"))
-        return (((high + low + close) / 3) * volume).rolling(window).sum() / volume.rolling(window).sum()
+        high, low, close, volume = (
+            self.fields[x] for x in ("high", "low", "close", "volume")
+        )
+        return (((high + low + close) / 3) * volume).rolling(
+            window
+        ).sum() / volume.rolling(window).sum()
 
     def vwap_band(self, window: int, factor: float, side: int) -> Any:
         """Build a rolling typical-price band with volume-weighted dispersion."""
         typical = (self.fields["high"] + self.fields["low"] + self.fields["close"]) / 3
         volume = self.fields["volume"]
         center = self.vwap(window)
-        variance = (typical**2 * volume).rolling(window).sum() / volume.rolling(window).sum() - center**2
-        return center + side * factor * variance.clip(lower=0)**0.5
+        variance = (typical**2 * volume).rolling(window).sum() / volume.rolling(
+            window
+        ).sum() - center**2
+        return center + side * factor * variance.clip(lower=0) ** 0.5
 
     def engulfing(self, side: int) -> Any:
         """Detect a real body engulfing an opposite-direction real body."""
         open_, close = self.fields["open"], self.fields["close"]
-        return (((close - open_) * side > 0) & ((open_ - close).shift() * side > 0)
-                & ((open_ - close.shift()) * side <= 0) & ((close - open_.shift()) * side >= 0))
+        return (
+            ((close - open_) * side > 0)
+            & ((open_ - close).shift() * side > 0)
+            & ((open_ - close.shift()) * side <= 0)
+            & ((close - open_.shift()) * side >= 0)
+        )
 
     def directional(self, window: int, side: int) -> Any:
         """Divide smoothed directional movement by smoothed true range."""
@@ -177,7 +240,9 @@ class Daily:
     def adx(self, window: int) -> Any:
         """Smooth the directional index using a Wilder seed."""
         plus, minus = self.directional(window, 1), self.directional(window, -1)
-        return wilder(100 * (plus - minus).abs() / (plus + minus).replace(0, float("nan")), window)
+        return wilder(
+            100 * (plus - minus).abs() / (plus + minus).replace(0, float("nan")), window
+        )
 
     def trigger(self, expression: str, side: int) -> list[bool]:
         """Evaluate one rule on each bar with the requested polarity."""
@@ -187,7 +252,9 @@ class Daily:
         try:
             root = ast.parse(re.sub(r"\bAND\b", "and", expression), mode="eval").body
         except SyntaxError as error:
-            raise Unsupported("Rule syntax requires an unimplemented pattern grammar") from error
+            raise Unsupported(
+                "Rule syntax requires an unimplemented pattern grammar"
+            ) from error
         value = self._eval(root, side)
         if not hasattr(value, "fillna"):
             raise Unsupported("Trigger does not produce a daily series")
@@ -213,25 +280,48 @@ class Daily:
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -self._eval(node.operand, side)
         if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
-            return _BINARY[type(node.op)](self._eval(node.left, side), self._eval(node.right, side))
-        if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in _COMPARE:
-            return _COMPARE[type(node.ops[0])](self._eval(node.left, side), self._eval(node.comparators[0], side))
+            return _BINARY[type(node.op)](
+                self._eval(node.left, side), self._eval(node.right, side)
+            )
+        if (
+            isinstance(node, ast.Compare)
+            and len(node.ops) == 1
+            and type(node.ops[0]) in _COMPARE
+        ):
+            return _COMPARE[type(node.ops[0])](
+                self._eval(node.left, side), self._eval(node.comparators[0], side)
+            )
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
             return and_series([self._eval(item, side) for item in node.values])
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             function = self.functions.get(node.func.id)
             if function is not None:
-                keywords = {item.arg: self._eval(item.value, side) for item in node.keywords
-                            if item.arg is not None}
+                keywords = {
+                    item.arg: self._eval(item.value, side)
+                    for item in node.keywords
+                    if item.arg is not None
+                }
                 if len(keywords) != len(node.keywords):
-                    raise Unsupported("Keyword unpacking is outside the catalog grammar")
-                return function(*(self._eval(arg, side) for arg in node.args), **keywords)
+                    raise Unsupported(
+                        "Keyword unpacking is outside the catalog grammar"
+                    )
+                return function(
+                    *(self._eval(arg, side) for arg in node.args), **keywords
+                )
             raise Unsupported(f"Unimplemented trigger primitive: {node.func.id}")
         if isinstance(node, ast.Attribute):
             value = self._eval(node.value, side)
-            if isinstance(value, dict) and node.attr in value and not callable(value[node.attr]):
+            if (
+                isinstance(value, dict)
+                and node.attr in value
+                and not callable(value[node.attr])
+            ):
                 return value[node.attr]
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and not node.keywords:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and not node.keywords
+        ):
             value = self._eval(node.func.value, side)
             member = value.get(node.func.attr) if isinstance(value, dict) else None
             if node.func.attr in {"band", "opposite_band"} and callable(member):
@@ -261,7 +351,9 @@ def cross(left: Any, right: Any, side: int) -> Any:
 def pullback(price: Any, level: Any, window: int, side: int) -> Any:
     """Detect a directional reclaim after testing the other side of a level."""
     favorable = (price - level) * side > 0
-    prior_trend = favorable.shift(2, fill_value=False).rolling(window, min_periods=window).max()
+    prior_trend = (
+        favorable.shift(2, fill_value=False).rolling(window, min_periods=window).max()
+    )
     return cross(price, level, side) & (prior_trend > 0)
 
 
@@ -272,5 +364,5 @@ def wilder(values: Any, window: int) -> Any:
         return values * float("nan")
     history = values.copy()
     history.iloc[:seed] = float("nan")
-    history.iat[seed] = values.iloc[seed - window + 1:seed + 1].mean()
+    history.iat[seed] = values.iloc[seed - window + 1 : seed + 1].mean()
     return history.ewm(alpha=1 / window, adjust=False).mean()

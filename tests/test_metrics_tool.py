@@ -3,8 +3,12 @@ from pathlib import Path
 from scripts.metrics import measure, write_metrics
 
 
-def test_metrics_counts_source_tests_dependencies_and_complexity(tmp_path: Path) -> None:
-    (tmp_path / "sample.py").write_text("def check(value):\n    return 1 if value else 0\n")
+def test_metrics_counts_source_tests_dependencies_and_complexity(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "sample.py").write_text(
+        "def check(value):\n    return 1 if value else 0\n"
+    )
     tests = tmp_path / "tests"
     tests.mkdir()
     (tests / "test_sample.py").write_text("assert True\n")

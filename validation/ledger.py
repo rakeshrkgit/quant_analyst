@@ -51,13 +51,19 @@ def init_ledger(db: Connection) -> None:
 
 
 def record_trial(
-    db: Connection, lineage: str, variant: str, *, selection_touched_oos: bool = False,
+    db: Connection,
+    lineage: str,
+    variant: str,
+    *,
+    selection_touched_oos: bool = False,
 ) -> Trial:
     """Log one evaluation attempt without treating replays as new hypotheses."""
     with db:
         db.execute("BEGIN IMMEDIATE")
         released = _released(db, lineage)
-        contaminated = selection_touched_oos or (released is not None and released[0] != variant)
+        contaminated = selection_touched_oos or (
+            released is not None and released[0] != variant
+        )
         cursor = db.execute(
             "INSERT INTO trials (lineage, variant, contaminated) VALUES (?, ?, ?)",
             (lineage, variant, contaminated),
@@ -65,7 +71,8 @@ def record_trial(
         identifier = cursor.lastrowid
         assert identifier is not None
         attempts, variants = db.execute(
-            "SELECT count(*), count(DISTINCT variant) FROM trials WHERE lineage = ?", (lineage,),
+            "SELECT count(*), count(DISTINCT variant) FROM trials WHERE lineage = ?",
+            (lineage,),
         ).fetchone()
         return Trial(identifier, attempts, variants, contaminated)
 
@@ -73,17 +80,21 @@ def record_trial(
 def _released(db: Connection, lineage: str) -> tuple[str, str] | None:
     row = db.execute(
         "SELECT t.variant, h.metrics FROM holdouts h JOIN trials t ON t.id = h.trial "
-        "WHERE h.lineage = ?", (lineage,),
+        "WHERE h.lineage = ?",
+        (lineage,),
     ).fetchone()
     return None if row is None else (str(row[0]), str(row[1]))
 
 
-def reveal_holdout(db: Connection, trial: Trial, calculate: Callable[[], Metrics]) -> Holdout:
+def reveal_holdout(
+    db: Connection, trial: Trial, calculate: Callable[[], Metrics]
+) -> Holdout:
     """Compute the final holdout once or replay its stored metrics for the same variant."""
     with db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT lineage, variant, contaminated FROM trials WHERE id = ?", (trial.id,),
+            "SELECT lineage, variant, contaminated FROM trials WHERE id = ?",
+            (trial.id,),
         ).fetchone()
         if row is None:
             raise ValueError("Unknown trial")

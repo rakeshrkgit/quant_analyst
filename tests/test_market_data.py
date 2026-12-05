@@ -22,7 +22,9 @@ class MockProvider:
     def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
         self.requests += 1
         sample = synthetic_market(asset, end, sessions, seed=11)
-        return MarketData(asset, sample.dates, sample.bars, "test provider", "adjusted OHLC", False)
+        return MarketData(
+            asset, sample.dates, sample.bars, "test provider", "adjusted OHLC", False
+        )
 
 
 class UnavailableProvider:
@@ -38,8 +40,11 @@ def test_synthetic_seed_price_schema_and_session_order() -> None:
     assert sample.dates[-1] == END and len(sample.dates) == 512
     assert all(day.weekday() < 5 for day in sample.dates)
     assert sorted(set(sample.dates)) == list(sample.dates)
-    assert all(0 < bar.low <= min(bar.open, bar.close) <= max(bar.open, bar.close) <= bar.high
-               and bar.volume > 0 for bar in sample.bars)
+    assert all(
+        0 < bar.low <= min(bar.open, bar.close) <= max(bar.open, bar.close) <= bar.high
+        and bar.volume > 0
+        for bar in sample.bars
+    )
 
 
 def test_cache_replays_real_provenance_offline(tmp_path: Path) -> None:
@@ -63,7 +68,9 @@ def test_provider_failure_and_corrupt_cache_fall_back(tmp_path: Path) -> None:
     assert load_market("RELIANCE.NS", END, 20, 9, tmp_path) != fallback
 
 
-def test_yahoo_adapter_maps_adjusted_rows_without_network(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_yahoo_adapter_maps_adjusted_rows_without_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class Frame:
         def __getitem__(self, columns: list[str]) -> "Frame":
             assert columns == ["Open", "High", "Low", "Close", "Volume"]
@@ -77,22 +84,28 @@ def test_yahoo_adapter_maps_adjusted_rows_without_network(monkeypatch: pytest.Mo
             return self
 
         def itertuples(self) -> list[tuple[str, int, int, int, int, int]]:
-            return [("2025-12-30", 10, 12, 9, 11, 100),
-                    ("2025-12-31", 11, 12, 10, 12, 120)]
+            return [
+                ("2025-12-30", 10, 12, 9, 11, 100),
+                ("2025-12-31", 11, 12, 10, 12, 120),
+            ]
 
     def download(ticker: str, **kwargs: object) -> Frame:
         assert ticker == "^NSEI"
         assert kwargs["auto_adjust"] is True and kwargs["interval"] == "1d"
         return Frame()
 
-    monkeypatch.setattr(market_data, "import_module", lambda _: SimpleNamespace(download=download))
+    monkeypatch.setattr(
+        market_data, "import_module", lambda _: SimpleNamespace(download=download)
+    )
     monkeypatch.delenv("QUANT_ENABLE_ONLINE_DATA", raising=False)
     assert market_data.configured_provider() is None
     monkeypatch.setenv("QUANT_ENABLE_ONLINE_DATA", "1")
     provider = market_data.configured_provider()
     assert isinstance(provider, YahooProvider)
     market = provider.fetch("NIFTY", END, 2)
-    assert not market.synthetic and market.dates[-1] == END and market.bars[0].close == 11
+    assert (
+        not market.synthetic and market.dates[-1] == END and market.bars[0].close == 11
+    )
     ranged = provider.fetch_range("NIFTY", date(2025, 12, 30), date(2026, 1, 1))
     assert ranged == market
     with pytest.raises(ValueError, match="requested date range"):
@@ -112,7 +125,17 @@ def test_invalid_market_shape_is_detected(tmp_path: Path) -> None:
 
 
 def test_provider_bar_normalizes_only_rounding_noise() -> None:
-    assert market_data._provider_bar((181.42510986328122, 181.42510986328122,
-                                      181.42510986328122, 181.42510986328125, 0)).high == 181.42510986328125
+    assert (
+        market_data._provider_bar(
+            (
+                181.42510986328122,
+                181.42510986328122,
+                181.42510986328122,
+                181.42510986328125,
+                0,
+            )
+        ).high
+        == 181.42510986328125
+    )
     with pytest.raises(ValueError, match="Invalid provider OHLCV"):
         market_data._provider_bar((100, 101, 99, 120, 10))

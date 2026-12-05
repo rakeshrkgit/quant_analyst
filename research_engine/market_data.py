@@ -16,7 +16,9 @@ from pydantic import TypeAdapter
 
 from research_engine.indicators import Bar
 
-SYNTHETIC_BANNER = "SYNTHETIC DATA - results are not evidence of real-market performance."
+SYNTHETIC_BANNER = (
+    "SYNTHETIC DATA - results are not evidence of real-market performance."
+)
 _DEFAULT_ADJUSTMENT = "No corporate actions in synthetic input"
 
 
@@ -34,7 +36,9 @@ class MarketData:
 
     def __post_init__(self) -> None:
         if len(self.dates) != len(self.bars) or len(self.bars) < 2:
-            raise ValueError("Market dates and OHLCV must align across at least two sessions")
+            raise ValueError(
+                "Market dates and OHLCV must align across at least two sessions"
+            )
         if tuple(sorted(set(self.dates))) != self.dates:
             raise ValueError("Market dates must be unique and chronological")
 
@@ -71,8 +75,15 @@ def _synthetic_bars(rng: Random, count: int) -> tuple[Bar, ...]:
         open_ = price * exp(rng.gauss(0, sqrt(variance) / 4))
         close = open_ * exp(move)
         gap = min(0.2, abs(rng.gauss(0, sqrt(variance) / 2)))
-        bars.append(Bar(open_, max(open_, close) * exp(gap), min(open_, close) * exp(-gap),
-                        close, exp(rng.gauss(14, 0.25) + min(2, abs(shock) / 2))))
+        bars.append(
+            Bar(
+                open_,
+                max(open_, close) * exp(gap),
+                min(open_, close) * exp(-gap),
+                close,
+                exp(rng.gauss(14, 0.25) + min(2, abs(shock) / 2)),
+            )
+        )
         variance = 0.000004 + 0.85 * variance + 0.1 * move**2
         price = close
     return tuple(bars)
@@ -83,8 +94,14 @@ def synthetic_market(asset: str, end: date, sessions: int, seed: int) -> MarketD
     if sessions < 2:
         raise ValueError("At least two market sessions are required")
     rng = Random(f"{asset}:{seed}")
-    return MarketData(asset, _sessions(end, sessions), _synthetic_bars(rng, sessions),
-                      "Synthetic daily OHLCV", _DEFAULT_ADJUSTMENT, True)
+    return MarketData(
+        asset,
+        _sessions(end, sessions),
+        _synthetic_bars(rng, sessions),
+        "Synthetic daily OHLCV",
+        _DEFAULT_ADJUSTMENT,
+        True,
+    )
 
 
 def _cache_key(asset: str, end: date, sessions: int) -> str:
@@ -106,7 +123,9 @@ def _matches(data: MarketData, asset: str, end: date, sessions: int) -> bool:
     return data.asset == asset and data.dates[-1] <= end and len(data.bars) == sessions
 
 
-def _fetch(provider: DataProvider, asset: str, end: date, sessions: int) -> MarketData | None:
+def _fetch(
+    provider: DataProvider, asset: str, end: date, sessions: int
+) -> MarketData | None:
     try:
         result = provider.fetch(asset, end, sessions)
         return result if _matches(result, asset, end, sessions) else None
@@ -116,7 +135,11 @@ def _fetch(provider: DataProvider, asset: str, end: date, sessions: int) -> Mark
 
 
 def load_market(
-    asset: str, end: date, sessions: int, seed: int, cache: Path,
+    asset: str,
+    end: date,
+    sessions: int,
+    seed: int,
+    cache: Path,
     provider: DataProvider | None = None,
 ) -> MarketData:
     """Prefer a matching authorized cache or provider and otherwise generate local data."""
@@ -145,32 +168,56 @@ class YahooProvider:
 
     def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
         """Download recent daily bars using explicitly adjusted OHLC."""
-        return self._download(asset, end - timedelta(days=2 * sessions + 20),
-                              end + timedelta(days=1), sessions)
+        return self._download(
+            asset,
+            end - timedelta(days=2 * sessions + 20),
+            end + timedelta(days=1),
+            sessions,
+        )
 
-    def fetch_range(self, asset: str, start: date, end: date, *, require_full_history: bool = True) -> MarketData:
+    def fetch_range(
+        self, asset: str, start: date, end: date, *, require_full_history: bool = True
+    ) -> MarketData:
         """Require adjusted daily data covering a requested calendar window."""
         if start >= end:
             raise ValueError("Start date must precede the exclusive end date")
         try:
             market = self._download(asset, start, end)
         except (KeyError, OSError) as error:
-            raise ValueError(f"Yahoo could not supply adjusted daily prices for {asset}") from error
+            raise ValueError(
+                f"Yahoo could not supply adjusted daily prices for {asset}"
+            ) from error
         first, last = market.dates[0], market.dates[-1]
         slack = timedelta(days=14)
-        if first < start or (require_full_history and first > start + slack) or not end - slack <= last < end:
-            raise ValueError(f"Yahoo did not cover the requested date range for {asset}: {first} to {last}")
+        if (
+            first < start
+            or (require_full_history and first > start + slack)
+            or not end - slack <= last < end
+        ):
+            raise ValueError(
+                f"Yahoo did not cover the requested date range for {asset}: {first} to {last}"
+            )
         return market
 
     def _download(
-        self, asset: str, start: date, end: date, sessions: int | None = None,
+        self,
+        asset: str,
+        start: date,
+        end: date,
+        sessions: int | None = None,
     ) -> MarketData:
         api = import_module("yfinance")
         ticker = "^NSEI" if asset == "NIFTY" else asset
         frame = api.download(
-            ticker, start=start, end=end,
-            interval="1d", auto_adjust=True, multi_level_index=False, progress=False,
-            threads=False, timeout=15 if sessions is None else 5,
+            ticker,
+            start=start,
+            end=end,
+            interval="1d",
+            auto_adjust=True,
+            multi_level_index=False,
+            progress=False,
+            threads=False,
+            timeout=15 if sessions is None else 5,
         )
         if frame is None:
             raise ValueError(f"Yahoo returned no adjusted daily prices for {asset}")
@@ -184,9 +231,17 @@ class YahooProvider:
             bars.append(_provider_bar(fields))
             dates.append(date.fromisoformat(str(timestamp)[:10]))
         if len(dates) < 2:
-            raise ValueError(f"Yahoo returned fewer than two adjusted daily bars for {asset}")
-        return MarketData(asset, tuple(dates), tuple(bars), "Yahoo Finance via yfinance",
-                          "Provider adjusted daily OHLC (auto_adjust=True)", False)
+            raise ValueError(
+                f"Yahoo returned fewer than two adjusted daily bars for {asset}"
+            )
+        return MarketData(
+            asset,
+            tuple(dates),
+            tuple(bars),
+            "Yahoo Finance via yfinance",
+            "Provider adjusted daily OHLC (auto_adjust=True)",
+            False,
+        )
 
 
 def _provider_bar(fields: Sequence[object]) -> Bar:
@@ -205,4 +260,6 @@ def _provider_bar(fields: Sequence[object]) -> Bar:
 
 def configured_provider() -> DataProvider | None:
     """Use the online adapter only when authorized automated use is enabled."""
-    return YahooProvider() if os.environ.get("QUANT_ENABLE_ONLINE_DATA") == "1" else None
+    return (
+        YahooProvider() if os.environ.get("QUANT_ENABLE_ONLINE_DATA") == "1" else None
+    )

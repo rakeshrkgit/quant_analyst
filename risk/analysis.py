@@ -47,17 +47,25 @@ class Risk:
     sector: str = "Not applicable to a single underlying"
 
 
-def _conditional(returns: Sequence[float], labels: Sequence[str]) -> tuple[Segment, ...]:
+def _conditional(
+    returns: Sequence[float], labels: Sequence[str]
+) -> tuple[Segment, ...]:
     values: dict[str, list[float]] = {}
     for value, label in zip(returns, labels, strict=True):
         values.setdefault(label, []).append(value)
     return tuple(
-        Segment(label, len(group), prod(1 + value for value in group) ** (SESSIONS_PER_YEAR / len(group)) - 1)
+        Segment(
+            label,
+            len(group),
+            prod(1 + value for value in group) ** (SESSIONS_PER_YEAR / len(group)) - 1,
+        )
         for label, group in sorted(values.items())
     )
 
 
-def _stress(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> tuple[Stress, ...]:
+def _stress(
+    result: Result, bars: Sequence[Bar], dates: Sequence[date]
+) -> tuple[Stress, ...]:
     candidates = sorted(
         (bars[end].close / bars[end - 5].close - 1, end) for end in range(5, len(bars))
     )
@@ -68,7 +76,11 @@ def _stress(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> tuple
         if return_ >= 0 or occupied & span:
             continue
         start = end - 5
-        strategy_return = result.equity[end] / result.equity[start] - 1 if result.equity[start] else 0.0
+        strategy_return = (
+            result.equity[end] / result.equity[start] - 1
+            if result.equity[start]
+            else 0.0
+        )
         periods.append(Stress(dates[start], dates[end], return_, strategy_return))
         occupied.update(span)
         if len(periods) == 3:
@@ -88,11 +100,16 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
         "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
         for index, vol in enumerate(realized_volatility(bars)[:-1])
     ]
-    occupied_regimes = {trend[trade.entry_bar - 1] for trade in result.trades if trade.entry_bar > 0} - {"Warm-up"}
+    occupied_regimes = {
+        trend[trade.entry_bar - 1] for trade in result.trades if trade.entry_bar > 0
+    } - {"Warm-up"}
     return Risk(
-        sum(gains[:3]) / sum(gains) if gains else None, worst_streak(trades),
-        tuple(sorted(value for value in trades if value < 0)[:5]), _stress(result, bars, dates),
-        _conditional(returns, trend), _conditional(returns, vol_regime),
+        sum(gains[:3]) / sum(gains) if gains else None,
+        worst_streak(trades),
+        tuple(sorted(value for value in trades if value < 0)[:5]),
+        _stress(result, bars, dates),
+        _conditional(returns, trend),
+        _conditional(returns, vol_regime),
         _conditional(returns, [f"{day.year // 10 * 10}s" for day in dates[1:]]),
         len(occupied_regimes),
     )
@@ -103,6 +120,14 @@ def suggestions(metrics: Metrics, risk: Risk) -> tuple[str, ...]:
     rules = (
         (metrics.max_drawdown >= 0.25, "Drawdown", "test an ATR-based exposure filter"),
         (metrics.sharpe < 0.5, "Low Sharpe", "test a volatility regime filter"),
-        ((risk.top_trade_share or 0.0) >= 0.6, "Trade concentration", "test a minimum volume filter"),
+        (
+            (risk.top_trade_share or 0.0) >= 0.6,
+            "Trade concentration",
+            "test a minimum volume filter",
+        ),
     )
-    return tuple(f"{reason}: {proposal} on development data" for active, reason, proposal in rules if active)
+    return tuple(
+        f"{reason}: {proposal} on development data"
+        for active, reason, proposal in rules
+        if active
+    )

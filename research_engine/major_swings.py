@@ -9,7 +9,11 @@ from codegen.signals import Signal
 from research_engine.catalog_rules import Daily
 from research_engine.indicators import Bar
 
-CANDIDATES = ("Confirmed pivot reclaim", "RSI stretch recovery", "Failed breakout reversal")
+CANDIDATES = (
+    "Confirmed pivot reclaim",
+    "RSI stretch recovery",
+    "Failed breakout reversal",
+)
 CONTROL = "EMA9/EMA25"
 
 
@@ -59,25 +63,43 @@ def label_swings(prices: Sequence[float], ratio: float = 1.10) -> list[Swing]:
 
 
 def fills(
-    bars: Sequence[Bar], trade: Trade, side: int, *,
-    friction: float = FRICTION, long_allocation: float = 1.0,
+    bars: Sequence[Bar],
+    trade: Trade,
+    side: int,
+    *,
+    friction: float = FRICTION,
+    long_allocation: float = 1.0,
 ) -> tuple[float, float]:
     """Recover the actual pre-friction exit from the engine's net trade return."""
     entry = bars[trade.entry_bar].open
     if side == 1:
-        return entry, entry * (1 + friction) * (1 + trade.net_return / long_allocation) / (1 - friction)
+        return entry, entry * (1 + friction) * (
+            1 + trade.net_return / long_allocation
+        ) / (1 - friction)
     return entry, entry * (1 - friction - 2 * trade.net_return) / (1 + friction)
 
 
 def score_swings(
-    bars: Sequence[Bar], legs: Sequence[Swing], trades: Sequence[Trade], side: int,
-    *, friction: float = FRICTION, long_allocation: float = 1.0,
+    bars: Sequence[Bar],
+    legs: Sequence[Swing],
+    trades: Sequence[Trade],
+    side: int,
+    *,
+    friction: float = FRICTION,
+    long_allocation: float = 1.0,
 ) -> Capture:
     """Score one trade near both endpoints and the best single-trade swing fraction."""
     count = entries = exits = both = 0
     total = 0.0
-    prices = [(trade, *fills(bars, trade, side, friction=friction, long_allocation=long_allocation))
-              for trade in trades]
+    prices = [
+        (
+            trade,
+            *fills(
+                bars, trade, side, friction=friction, long_allocation=long_allocation
+            ),
+        )
+        for trade in trades
+    ]
     for leg in legs:
         if leg.side != side:
             continue
@@ -89,7 +111,9 @@ def score_swings(
         for trade, entry, exit_ in prices:
             if trade.exit_bar < leg.start or trade.entry_bar > leg.end:
                 continue
-            near_entry = trade.entry_bar >= leg.start and abs(entry - first) <= width / 4
+            near_entry = (
+                trade.entry_bar >= leg.start and abs(entry - first) <= width / 4
+            )
             near_exit = trade.exit_bar <= leg.end + 5 and abs(exit_ - last) <= width / 4
             entry_hit |= near_entry
             exit_hit |= near_exit
@@ -123,7 +147,9 @@ def signals(daily: Daily, rule: str, side: int) -> list[Signal]:
     risk = daily.trigger("dir_lt(close,prior_extreme_price(10,-d),d)", side)
     if rule == CANDIDATES[0]:
         enter = _pivot_entries(daily, side)
-        leave = [bool(pivot and pivot.side == side) for pivot in daily.patterns.events(3, 3)]
+        leave = [
+            bool(pivot and pivot.side == side) for pivot in daily.patterns.events(3, 3)
+        ]
     elif rule == CANDIDATES[1]:
         enter = daily.trigger("cross_dir(RSI(14),side(30,70,d),d)", side)
         leave = daily.trigger("cross_dir(RSI(14),side(70,30,d),-d)", side)
@@ -132,7 +158,16 @@ def signals(daily: Daily, rule: str, side: int) -> list[Signal]:
         enter, leave = daily.trigger(rule_text, side), daily.trigger(rule_text, -side)
     elif rule == CONTROL:
         rule_text = "cross_dir(EMA(9),EMA(25),d)"
-        return list(zip(daily.trigger(rule_text, side), daily.trigger(rule_text, -side), strict=True))
+        return list(
+            zip(
+                daily.trigger(rule_text, side),
+                daily.trigger(rule_text, -side),
+                strict=True,
+            )
+        )
     else:
         raise ValueError(f"Unknown swing rule: {rule}")
-    return [(entry and not stop, exit_ or stop) for entry, exit_, stop in zip(enter, leave, risk, strict=True)]
+    return [
+        (entry and not stop, exit_ or stop)
+        for entry, exit_, stop in zip(enter, leave, risk, strict=True)
+    ]

@@ -16,19 +16,35 @@ async def _enrich(client: NSEClient, row: Row) -> tuple[Row, list[str]]:
         client.call("cm_get_stock_quote", symbol=symbol),
         return_exceptions=True,
     )
-    errors = [f"{symbol}: {item.tool}: {item}" for item in items if isinstance(item, MCPFailure)]
+    errors = [
+        f"{symbol}: {item.tool}: {item}"
+        for item in items
+        if isinstance(item, MCPFailure)
+    ]
     values = [item.data if isinstance(item, Observation) else None for item in items]
     range_, sma50, sma200, volume, quote = values
     cash = quote.get("stock", {}) if quote else {}
     close = cash.get("lastTradedPrice", row.get("close"))
-    high, low = ((range_.get("52w_high"), range_.get("52w_low")) if range_ else (None, None))
-    return ({**row, "Quote ₹": close, "Quote change %": cash.get("perChange", row.get("pct_change")),
-             "Quote time (IST)": cash.get("latestTimestamp"), "From 52W high %": _distance(close, high),
-             "From 52W low %": _distance(close, low),
-             "52W position %": max(0, min(100, 100 * (close - low) / (high - low)))
-             if close is not None and high is not None and low is not None and high > low else None,
-             "50 DMA": _above(close, sma50), "200 DMA": _above(close, sma200),
-             "Volume spike": volume["last_vs_avg_pct"] >= 100 if volume else None}, errors)
+    high, low = (
+        (range_.get("52w_high"), range_.get("52w_low")) if range_ else (None, None)
+    )
+    return (
+        {
+            **row,
+            "Quote ₹": close,
+            "Quote change %": cash.get("perChange", row.get("pct_change")),
+            "Quote time (IST)": cash.get("latestTimestamp"),
+            "From 52W high %": _distance(close, high),
+            "From 52W low %": _distance(close, low),
+            "52W position %": max(0, min(100, 100 * (close - low) / (high - low)))
+            if close is not None and high is not None and low is not None and high > low
+            else None,
+            "50 DMA": _above(close, sma50),
+            "200 DMA": _above(close, sma200),
+            "Volume spike": volume["last_vs_avg_pct"] >= 100 if volume else None,
+        },
+        errors,
+    )
 
 
 def _distance(close: float | None, limit: float | None) -> float | None:
@@ -50,10 +66,21 @@ async def quotes(client: NSEClient, symbols: list[str]) -> Widget:
         result = None
         errors = [f"Completed-session quotes: {error}"]
     lookup = {row["symbol"]: row for row in result.data["quotes"]} if result else {}
-    rows = [{"symbol": symbol, **{key: lookup.get(symbol, {}).get(key)
-                                 for key in ("close", "pct_change", "volume", "date")}} for symbol in symbols]
+    rows = [
+        {
+            "symbol": symbol,
+            **{
+                key: lookup.get(symbol, {}).get(key)
+                for key in ("close", "pct_change", "volume", "date")
+            },
+        }
+        for symbol in symbols
+    ]
     enriched = await gather(*(_enrich(client, row) for row in rows))
-    return Widget(rows=[row for row, _ in enriched], as_of=result.retrieved_at if result else "Unavailable",
-                  note="Cash-market quotes can be delayed. Bhavcopy columns show completed sessions. "
-                       "Volume spike means at least 2× its 30-session average.",
-                  failures=errors + [message for _, failures in enriched for message in failures])
+    return Widget(
+        rows=[row for row, _ in enriched],
+        as_of=result.retrieved_at if result else "Unavailable",
+        note="Cash-market quotes can be delayed. Bhavcopy columns show completed sessions. "
+        "Volume spike means at least 2× its 30-session average.",
+        failures=errors + [message for _, failures in enriched for message in failures],
+    )

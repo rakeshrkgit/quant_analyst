@@ -16,7 +16,11 @@ def test_reveal_is_cached_and_contaminated_variants_cannot_read(tmp_path: Path) 
     with connect(path) as db:
         init_ledger(db)
         trial = record_trial(db, "lineage", "variant-a")
-        assert (trial.attempt_count, trial.variant_count, trial.contaminated) == (1, 1, False)
+        assert (trial.attempt_count, trial.variant_count, trial.contaminated) == (
+            1,
+            1,
+            False,
+        )
         assert reveal_holdout(db, trial, lambda: _METRICS).metrics == _METRICS
 
     def unexpected_read() -> Metrics:
@@ -54,7 +58,9 @@ def test_concurrent_variants_cannot_both_reveal(tmp_path: Path) -> None:
         assert sum(workers.map(contender, (0, 1))) == 1
 
 
-def test_failed_reveal_can_be_retried_without_publishing_partial_state(tmp_path: Path) -> None:
+def test_failed_reveal_can_be_retried_without_publishing_partial_state(
+    tmp_path: Path,
+) -> None:
     def failed() -> Metrics:
         raise ValueError("calculation failed")
 

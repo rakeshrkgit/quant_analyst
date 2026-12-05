@@ -14,8 +14,12 @@ TICK = 0.05
 
 
 def confirmations(
-    bars: Sequence[Bar], trigger: Sequence[bool], opposite: Sequence[bool],
-    weekly: Sequence[float], side: int, profile: str,
+    bars: Sequence[Bar],
+    trigger: Sequence[bool],
+    opposite: Sequence[bool],
+    weekly: Sequence[float],
+    side: int,
+    profile: str,
 ) -> list[int | None]:
     """Return the original trigger index for each confirmed entry."""
     pending: int | None = None
@@ -27,7 +31,11 @@ def confirmations(
                 pending = None
             if pending is not None:
                 level = bars[pending].close
-                if bar.low <= level * 1.003 and bar.high >= level * 0.997 and (bar.close - level) * side > 0:
+                if (
+                    bar.low <= level * 1.003
+                    and bar.high >= level * 0.997
+                    and (bar.close - level) * side > 0
+                ):
                     accepted, pending = pending, None
             elif trigger[i]:
                 pending = i
@@ -49,17 +57,29 @@ class Bracket:
 
 
 def _open(
-    bars: Sequence[Bar], i: int, origin: int, cash: float, side: int, profile: str, atr: float,
+    bars: Sequence[Bar],
+    i: int,
+    origin: int,
+    cash: float,
+    side: int,
+    profile: str,
+    atr: float,
 ) -> Bracket | None:
     entry = bars[i].open
     signal = bars[i - 1]
     extreme = signal.low if side == 1 else signal.high
-    stop = entry - side * 2 * atr if profile == "Higher Timeframe" else extreme - side * TICK
+    stop = (
+        entry - side * 2 * atr
+        if profile == "Higher Timeframe"
+        else extreme - side * TICK
+    )
     risk = (entry - stop) * side
     if not risk > 0 or stop <= 0:
         return None
     target = entry + side * REWARD[profile] * risk
-    return Bracket(_Position(i, entry, cash, None), stop, target, risk, bars[origin].close)
+    return Bracket(
+        _Position(i, entry, cash, None), stop, target, risk, bars[origin].close
+    )
 
 
 def _price(bar: Bar, bracket: Bracket, side: int) -> float | None:
@@ -76,7 +96,13 @@ def _price(bar: Bar, bracket: Bracket, side: int) -> float | None:
 
 
 def _close_signal(
-    bracket: Bracket, bar: Bar, i: int, side: int, profile: str, opposite: bool, weekly: float,
+    bracket: Bracket,
+    bar: Bar,
+    i: int,
+    side: int,
+    profile: str,
+    opposite: bool,
+    weekly: float,
 ) -> bool:
     if i - bracket.position.bar + 1 >= HOLD[profile]:
         return True
@@ -86,8 +112,13 @@ def _close_signal(
 
 
 def run(
-    bars: Sequence[Bar], entries: Sequence[int | None], opposite: Sequence[bool],
-    weekly: Sequence[float], atr: Sequence[float], side: int, profile: str,
+    bars: Sequence[Bar],
+    entries: Sequence[int | None],
+    opposite: Sequence[bool],
+    weekly: Sequence[float],
+    atr: Sequence[float],
+    side: int,
+    profile: str,
 ) -> Metrics:
     """Mark after each close and settle bracket, signal, and final exits."""
     trade: Bracket | None = None
@@ -104,13 +135,26 @@ def run(
             fill = bar.open if exit_next else _price(bar, trade, side)
             cash = _value(position, bar.close, FRICTION, side < 0, closing=False)
             if fill is not None or cash == 0 or i == len(bars) - 1:
-                cash = _value(position, bar.close if fill is None else fill, FRICTION, side < 0, closing=True)
-                trades.append(Trade(position.bar, i, cash / position.starting_equity - 1))
+                cash = _value(
+                    position,
+                    bar.close if fill is None else fill,
+                    FRICTION,
+                    side < 0,
+                    closing=True,
+                )
+                trades.append(
+                    Trade(position.bar, i, cash / position.starting_equity - 1)
+                )
                 trade, exit_next = None, False
             else:
-                exit_next = _close_signal(trade, bar, i, side, profile, opposite[i], weekly[i])
+                exit_next = _close_signal(
+                    trade, bar, i, side, profile, opposite[i], weekly[i]
+                )
                 favorable = bar.high if side == 1 else bar.low
-                if profile == "Higher Timeframe" and (favorable - position.entry) * side >= 1.5 * trade.risk:
+                if (
+                    profile == "Higher Timeframe"
+                    and (favorable - position.entry) * side >= 1.5 * trade.risk
+                ):
                     trade.stop = position.entry
         equity.append(cash)
     return summarize(equity, [trade.net_return for trade in trades])

@@ -28,7 +28,10 @@ def scan_git() -> set[str]:
     for args in (["--untracked"], refs):
         result = subprocess.run(
             ["git", "grep", "-I", "-l", "-E", "-e", pattern, *args],
-            cwd=ROOT, capture_output=True, encoding="utf-8", check=False,
+            cwd=ROOT,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
         )
         if result.returncode not in (0, 1):
             raise RuntimeError("Git grep failed to complete")
@@ -38,8 +41,11 @@ def scan_git() -> set[str]:
 
 def protected_files() -> list[str]:
     """Find tracked environment files, research databases or cache dumps."""
-    pattern = re.compile(r"(^|/)(?:\.env(?!\.example$)[^/]*|[^/]+\.(?:sqlite3?|db)(?:-[^/]*)?)$"
-                         r"|^(?:data/cache|reports_output)/", re.I)
+    pattern = re.compile(
+        r"(^|/)(?:\.env(?!\.example$)[^/]*|[^/]+\.(?:sqlite3?|db)(?:-[^/]*)?)$"
+        r"|^(?:data/cache|reports_output)/",
+        re.I,
+    )
     historical = git("log", "--all", "HEAD", "--format=", "--name-only").splitlines()
     indexed = git("ls-files").splitlines()
     return sorted({path for path in [*historical, *indexed] if pattern.search(path)})

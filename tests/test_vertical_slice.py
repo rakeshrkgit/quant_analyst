@@ -15,7 +15,9 @@ def test_ema_idea_to_executable_signal_to_next_open_trade() -> None:
     assert strategy.exit_conditions == ("ema50 < ema200",)
     assert source == generate(strategy)
     assert signals(strategy, closes)[:199] == [(False, False)] * 199
-    assert [(trade.entry_bar, trade.exit_bar) for trade in result.trades] == [(201, 203)]
+    assert [(trade.entry_bar, trade.exit_bar) for trade in result.trades] == [
+        (201, 203)
+    ]
     assert result.total_return == pytest.approx(
         (150.0 * (1 - 0.001)) / (120.0 * (1 + 0.001)) - 1
     )

@@ -14,7 +14,9 @@ class RiskModel(BaseModel):
 class Distance(RiskModel):
     """A positive distance or price in the selected units."""
 
-    kind: Literal["percent", "points", "atr", "r", "price", "swing", "ema", "sma", "step"]
+    kind: Literal[
+        "percent", "points", "atr", "r", "price", "swing", "ema", "sma", "step"
+    ]
     value: float = Field(default=1, gt=0, le=100_000_000)
     period: int = Field(default=14, ge=2, le=250)
 
@@ -70,9 +72,9 @@ class Execution(RiskModel):
 
     entry_fill: Literal["next_bar_open", "same_bar_close"] = "next_bar_open"
     slippage_unit: Literal["percent", "points"] = "percent"
-    slippage: float = Field(default=.05, ge=0, le=100_000)
+    slippage: float = Field(default=0.05, ge=0, le=100_000)
     brokerage: float = Field(default=0, ge=0, le=100_000)
-    transaction_pct: float = Field(default=.10, ge=0, le=10)
+    transaction_pct: float = Field(default=0.10, ge=0, le=10)
     ambiguity: Literal["stop", "target", "nearest"] = "stop"
 
     @model_validator(mode="after")
@@ -110,18 +112,42 @@ class Risk(RiskModel):
     @model_validator(mode="after")
     def check_dependencies(self) -> Self:
         """Reject invalid combinations before a market request."""
-        if self.stop and self.stop.kind not in {"percent", "points", "atr", "swing", "price"}:
+        if self.stop and self.stop.kind not in {
+            "percent",
+            "points",
+            "atr",
+            "swing",
+            "price",
+        }:
             raise ValueError("Choose a supported stop-loss type")
-        if self.trail and self.trail.kind not in {"percent", "points", "atr", "ema", "sma", "step"}:
+        if self.trail and self.trail.kind not in {
+            "percent",
+            "points",
+            "atr",
+            "ema",
+            "sma",
+            "step",
+        }:
             raise ValueError("Choose a supported trailing-stop type")
-        if any(target.kind not in {"percent", "points", "atr", "r", "price"} for target in self.targets):
+        if any(
+            target.kind not in {"percent", "points", "atr", "r", "price"}
+            for target in self.targets
+        ):
             raise ValueError("Choose a supported profit-target type")
-        triggers = tuple(item for item in (self.trail.activation if self.trail else None,
-                                           self.breakeven.trigger if self.breakeven else None) if item)
+        triggers = tuple(
+            item
+            for item in (
+                self.trail.activation if self.trail else None,
+                self.breakeven.trigger if self.breakeven else None,
+            )
+            if item
+        )
         if any(item.kind not in {"percent", "atr", "r"} for item in triggers):
             raise ValueError("Activation must use percent, ATR or R")
-        if not self.stop and (any(item.kind == "r" for item in (*self.targets, *triggers))
-                              or self.sizing.kind == "risk"):
+        if not self.stop and (
+            any(item.kind == "r" for item in (*self.targets, *triggers))
+            or self.sizing.kind == "risk"
+        ):
             raise ValueError("R multiples and risk-based sizing require a stop loss")
         if sum(target.fraction_pct for target in self.targets) > 100:
             raise ValueError("Profit target fractions must total at most 100%")
@@ -129,44 +155,80 @@ class Risk(RiskModel):
             raise ValueError("Breakeven after target 1 requires a profit target")
         if self.max_adds >= self.max_positions:
             raise ValueError("Maximum adds must be below maximum concurrent positions")
-        if self.sensitivity and (not self.stop or self.stop.kind not in {"percent", "atr"}):
+        if self.sensitivity and (
+            not self.stop or self.stop.kind not in {"percent", "atr"}
+        ):
             raise ValueError("Stop sensitivity requires a percentage or ATR stop")
         return self
 
     def parameter_count(self) -> int:
         """Count active exit parameters and changes to portfolio and execution defaults."""
+
         def count(value: object) -> int:
             if isinstance(value, dict):
                 return sum(count(item) for item in value.values())
             if isinstance(value, (list, tuple)):
                 return sum(map(count, value))
             return int(value is not None)
+
         def distance(spec: Distance | None) -> int:
             return 0 if spec is None else 2 + int(spec.kind == "atr")
 
-        exits = distance(self.stop) + sum(distance(target) + 1 for target in self.targets)
+        exits = distance(self.stop) + sum(
+            distance(target) + 1 for target in self.targets
+        )
         if self.trail:
-            exits += distance(self.trail) + 1 + distance(self.trail.activation) + int(self.trail.kind == "step")
+            exits += (
+                distance(self.trail)
+                + 1
+                + distance(self.trail.activation)
+                + int(self.trail.kind == "step")
+            )
         if self.breakeven:
             exits += distance(self.breakeven.trigger) + 1
-        return exits + count(self.model_dump(exclude_defaults=True, exclude={
-            "version", "sensitivity", "stop", "targets", "trail", "breakeven",
-        }))
+        return exits + count(
+            self.model_dump(
+                exclude_defaults=True,
+                exclude={
+                    "version",
+                    "sensitivity",
+                    "stop",
+                    "targets",
+                    "trail",
+                    "breakeven",
+                },
+            )
+        )
 
     def summary(self) -> str:
         """Describe the main exit settings alongside daily rules."""
+
         def label(spec: Distance) -> str:
             if spec.kind in {"swing", "ema", "sma"}:
                 return f"{spec.period}-session {spec.kind.upper()}"
-            unit = {"percent": "%", "atr": " ATR", "r": "R", "points": " points", "price": " price level"}
+            unit = {
+                "percent": "%",
+                "atr": " ATR",
+                "r": "R",
+                "points": " points",
+                "price": " price level",
+            }
             return f"{spec.value:g}{unit.get(spec.kind, ' point steps')}"
+
         parts = []
         if self.stop:
             parts.append(f"Stop {label(self.stop)}")
         if self.targets:
-            parts.append("Targets " + ", ".join(f"{label(t)} ({t.fraction_pct:g}%)" for t in self.targets))
+            parts.append(
+                "Targets "
+                + ", ".join(f"{label(t)} ({t.fraction_pct:g}%)" for t in self.targets)
+            )
         if self.trail:
-            after = f" after +{label(self.trail.activation)}" if self.trail.activation else " from entry"
+            after = (
+                f" after +{label(self.trail.activation)}"
+                if self.trail.activation
+                else " from entry"
+            )
             parts.append(f"Trail {label(self.trail)}{after}")
         if self.breakeven:
             parts.append(f"Breakeven after +{label(self.breakeven.trigger)}")
@@ -177,20 +239,33 @@ class Risk(RiskModel):
     def warnings(self) -> tuple[str, ...]:
         """Flag delayed activation beyond comparable configured targets."""
         activation = self.trail.activation if self.trail else None
-        if activation and any(target.kind == activation.kind and target.period == activation.period
-                              and target.value < activation.value for target in self.targets):
-            return ("Trailing activation exceeds a profit target. That target can fill before the trail activates.",)
+        if activation and any(
+            target.kind == activation.kind
+            and target.period == activation.period
+            and target.value < activation.value
+            for target in self.targets
+        ):
+            return (
+                "Trailing activation exceeds a profit target. That target can fill before the trail activates.",
+            )
         return ()
 
     def direction_error(self, short: bool) -> str:
         """Reject fixed levels whose ordering cannot work for the selected side."""
         stop = self.stop
         if stop and stop.kind == "price":
-            if any(target.kind == "price" and (target.value - stop.value) * (-1 if short else 1) <= 0
-                   for target in self.targets):
+            if any(
+                target.kind == "price"
+                and (target.value - stop.value) * (-1 if short else 1) <= 0
+                for target in self.targets
+            ):
                 return "The fixed target must be above the fixed stop for longs and below it for shorts."
         if stop and stop.kind == "percent" and stop.value == 100 and not short:
             return "A long position needs a stop above zero. Set the stop below 100%."
-        if short and any(target.kind == "percent" and target.value == 100 for target in self.targets):
-            return "A short position needs a target above zero. Set the target below 100%."
+        if short and any(
+            target.kind == "percent" and target.value == 100 for target in self.targets
+        ):
+            return (
+                "A short position needs a target above zero. Set the target below 100%."
+            )
         return ""

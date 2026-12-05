@@ -14,7 +14,13 @@ from research_engine.nse_data import fetch_breadth
 def test_nse_breadth_requires_exact_session_and_reconciles_counts() -> None:
     session = date(2026, 11, 27)
     cutoff = datetime(2026, 11, 28, 14, tzinfo=timezone.utc)
-    payload = {"date": str(session), "advances": 2, "declines": 1, "unchanged": 1, "total_stocks": 4}
+    payload = {
+        "date": str(session),
+        "advances": 2,
+        "declines": 1,
+        "unchanged": 1,
+        "total_stocks": 4,
+    }
 
     def call(day: date) -> dict[str, Any]:
         assert day == session
@@ -30,7 +36,8 @@ def test_nse_breadth_requires_exact_session_and_reconciles_counts() -> None:
 
 
 def test_official_mcp_call_reaches_brief_with_cutoff(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = date(2026, 11, 27)
     observed = datetime(2026, 11, 28, 14, tzinfo=timezone.utc)
@@ -44,8 +51,17 @@ def test_official_mcp_call_reaches_brief_with_cutoff(
         if method == "notifications/initialized":
             return {}
         assert headers["MCP-Protocol-Version"] == "2025-03-26"
-        assert message["params"] == {"name": "get_market_breadth", "arguments": {"date": str(session)}}
-        data = {"date": str(session), "advances": 4, "declines": 0, "unchanged": 0, "total_stocks": 4}
+        assert message["params"] == {
+            "name": "get_market_breadth",
+            "arguments": {"date": str(session)},
+        }
+        data = {
+            "date": str(session),
+            "advances": 4,
+            "declines": 0,
+            "unchanged": 0,
+            "total_stocks": 4,
+        }
         return {"content": [{"type": "text", "text": json.dumps(data)}]}
 
     monkeypatch.setattr(nse_data, "_post", post)
@@ -56,21 +72,34 @@ def test_official_mcp_call_reaches_brief_with_cutoff(
     assert report["exchange_breadth"]["data"]["ratio"] is None
     assert report["breadth"]["status"] == "missing"
     before = observed - timedelta(seconds=1)
-    assert build_context(store.as_of(before), before)["exchange_breadth"]["status"] == "missing"
+    assert (
+        build_context(store.as_of(before), before)["exchange_breadth"]["status"]
+        == "missing"
+    )
 
 
-def test_explorer_runs_only_documented_allowlisted_market_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_explorer_runs_only_documented_allowlisted_market_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls: list[tuple[str, dict[str, Any], str]] = []
 
-    def rpc(method: str, params: dict[str, Any], server: nse_data.Server) -> dict[str, Any]:
+    def rpc(
+        method: str, params: dict[str, Any], server: nse_data.Server
+    ) -> dict[str, Any]:
         calls.append((method, params, server))
         return {"content": []}
 
     def catalog(server: nse_data.Server) -> tuple[dict[str, Any], ...]:
         assert server == "cash-market"
-        return ({"name": "cm_get_stock_quote", "inputSchema": {
-            "properties": {"symbol": {"type": "string"}}, "required": ["symbol"],
-        }},)
+        return (
+            {
+                "name": "cm_get_stock_quote",
+                "inputSchema": {
+                    "properties": {"symbol": {"type": "string"}},
+                    "required": ["symbol"],
+                },
+            },
+        )
 
     monkeypatch.setattr(nse_data, "tool_catalog", catalog)
     monkeypatch.setattr(nse_data, "_rpc", rpc)
@@ -81,5 +110,13 @@ def test_explorer_runs_only_documented_allowlisted_market_tools(monkeypatch: pyt
     with pytest.raises(ValueError, match="Invalid string"):
         nse_data.run_tool("cash-market", "cm_get_stock_quote", {"symbol": ["RELIANCE"]})
     assert calls == []
-    assert nse_data.run_tool("cash-market", "cm_get_stock_quote", {"symbol": "RELIANCE"}) == {"content": []}
-    assert calls == [("tools/call", {"name": "cm_get_stock_quote", "arguments": {"symbol": "RELIANCE"}}, "cash-market")]
+    assert nse_data.run_tool(
+        "cash-market", "cm_get_stock_quote", {"symbol": "RELIANCE"}
+    ) == {"content": []}
+    assert calls == [
+        (
+            "tools/call",
+            {"name": "cm_get_stock_quote", "arguments": {"symbol": "RELIANCE"}},
+            "cash-market",
+        )
+    ]

@@ -23,14 +23,19 @@ def check_local(source: Path, target: str) -> bool:
     if re.fullmatch(r"L\d+(?:-L\d+)?", link.fragment):
         return True
     headings = re.findall(r"^#{1,6} +(.+)$", path.read_text(encoding="utf-8"), re.M)
-    anchors = {re.sub(r"[^\w -]", "", value.lower()).replace(" ", "-") for value in headings}
+    anchors = {
+        re.sub(r"[^\w -]", "", value.lower()).replace(" ", "-") for value in headings
+    }
     return unquote(link.fragment) in anchors
 
 
 def remote(target: str) -> tuple[str, str]:
     """Return the result of checking an HTTP link."""
     try:
-        with urlopen(Request(target, headers={"User-Agent": "quant-analyst-link-check"}), timeout=8):
+        with urlopen(
+            Request(target, headers={"User-Agent": "quant-analyst-link-check"}),
+            timeout=8,
+        ):
             return target, "ok"
     except HTTPError as error:
         return target, f"HTTP {error.code}"

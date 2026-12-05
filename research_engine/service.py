@@ -33,7 +33,9 @@ class Sample:
 
 def sample_settings() -> Sample:
     """Read the committed replay configuration."""
-    return TypeAdapter(Sample).validate_python(loads((ROOT / "data/sample.toml").read_text(encoding="utf-8")))
+    return TypeAdapter(Sample).validate_python(
+        loads((ROOT / "data/sample.toml").read_text(encoding="utf-8"))
+    )
 
 
 def research_storage() -> Path:
@@ -43,9 +45,17 @@ def research_storage() -> Path:
 
 
 def research_and_export(
-    idea: str, output: Path, *, offline: bool = False, cache: Path = DEFAULT_CACHE,
-    market: MarketData | None = None, seed: int | None = None, selection_touched_oos: bool = False,
-    storage: Path | None = None, asset_override: str | None = None, avoid_adverse_regime: bool = False,
+    idea: str,
+    output: Path,
+    *,
+    offline: bool = False,
+    cache: Path = DEFAULT_CACHE,
+    market: MarketData | None = None,
+    seed: int | None = None,
+    selection_touched_oos: bool = False,
+    storage: Path | None = None,
+    asset_override: str | None = None,
+    avoid_adverse_regime: bool = False,
     risk: Risk | None = None,
 ) -> tuple[Research, ReportPaths]:
     """Resolve a daily data input, run research, and export all formats."""
@@ -53,9 +63,22 @@ def research_and_export(
     chosen_seed = config.seed if seed is None else seed
     if market is None:
         asset = parse_idea(idea, asset_override=asset_override).asset
-        market = load_market(asset, config.end, config.sessions, chosen_seed, cache,
-                             None if offline else configured_provider())
-    result = run_research(idea, market, storage or research_storage(), seed=chosen_seed,
-                          selection_touched_oos=selection_touched_oos, asset_override=asset_override,
-                          avoid_adverse_regime=avoid_adverse_regime, risk_settings=risk)
+        market = load_market(
+            asset,
+            config.end,
+            config.sessions,
+            chosen_seed,
+            cache,
+            None if offline else configured_provider(),
+        )
+    result = run_research(
+        idea,
+        market,
+        storage or research_storage(),
+        seed=chosen_seed,
+        selection_touched_oos=selection_touched_oos,
+        asset_override=asset_override,
+        avoid_adverse_regime=avoid_adverse_regime,
+        risk_settings=risk,
+    )
     return result, write_reports(result, output)

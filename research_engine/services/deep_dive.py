@@ -16,7 +16,9 @@ def months_before(day: date, months: int) -> date:
     return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
 
 
-async def history(client: NSEClient, symbol: str, end: date, months: int, *, index: bool = False) -> list[Row]:
+async def history(
+    client: NSEClient, symbol: str, end: date, months: int, *, index: bool = False
+) -> list[Row]:
     """Follow the provider cursor with bounded, non-overlapping history requests."""
     tool = "get_index_history" if index else "get_stock_history"
     key = "indexName" if index else "symbol"
@@ -24,8 +26,13 @@ async def history(client: NSEClient, symbol: str, end: date, months: int, *, ind
     cursor = end
     records: dict[str, dict[str, Any]] = {}
     for _ in range((months + 2) // 3 + 2):
-        reply = await client.call(tool, ttl="historical" if cursor == end else "completed",
-                                  months=min(3, months), endDate=str(cursor), **{key: symbol})
+        reply = await client.call(
+            tool,
+            ttl="historical" if cursor == end else "completed",
+            months=min(3, months),
+            endDate=str(cursor),
+            **{key: symbol},
+        )
         payload = reply.data
         chunk = payload["data"]
         for row in chunk:
@@ -44,8 +51,10 @@ async def history(client: NSEClient, symbol: str, end: date, months: int, *, ind
             break
     else:
         raise MCPFailure(tool, "NSE history did not reach the selected range")
-    return table((records[d] for d in sorted(records)), {key: key for key in
-                                                        ("date", "open", "high", "low", "close", "volume")})
+    return table(
+        (records[d] for d in sorted(records)),
+        {key: key for key in ("date", "open", "high", "low", "close", "volume")},
+    )
 
 
 def series(rows: list[Row], name: str) -> list[Row]:
@@ -53,8 +62,18 @@ def series(rows: list[Row], name: str) -> list[Row]:
     if not rows:
         return []
     base = float(str(rows[0]["close"]))
-    return [{"date": row["date"], "Series": name, "Value": float(str(row["close"])) / base * 100}
-            for row in rows] if base else []
+    return (
+        [
+            {
+                "date": row["date"],
+                "Series": name,
+                "Value": float(str(row["close"])) / base * 100,
+            }
+            for row in rows
+        ]
+        if base
+        else []
+    )
 
 
 async def candles(client: NSEClient, symbol: str, end: date, months: int) -> Widget:
@@ -63,22 +82,48 @@ async def candles(client: NSEClient, symbol: str, end: date, months: int) -> Wid
     for period in (20, 50, 200):
         closes = [float(str(row["close"])) for row in rows]
         for index, row in enumerate(rows):
-            row[f"SMA {period}"] = (sum(closes[index + 1 - period:index + 1]) / period
-                                    if index + 1 >= period else None)
-    return Widget(rows=rows, as_of=str(rows[-1]["date"]) if rows else str(end), chart="candles",
-                  note="NSE as-published prices. Corporate actions can cause discontinuities.")
+            row[f"SMA {period}"] = (
+                sum(closes[index + 1 - period : index + 1]) / period
+                if index + 1 >= period
+                else None
+            )
+    return Widget(
+        rows=rows,
+        as_of=str(rows[-1]["date"]) if rows else str(end),
+        chart="candles",
+        note="NSE as-published prices. Corporate actions can cause discontinuities.",
+    )
 
 
-async def relative(client: NSEClient, symbol: str, end: date, months: int, index: str = "NIFTY 50",
-                   *, two_indices: bool = False) -> Widget:
+async def relative(
+    client: NSEClient,
+    symbol: str,
+    end: date,
+    months: int,
+    index: str = "NIFTY 50",
+    *,
+    two_indices: bool = False,
+) -> Widget:
     """Align two series on common dates and normalize to a shared starting point."""
     left, right, summary = await gather(
         history(client, symbol, end, months, index=two_indices),
         history(client, index, end, months, index=True),
-        client.call("compare_indices", ttl="analytical", indexNames=[symbol, index],
-                    months=min(months, 24), date=str(end)) if two_indices else
-        client.call("get_stock_vs_index", ttl="analytical", symbol=symbol, indexName=index,
-                    months=min(months, 24), date=str(end)),
+        client.call(
+            "compare_indices",
+            ttl="analytical",
+            indexNames=[symbol, index],
+            months=min(months, 24),
+            date=str(end),
+        )
+        if two_indices
+        else client.call(
+            "get_stock_vs_index",
+            ttl="analytical",
+            symbol=symbol,
+            indexName=index,
+            months=min(months, 24),
+            date=str(end),
+        ),
     )
     common = {row["date"] for row in left} & {row["date"] for row in right}
     stock = series([row for row in left if row["date"] in common], symbol)
@@ -89,9 +134,15 @@ async def relative(client: NSEClient, symbol: str, end: date, months: int, index
     if detail is not None:
         note += f" NSE reported relative outperformance: {detail:+g} percentage points over its comparison window."
     if not two_indices and (alpha := daily_alpha(stock, benchmark)) is not None:
-        note += f" Raw-price daily regression alpha: {alpha:+.3f}% (zero risk-free rate)."
-    return Widget(rows=rows, as_of=str(max(common, key=str)) if common else summary.retrieved_at,
-                  chart="lines", note=note)
+        note += (
+            f" Raw-price daily regression alpha: {alpha:+.3f}% (zero risk-free rate)."
+        )
+    return Widget(
+        rows=rows,
+        as_of=str(max(common, key=str)) if common else summary.retrieved_at,
+        chart="lines",
+        note=note,
+    )
 
 
 def daily_alpha(stock: list[Row], index: list[Row]) -> float | None:
@@ -106,36 +157,61 @@ def daily_alpha(stock: list[Row], index: list[Row]) -> float | None:
         returns.append([b / a - 1 for a, b in zip(prices, prices[1:])])
     left, right = returns
     mean_x, mean_y = fmean(right), fmean(left)
-    variance = sum((x - mean_x)**2 for x in right)
+    variance = sum((x - mean_x) ** 2 for x in right)
     if variance == 0:
         return None
-    beta = sum((x - mean_x) * (y - mean_y) for x, y in zip(right, left, strict=True)) / variance
+    beta = (
+        sum((x - mean_x) * (y - mean_y) for x, y in zip(right, left, strict=True))
+        / variance
+    )
     return 100 * (mean_y - beta * mean_x)
 
 
-async def diagnostics(client: NSEClient, symbol: str, tool: str, **params: Any) -> Widget:
+async def diagnostics(
+    client: NSEClient, symbol: str, tool: str, **params: Any
+) -> Widget:
     """Normalize a scalar or scalar-dictionary stock diagnostic."""
     item = await client.call(tool, ttl="historical", symbol=symbol, **params)
     if tool == "get_volume_analysis":
         spikes = item.data.get("volume_spike_days")
         if isinstance(spikes, list):
             spikes = len(spikes)
-        spike_note = (f"Spike observations in provider window: {spikes}."
-                      if type(spikes) is int and spikes >= 0 else "Spike count unavailable.")
-        return Widget(rows=table(item.data.get("recent_5_days", [])), as_of=item.retrieved_at,
-                      note=f"Latest volume vs 30-session average: {item.data['last_vs_avg_pct']:+g}%. "
-                      + spike_note)
-    values = table([item.data]) if isinstance(item.data, dict) else [{"Value": item.data}]
-    return Widget(rows=values, as_of=item.retrieved_at,
-                  chart="range" if tool == "get_52_week_high_low" else None)
+        spike_note = (
+            f"Spike observations in provider window: {spikes}."
+            if type(spikes) is int and spikes >= 0
+            else "Spike count unavailable."
+        )
+        return Widget(
+            rows=table(item.data.get("recent_5_days", [])),
+            as_of=item.retrieved_at,
+            note=f"Latest volume vs 30-session average: {item.data['last_vs_avg_pct']:+g}%. "
+            + spike_note,
+        )
+    values = (
+        table([item.data]) if isinstance(item.data, dict) else [{"Value": item.data}]
+    )
+    return Widget(
+        rows=values,
+        as_of=item.retrieved_at,
+        chart="range" if tool == "get_52_week_high_low" else None,
+    )
 
 
 def widgets(client: NSEClient, symbol: str, end: date, months: int) -> Widgets:
     """Build the independent stock research panels."""
-    return {"history": candles(client, symbol, end, months),
-            "volume": diagnostics(client, symbol, "get_volume_analysis", days=30),
-            "average": diagnostics(client, symbol, "moving_average", days=50),
-            "range": diagnostics(client, symbol, "get_52_week_high_low"),
-            "actions": list_widget(client, "get_corporate_actions", "actions", ttl="historical", symbol=symbol,
-                                   fromDate=str(months_before(end, months)), toDate=str(end)),
-            "relative": relative(client, symbol, end, months)}
+    return {
+        "history": candles(client, symbol, end, months),
+        "volume": diagnostics(client, symbol, "get_volume_analysis", days=30),
+        "average": diagnostics(client, symbol, "moving_average", days=50),
+        "range": diagnostics(client, symbol, "get_52_week_high_low"),
+        "actions": list_widget(
+            client,
+            "get_corporate_actions",
+            "actions",
+            ttl="historical",
+            symbol=symbol,
+            fromDate=str(months_before(end, months)),
+            toDate=str(end),
+        ),
+        "relative": relative(client, symbol, end, months),
+    }

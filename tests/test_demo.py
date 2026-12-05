@@ -10,15 +10,29 @@ from examples.fixtures import load_fixtures
 from scripts.batch import run_batch
 
 
-@pytest.mark.parametrize(("mode", "expected"), [
-    ([], "insufficient evidence"), (["--bad"], "Likely Overfit"),
-])
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ([], "insufficient evidence"),
+        (["--bad"], "Likely Overfit"),
+    ],
+)
 def test_offline_demo_completes_within_two_minutes(
-    tmp_path: Path, mode: list[str], expected: str,
+    tmp_path: Path,
+    mode: list[str],
+    expected: str,
 ) -> None:
     out = tmp_path / "out"
-    command = [sys.executable, "demo.py", "--offline", "--output", str(out),
-               "--cache", str(tmp_path / "cache"), *mode]
+    command = [
+        sys.executable,
+        "demo.py",
+        "--offline",
+        "--output",
+        str(out),
+        "--cache",
+        str(tmp_path / "cache"),
+        *mode,
+    ]
     env = {**environ, "QUANT_RESEARCH_DB": str(tmp_path / "runs.sqlite3")}
     proc = subprocess.run(command, capture_output=True, text=True, timeout=120, env=env)
     assert proc.returncode == 0, proc.stderr
@@ -29,7 +43,8 @@ def test_offline_demo_completes_within_two_minutes(
 
 
 def test_cli_fails_cleanly_on_unsupported_idea(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["demo.py", "--idea", "unsupported"])
     with pytest.raises(SystemExit) as error:
@@ -53,5 +68,7 @@ def test_batch_runs_every_fixture_and_checks_expected_dsl(tmp_path: Path) -> Non
     assert bad.score is not None and bad.score >= 60
     assert outcomes["lookahead"].status == "caught-lookahead"
     assert outcomes["contradiction"].status == "rejected"
-    assert outcomes["collapse"].oos_cagr is not None and outcomes["collapse"].oos_cagr < 0
+    assert (
+        outcomes["collapse"].oos_cagr is not None and outcomes["collapse"].oos_cagr < 0
+    )
     assert outcomes["contaminated"].status == "contaminated"

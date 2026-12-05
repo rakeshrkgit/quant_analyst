@@ -14,7 +14,12 @@ def test_reads_duplicate_nse_headers_by_strike_side() -> None:
         ",OI,CHNG IN OI,VOLUME,IV,LTP,STRIKE,LTP,IV,VOLUME,CHNG IN OI,OI,\n",
         ',"1,200",20,44,12.5,150.25,"25,600",140.25,-,31,-20,"1,100",\n',
     ]
-    chain = read_chain(source, date(2026, 12, 1), datetime.fromisoformat("2026-11-27T15:30:00+05:30"), 25607.20)
+    chain = read_chain(
+        source,
+        date(2026, 12, 1),
+        datetime.fromisoformat("2026-11-27T15:30:00+05:30"),
+        25607.20,
+    )
     row = chain.strikes[0]
     assert (row.strike, row.call_oi, row.put_oi) == (25600, 1200, 1100)
     assert row.call_iv == 12.5 and row.put_iv is None
@@ -22,15 +27,32 @@ def test_reads_duplicate_nse_headers_by_strike_side() -> None:
     assert not chain.synthetic and chain.session == date(2026, 11, 27)
 
 
-def test_import_command_populates_options_panel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_import_command_populates_options_panel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "options.csv"
-    source.write_text("OI,IV,LTP,STRIKE,LTP,IV,OI\n1200,12.5,150,25600,140,14.0,1100\n", encoding="utf-8")
+    source.write_text(
+        "OI,IV,LTP,STRIKE,LTP,IV,OI\n1200,12.5,150,25600,140,14.0,1100\n",
+        encoding="utf-8",
+    )
     database = tmp_path / "archive.sqlite3"
     stamp = "2026-11-27T15:30:00+05:30"
-    monkeypatch.setattr("sys.argv", [
-        "market_context", "--database", str(database), "import-option-csv", str(source),
-        "--expiry", "2026-12-01", "--observed-at", stamp, "--spot", "25607.2",
-    ])
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "market_context",
+            "--database",
+            str(database),
+            "import-option-csv",
+            str(source),
+            "--expiry",
+            "2026-12-01",
+            "--observed-at",
+            stamp,
+            "--spot",
+            "25607.2",
+        ],
+    )
     market_context.main()
     cutoff = datetime.fromisoformat(stamp)
     report = build_context(ContextStore(database).as_of(cutoff), cutoff)

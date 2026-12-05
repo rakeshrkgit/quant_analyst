@@ -13,13 +13,19 @@ from research_engine.nse_data import run_tool
 from research_engine.services import deep_dive, pulse, rotation, watchlist
 from ui.dashboard import symbols
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures/nse_dashboard_contract.json").read_text(encoding="utf-8"))
+FIXTURE = json.loads(
+    (Path(__file__).parent / "fixtures/nse_dashboard_contract.json").read_text(
+        encoding="utf-8"
+    )
+)
 
 
 class RecordedClient(NSEClient):
     """Replay captured NSE payloads in offline transform tests."""
 
-    async def call(self, tool: str, *, ttl: str = "live", **arguments: Any) -> Observation:
+    async def call(
+        self, tool: str, *, ttl: str = "live", **arguments: Any
+    ) -> Observation:
         if tool == "get_volume_analysis":
             raise MCPFailure(tool, "Example outage")
         return Observation(FIXTURE[tool]["response"], "2026-11-29T00:00:00Z")
@@ -29,23 +35,34 @@ def test_recorded_pulse_and_partial_watchlist(tmp_path: Path) -> None:
     async def check() -> None:
         client = RecordedClient(tmp_path / "recorded.sqlite3")
         results = await asyncio.gather(*pulse.widgets(client, "2026-11-27").values())
-        assert results[0].rows[0]["advances"] == FIXTURE["get_market_breadth"]["response"]["advances"]
+        assert (
+            results[0].rows[0]["advances"]
+            == FIXTURE["get_market_breadth"]["response"]["advances"]
+        )
         assert results[1].chart == "mood"
         quotes = await watchlist.quotes(client, ["RELIANCE", "TCS"])
         assert len(quotes.rows) == 2 and quotes.rows[0]["50 DMA"] == "Above"
         assert quotes.rows[0]["Volume spike"] is None and quotes.failures
+
     asyncio.run(check())
 
 
 def test_watchlist_retains_delayed_quote_when_bulk_fails(tmp_path: Path) -> None:
     class CashOnly(RecordedClient):
-        async def call(self, tool: str, *, ttl: str = "live", **arguments: Any) -> Observation:
+        async def call(
+            self, tool: str, *, ttl: str = "live", **arguments: Any
+        ) -> Observation:
             if tool == "get_bulk_quote":
                 raise MCPFailure(tool, "Bulk unavailable")
             return await super().call(tool, ttl=ttl, **arguments)
 
-    result = asyncio.run(watchlist.quotes(CashOnly(tmp_path / "cache.sqlite3"), ["RELIANCE"]))
-    assert result.rows[0]["Quote ₹"] == FIXTURE["cm_get_stock_quote"]["response"]["stock"]["lastTradedPrice"]
+    result = asyncio.run(
+        watchlist.quotes(CashOnly(tmp_path / "cache.sqlite3"), ["RELIANCE"])
+    )
+    assert (
+        result.rows[0]["Quote ₹"]
+        == FIXTURE["cm_get_stock_quote"]["response"]["stock"]["lastTradedPrice"]
+    )
     assert "Bulk unavailable" in result.failures[0]
 
 
@@ -56,12 +73,16 @@ def test_cap_and_calendar() -> None:
     assert deep_dive.months_before(date(2024, 3, 31), 1) == date(2024, 2, 29)
 
 
-def test_cache_keeps_original_timestamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cache_keeps_original_timestamp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     calls = []
 
     def fetch(server: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
         calls.append((server, name, args))
-        return {"content": [{"type": "text", "text": json.dumps(FIXTURE[name]["response"])}]}
+        return {
+            "content": [{"type": "text", "text": json.dumps(FIXTURE[name]["response"])}]
+        }
 
     monkeypatch.setattr("research_engine.mcp_client.run_tool", fetch)
 
@@ -70,16 +91,22 @@ def test_cache_keeps_original_timestamp(tmp_path: Path, monkeypatch: pytest.Monk
         first = await client.call("get_market_breadth", date="2026-11-27")
         assert first == await client.call("get_market_breadth", date="2026-11-27")
         assert len(calls) == 1
+
     asyncio.run(check())
 
 
-def test_payload_error_is_not_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_payload_error_is_not_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     calls = 0
 
     def fetch(server: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
         nonlocal calls
         calls += 1
-        return {"content": [{"type": "text", "text": '{"error":"Symbol not found"}'}], "isError": False}
+        return {
+            "content": [{"type": "text", "text": '{"error":"Symbol not found"}'}],
+            "isError": False,
+        }
 
     monkeypatch.setattr("research_engine.mcp_client.run_tool", fetch)
 
@@ -89,22 +116,32 @@ def test_payload_error_is_not_cached(tmp_path: Path, monkeypatch: pytest.MonkeyP
             with pytest.raises(MCPFailure, match="Symbol not found"):
                 await client.call("get_stock_history", symbol="MISSING")
         assert calls == 2
+
     asyncio.run(check())
 
 
 def test_history_follows_real_provider_cursor_and_deduplicates(tmp_path: Path) -> None:
     class HistoryClient(NSEClient):
-        async def call(self, tool: str, *, ttl: str = "live", **arguments: Any) -> Observation:
+        async def call(
+            self, tool: str, *, ttl: str = "live", **arguments: Any
+        ) -> Observation:
             sample = FIXTURE["get_stock_history"]["response"]
             rows = sample["data"]
             if arguments["endDate"] == "2026-10-29":
-                return Observation({"data": rows[1:], "next_end_date": "2026-10-27"}, "example")
+                return Observation(
+                    {"data": rows[1:], "next_end_date": "2026-10-27"}, "example"
+                )
             if arguments["endDate"] == "2026-10-27":
-                return Observation({"data": rows[:2], "next_end_date": "2026-10-26"}, "example")
+                return Observation(
+                    {"data": rows[:2], "next_end_date": "2026-10-26"}, "example"
+                )
             return Observation({"data": []}, "example")
 
     client = HistoryClient(tmp_path / "cache.sqlite3")
-    assert len(asyncio.run(deep_dive.history(client, "RELIANCE", date(2026, 10, 29), 1))) == 3
+    assert (
+        len(asyncio.run(deep_dive.history(client, "RELIANCE", date(2026, 10, 29), 1)))
+        == 3
+    )
 
 
 def test_valuation_uses_reported_ranges(tmp_path: Path) -> None:
@@ -113,28 +150,47 @@ def test_valuation_uses_reported_ranges(tmp_path: Path) -> None:
     assert result["P/E"] == FIXTURE["get_index_valuation"]["response"]["pe"]["current"]
 
 
-@pytest.mark.skipif(os.environ.get("NSE_LIVE_TESTS") != "1", reason="Live NSE smoke test is opt-in")
+@pytest.mark.skipif(
+    os.environ.get("NSE_LIVE_TESTS") != "1", reason="Live NSE smoke test is opt-in"
+)
 @pytest.mark.parametrize("tool", FIXTURE)
 def test_live_tool_contract(tool: str) -> None:
     row = FIXTURE[tool]
     assert "content" in run_tool(row["server"], tool, row["arguments"])
 
 
-@pytest.mark.parametrize(("spikes", "note"), [(2, "Spike observations in provider window: 2."),
-                                                ([], "Spike observations in provider window: 0."),
-                                                (None, "Spike count unavailable.")])
+@pytest.mark.parametrize(
+    ("spikes", "note"),
+    [
+        (2, "Spike observations in provider window: 2."),
+        ([], "Spike observations in provider window: 0."),
+        (None, "Spike count unavailable."),
+    ],
+)
 def test_volume_widget_renders_provider_spike_count(
-    tmp_path: Path, spikes: int | list[object] | None, note: str,
+    tmp_path: Path,
+    spikes: int | list[object] | None,
+    note: str,
 ) -> None:
     response = FIXTURE["get_volume_analysis"]["response"]
 
     class VolumeClient(RecordedClient):
-        async def call(self, tool: str, *, ttl: str = "live", **arguments: Any) -> Observation:
+        async def call(
+            self, tool: str, *, ttl: str = "live", **arguments: Any
+        ) -> Observation:
             assert tool == "get_volume_analysis"
-            return Observation({**response, "volume_spike_days": spikes}, "2026-11-29T00:00:00Z")
+            return Observation(
+                {**response, "volume_spike_days": spikes}, "2026-11-29T00:00:00Z"
+            )
 
-    widget = asyncio.run(deep_dive.diagnostics(VolumeClient(tmp_path / "volume.sqlite3"), "TCS",
-                                               "get_volume_analysis", days=30))
+    widget = asyncio.run(
+        deep_dive.diagnostics(
+            VolumeClient(tmp_path / "volume.sqlite3"),
+            "TCS",
+            "get_volume_analysis",
+            days=30,
+        )
+    )
     assert widget.rows == response["recent_5_days"]
     assert " -37.64%" in widget.note
     assert note in widget.note

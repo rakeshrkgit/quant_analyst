@@ -56,11 +56,20 @@ class Research:
 
 
 def _strategy_key(strategy: Strategy) -> str:
-    groups: object = tuple(tuple(sorted(repr(parse_comparison(rule)) for rule in group))
-                   for group in (strategy.entry_conditions, strategy.exit_conditions))
+    groups: object = tuple(
+        tuple(sorted(repr(parse_comparison(rule)) for rule in group))
+        for group in (strategy.entry_conditions, strategy.exit_conditions)
+    )
     if strategy.entry_alternatives or strategy.exit_alternatives:
-        branches = tuple(tuple(sorted(tuple(sorted(repr(parse_comparison(rule)) for rule in branch))
-                                      for branch in strategy.branches(side))) for side in ("entry", "exit"))
+        branches = tuple(
+            tuple(
+                sorted(
+                    tuple(sorted(repr(parse_comparison(rule)) for rule in branch))
+                    for branch in strategy.branches(side)
+                )
+            )
+            for side in ("entry", "exit")
+        )
         groups = branches
     key = repr((strategy.parameters.model_dump_json(), groups))
     if strategy.risk is not None:
@@ -68,7 +77,9 @@ def _strategy_key(strategy: Strategy) -> str:
     return key + ":regime-filter" if strategy.avoid_adverse_regime else key
 
 
-def _trial_identity(strategy: Strategy, market: MarketData, end: int) -> tuple[str, str]:
+def _trial_identity(
+    strategy: Strategy, market: MarketData, end: int
+) -> tuple[str, str]:
     quality = "synthetic" if market.synthetic else "market"
     lineage = f"{market.asset}:{strategy.strategy_type}:{quality}"
     sample = (market.provider, market.dates, market.bars[:end])
@@ -76,8 +87,13 @@ def _trial_identity(strategy: Strategy, market: MarketData, end: int) -> tuple[s
 
 
 def _sensitivity(
-    db: Connection, lineage: str, sample: str, trial: Trial, strategy: Strategy,
-    market: MarketData, base: Result,
+    db: Connection,
+    lineage: str,
+    sample: str,
+    trial: Trial,
+    strategy: Strategy,
+    market: MarketData,
+    base: Result,
 ) -> tuple[float, Trial]:
     seen = {_strategy_key(strategy)}
     deviations = [0.0]
@@ -96,20 +112,33 @@ def _sensitivity(
 
 
 def _screened(
-    market: MarketData, benchmarks: Benchmarks, walk: tuple[WalkResult, ...],
-    holdout: Holdout, corrected: float,
+    market: MarketData,
+    benchmarks: Benchmarks,
+    walk: tuple[WalkResult, ...],
+    holdout: Holdout,
+    corrected: float,
 ) -> bool:
     oos = holdout.metrics
     return (
-        not market.synthetic and not market.current_constituents and not holdout.contaminated
-        and benchmarks.verdict == "Outperforms" and corrected <= 0.05
-        and oos is not None and oos.cagr > 0 and oos.trade_count >= 5
+        not market.synthetic
+        and not market.current_constituents
+        and not holdout.contaminated
+        and benchmarks.verdict == "Outperforms"
+        and corrected <= 0.05
+        and oos is not None
+        and oos.cagr > 0
+        and oos.trade_count >= 5
         and sum(item.metrics.cagr > 0 for item in walk) > len(walk) / 2
     )
 
 
 def _stop_comparison(
-    db: Connection, lineage: str, sample: str, strategy: Strategy, market: MarketData, base: Result,
+    db: Connection,
+    lineage: str,
+    sample: str,
+    strategy: Strategy,
+    market: MarketData,
+    base: Result,
     counts: Trial,
 ) -> tuple[Metrics | None, tuple[tuple[float, Metrics], ...], Trial]:
     risk = strategy.risk
@@ -123,10 +152,16 @@ def _stop_comparison(
     if not risk.sensitivity or stop is None:
         return rules_only.metrics, (), counts
     grid = [(stop.value, base.metrics)]
-    for value in sorted({stop.value * .8, min(100, stop.value * 1.2)} - {stop.value}):
-        candidate = strategy.model_copy(update={"risk": risk.model_copy(update={
-            "stop": stop.model_copy(update={"value": value}),
-        })})
+    for value in sorted({stop.value * 0.8, min(100, stop.value * 1.2)} - {stop.value}):
+        candidate = strategy.model_copy(
+            update={
+                "risk": risk.model_copy(
+                    update={
+                        "stop": stop.model_copy(update={"value": value}),
+                    }
+                )
+            }
+        )
         if not validate(candidate).valid:
             continue
         counts = record_trial(db, lineage, f"{sample}:{_strategy_key(candidate)}")
@@ -137,8 +172,14 @@ def _stop_comparison(
 
 
 def run_research(
-    idea: str, market: MarketData, storage: Path, *, seed: int = 42,
-    selection_touched_oos: bool = False, asset_override: str | None = None, avoid_adverse_regime: bool = False,
+    idea: str,
+    market: MarketData,
+    storage: Path,
+    *,
+    seed: int = 42,
+    selection_touched_oos: bool = False,
+    asset_override: str | None = None,
+    avoid_adverse_regime: bool = False,
     risk_settings: RiskSettings | None = None,
 ) -> Research:
     """Evaluate the fixed submitted idea, logging nearby development-only trials."""
@@ -155,35 +196,84 @@ def run_research(
     lineage, sample = _trial_identity(strategy, market, end)
     with connect(storage) as db:
         init_ledger(db)
-        trial = record_trial(db, lineage, f"{sample}:{_strategy_key(strategy)}",
-                             selection_touched_oos=selection_touched_oos)
+        trial = record_trial(
+            db,
+            lineage,
+            f"{sample}:{_strategy_key(strategy)}",
+            selection_touched_oos=selection_touched_oos,
+        )
         base = run_backtest(strategy, development.bars, seed)
         run_id = save_result(db, strategy, development, base)
-        sensitivity, counts = _sensitivity(db, lineage, sample, trial, strategy, development, base)
-        rules_only, stop_grid, counts = _stop_comparison(db, lineage, sample, strategy, development, base, counts)
-        sensitivity = max(sensitivity, *(abs(base.metrics.sharpe - metrics.sharpe) for _, metrics in stop_grid), 0)
+        sensitivity, counts = _sensitivity(
+            db, lineage, sample, trial, strategy, development, base
+        )
+        rules_only, stop_grid, counts = _stop_comparison(
+            db, lineage, sample, strategy, development, base, counts
+        )
+        sensitivity = max(
+            sensitivity,
+            *(abs(base.metrics.sharpe - metrics.sharpe) for _, metrics in stop_grid),
+            0,
+        )
         benchmarks = compare(strategy, development.bars, base)
         walk = walk_forward(strategy, development.bars, seed)
         holdout = reveal_holdout(
-            db, trial, lambda: run_period(strategy, market.bars, end, len(market.bars), seed).metrics,
+            db,
+            trial,
+            lambda: (
+                run_period(strategy, market.bars, end, len(market.bars), seed).metrics
+            ),
         )
     risk = analyze_risk(base, development.bars, development.dates)
     modeled = strategy.strategy_type.startswith("OPTIONS_")
-    overfit = assess_overfit(base.metrics, Evidence(
-        holdout.metrics, sensitivity, risk.traded_regimes, counts.variant_count,
-        market.synthetic, modeled, market.current_constituents, holdout.contaminated,
-        risk_settings.parameter_count() if risk_settings else 0,
-    ))
+    overfit = assess_overfit(
+        base.metrics,
+        Evidence(
+            holdout.metrics,
+            sensitivity,
+            risk.traded_regimes,
+            counts.variant_count,
+            market.synthetic,
+            modeled,
+            market.current_constituents,
+            holdout.contaminated,
+            risk_settings.parameter_count() if risk_settings else 0,
+        ),
+    )
     corrected = adjusted_probability(benchmarks.random_p, counts.variant_count)
     grade = research_grade(
-        base.metrics, overfit,
-        passes_validation=_screened(market, benchmarks, walk, holdout, corrected) and not modeled,
+        base.metrics,
+        overfit,
+        passes_validation=_screened(market, benchmarks, walk, holdout, corrected)
+        and not modeled,
     )
-    moves = daily_returns((1.0, *base.equity)) if risk_settings else [trade.net_return for trade in base.trades]
+    moves = (
+        daily_returns((1.0, *base.equity))
+        if risk_settings
+        else [trade.net_return for trade in base.trades]
+    )
     intervals = bootstrap_portfolio(base) if risk_settings else bootstrap(base)
     return Research(
-        idea, strategy, source, market, end, base, run_id, benchmarks, walk, holdout,
-        monte_carlo(moves, seed=seed), intervals,
-        risk, overfit, suggestions(base.metrics, risk), grade, counts.attempt_count,
-        counts.variant_count, corrected, sensitivity, rules_only, stop_grid,
+        idea,
+        strategy,
+        source,
+        market,
+        end,
+        base,
+        run_id,
+        benchmarks,
+        walk,
+        holdout,
+        monte_carlo(moves, seed=seed),
+        intervals,
+        risk,
+        overfit,
+        suggestions(base.metrics, risk),
+        grade,
+        counts.attempt_count,
+        counts.variant_count,
+        corrected,
+        sensitivity,
+        rules_only,
+        stop_grid,
     )

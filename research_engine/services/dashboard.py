@@ -21,17 +21,31 @@ class Widget(BaseModel):
     failures: list[str] = Field(default_factory=list)
 
 
-def table(records: Iterable[dict[str, Any]], fields: dict[str, str] | None = None) -> list[Row]:
+def table(
+    records: Iterable[dict[str, Any]], fields: dict[str, str] | None = None
+) -> list[Row]:
     """Project upstream rows to labeled scalar values."""
-    return [{label: row.get(key) for key, label in fields.items()} if fields else
-            {key: value for key, value in row.items() if value is None or isinstance(value, (str, int, float, bool))}
-            for row in records]
+    return [
+        {label: row.get(key) for key, label in fields.items()}
+        if fields
+        else {
+            key: value
+            for key, value in row.items()
+            if value is None or isinstance(value, (str, int, float, bool))
+        }
+        for row in records
+    ]
 
 
-async def list_widget(client: NSEClient, tool: str, key: str, **arguments: Any) -> Widget:
+async def list_widget(
+    client: NSEClient, tool: str, key: str, **arguments: Any
+) -> Widget:
     """Preview a provider list without exposing the tool envelope."""
     item = await client.call(tool, **arguments)
-    return Widget(rows=table(item.data.get(key, [])), as_of=item.data.get("date", item.retrieved_at))
+    return Widget(
+        rows=table(item.data.get(key, [])),
+        as_of=item.data.get("date", item.retrieved_at),
+    )
 
 
 Widgets = dict[str, Coroutine[Any, Any, Widget]]

@@ -15,7 +15,13 @@ RISK_FREE_RATE = 0.05
 
 
 def black_scholes(
-    spot: float, strike: float, years: float, volatility: float, rate: float, *, put: bool,
+    spot: float,
+    strike: float,
+    years: float,
+    volatility: float,
+    rate: float,
+    *,
+    put: bool,
 ) -> float:
     """Price a European option without dividends, including intrinsic value at expiry."""
     if years <= 0:
@@ -38,7 +44,11 @@ def realized_volatility(bars: Sequence[Bar]) -> list[float]:
     returns = daily_returns([bar.close for bar in bars])
     result = [0.2] * min(VOLATILITY_SESSIONS, len(bars))
     result.extend(
-        max(0.05, stdev(returns[index - VOLATILITY_SESSIONS:index]) * sqrt(SESSIONS_PER_YEAR))
+        max(
+            0.05,
+            stdev(returns[index - VOLATILITY_SESSIONS : index])
+            * sqrt(SESSIONS_PER_YEAR),
+        )
         for index in range(VOLATILITY_SESSIONS, len(bars))
     )
     return result
@@ -55,6 +65,10 @@ class Contract:
     def price(self, spot: float, bar: int, volatility: float) -> float:
         """Mark an option at the supplied causal inputs."""
         return black_scholes(
-            spot, self.strike, (self.expires - bar) / SESSIONS_PER_YEAR,
-            volatility, RISK_FREE_RATE, put=self.put,
+            spot,
+            self.strike,
+            (self.expires - bar) / SESSIONS_PER_YEAR,
+            volatility,
+            RISK_FREE_RATE,
+            put=self.put,
         )

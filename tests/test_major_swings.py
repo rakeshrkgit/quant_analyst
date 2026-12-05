@@ -24,15 +24,29 @@ def bars(prices: list[float]) -> list[Bar]:
 
 def test_only_completed_directional_changes_are_labeled() -> None:
     assert label_swings([100, 90, 100, 115, 120, 108, 100, 88, 100]) == [
-        Swing(0, 1, -1), Swing(1, 4, 1), Swing(4, 7, -1),
+        Swing(0, 1, -1),
+        Swing(1, 4, 1),
+        Swing(4, 7, -1),
     ]
     assert label_swings([100, 90, 100, 115, 120]) == [Swing(0, 1, -1)]
 
 
-@pytest.mark.parametrize("side,prices", [(1, [100., 102., 110., 118., 120.]), (-1, [120., 118., 110., 102., 100.])])
-def test_same_trade_captures_both_ends_for_either_side(side: int, prices: list[float]) -> None:
+@pytest.mark.parametrize(
+    "side,prices",
+    [
+        (1, [100.0, 102.0, 110.0, 118.0, 120.0]),
+        (-1, [120.0, 118.0, 110.0, 102.0, 100.0]),
+    ],
+)
+def test_same_trade_captures_both_ends_for_either_side(
+    side: int, prices: list[float]
+) -> None:
     entry, exit_ = prices[1], prices[3]
-    move = (exit_ * .999 / (entry * 1.001) - 1) if side == 1 else .5 * (entry * .999 - exit_ * 1.001) / entry
+    move = (
+        (exit_ * 0.999 / (entry * 1.001) - 1)
+        if side == 1
+        else 0.5 * (entry * 0.999 - exit_ * 1.001) / entry
+    )
     trades = [Trade(1, 3, move)]
     assert fills(bars(prices), trades[0], side) == pytest.approx((entry, exit_))
     result = score_swings(bars(prices), [Swing(0, 4, side)], trades, side)

@@ -22,14 +22,20 @@ class Bar:
 Values = list[float | None]
 Selector = Callable[[Sequence[float]], float]
 _MOVING = re.compile(r"(ema|sma|rsi|atr)(\d+)(_slope)?")
-_BREAKOUT = re.compile(r"(rolling_low|rolling_high|donchian_lower|donchian_upper)_(\d+)")
+_BREAKOUT = re.compile(
+    r"(rolling_low|rolling_high|donchian_lower|donchian_upper)_(\d+)"
+)
 _BREAKOUT_FIELDS: dict[str, tuple[str, Selector]] = {
-    "rolling_low": ("close", min), "rolling_high": ("close", max),
-    "donchian_lower": ("low", min), "donchian_upper": ("high", max),
+    "rolling_low": ("close", min),
+    "rolling_high": ("close", max),
+    "donchian_lower": ("low", min),
+    "donchian_upper": ("high", max),
 }
 
 
-def _average(values: Sequence[float], period: int, alpha: float | None = None) -> Values:
+def _average(
+    values: Sequence[float], period: int, alpha: float | None = None
+) -> Values:
     if len(values) < period:
         return [None] * len(values)
     start = period - 1
@@ -45,11 +51,15 @@ def _average(values: Sequence[float], period: int, alpha: float | None = None) -
     return result
 
 
-def _rolling(values: Sequence[float], period: int, offset: int, reducer: Selector) -> Values:
+def _rolling(
+    values: Sequence[float], period: int, offset: int, reducer: Selector
+) -> Values:
     start = period - 1 + offset
     result: Values = [None] * min(start, len(values))
-    result.extend(reducer(values[i + 1 - offset - period:i + 1 - offset])
-                  for i in range(start, len(values)))
+    result.extend(
+        reducer(values[i + 1 - offset - period : i + 1 - offset])
+        for i in range(start, len(values))
+    )
     return result
 
 
@@ -71,10 +81,17 @@ def _rsi(closes: Sequence[float], period: int) -> Values:
 def _true_ranges(bars: Sequence[Bar]) -> list[float]:
     if not bars:
         return []
-    return [bars[0].high - bars[0].low, *(
-        max(bar.high - bar.low, abs(bar.high - prior.close), abs(bar.low - prior.close))
-        for prior, bar in zip(bars, bars[1:])
-    )]
+    return [
+        bars[0].high - bars[0].low,
+        *(
+            max(
+                bar.high - bar.low,
+                abs(bar.high - prior.close),
+                abs(bar.low - prior.close),
+            )
+            for prior, bar in zip(bars, bars[1:])
+        ),
+    ]
 
 
 def _moving(name: str, period: int, slope: bool, bars: Sequence[Bar]) -> Values:
@@ -83,14 +100,20 @@ def _moving(name: str, period: int, slope: bool, bars: Sequence[Bar]) -> Values:
         return _rsi(closes, period)
     if name == "atr":
         return _average(_true_ranges(bars), period)
-    average = (_rolling(closes, period, 0, fmean) if name == "sma"
-               else _average(closes, period, 2 / (period + 1)))
+    average = (
+        _rolling(closes, period, 0, fmean)
+        if name == "sma"
+        else _average(closes, period, 2 / (period + 1))
+    )
     if not slope or not average:
         return average
-    return [None, *(
-        current - prior if current is not None and prior is not None else None
-        for prior, current in zip(average, average[1:])
-    )]
+    return [
+        None,
+        *(
+            current - prior if current is not None and prior is not None else None
+            for prior, current in zip(average, average[1:])
+        ),
+    ]
 
 
 def legacy_values(name: str, bars: Sequence[Bar]) -> Values:
@@ -126,15 +149,22 @@ def indicator_columns(names: Sequence[str], bars: Sequence[Bar]) -> dict[str, Va
             raise ValueError(f"Unknown daily indicator: {name}")
         identifier, line, period = reference
         item = REGISTRY[identifier]
-        if period is not None and not item.parameters[0].min <= period <= item.parameters[0].max:
+        if (
+            period is not None
+            and not item.parameters[0].min <= period <= item.parameters[0].max
+        ):
             raise ValueError(f"Invalid indicator window in {name}")
         key = identifier, period
         if key not in cache:
             if not item.legacy and "frame" not in context:
                 pandas = import_module("pandas")
-                context["frame"] = pandas.DataFrame({field: [getattr(bar, field) for bar in bars]
-                                                    for field in ("open", "high", "low", "close", "volume")},
-                                                   dtype=float)
+                context["frame"] = pandas.DataFrame(
+                    {
+                        field: [getattr(bar, field) for bar in bars]
+                        for field in ("open", "high", "low", "close", "volume")
+                    },
+                    dtype=float,
+                )
             cache[key] = item.compute(context, period or 1)
         values = cache[key][line]
         if change is not None and length is not None:

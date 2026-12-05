@@ -5,7 +5,17 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STAGES = ("Understand", "Plan", "Set Up", "Build", "Test", "Debug", "Review", "Ship", "Automate")
+STAGES = (
+    "Understand",
+    "Plan",
+    "Set Up",
+    "Build",
+    "Test",
+    "Debug",
+    "Review",
+    "Ship",
+    "Automate",
+)
 
 
 def stage(subject: str, paths: list[str]) -> tuple[str, bool]:
@@ -33,18 +43,31 @@ def generate() -> str:
     """Read each commit once and render the stage index."""
     raw = subprocess.check_output(
         ["git", "log", "--reverse", "--format=%x1e%h%x1f%as%x1f%s", "--name-only"],
-        cwd=ROOT, encoding="utf-8",
+        cwd=ROOT,
+        encoding="utf-8",
     )
     groups: dict[str, list[str]] = {name: [] for name in STAGES}
     for record in raw.split("\x1e")[1:]:
         header, *paths = record.strip().splitlines()
         oid, date, subject = header.split("\x1f", 2)
         name, inferred = stage(subject, [path for path in paths if path])
-        groups[name].append(f"- {date} `{oid}` {subject}" + (" (inferred)" if inferred else ""))
-    lines = ["---", "type: Commit Index", "title: Lifecycle commit index", "---",
-             "# Lifecycle Commit Index", "", "Run `python scripts/commit_index.py` to regenerate.", ""]
+        groups[name].append(
+            f"- {date} `{oid}` {subject}" + (" (inferred)" if inferred else "")
+        )
+    lines = [
+        "---",
+        "type: Commit Index",
+        "title: Lifecycle commit index",
+        "---",
+        "# Lifecycle Commit Index",
+        "",
+        "Run `python scripts/commit_index.py` to regenerate.",
+        "",
+    ]
     for name, rows in groups.items():
-        lines.extend((f"## {name}", "", *(rows or ["No commits classified in this stage."]), ""))
+        lines.extend(
+            (f"## {name}", "", *(rows or ["No commits classified in this stage."]), "")
+        )
     return "\n".join(lines)
 
 

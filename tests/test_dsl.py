@@ -4,11 +4,15 @@ from dsl.rules import Parameters, Strategy, parse_idea, validate
 
 
 def test_parse_documented_put_idea() -> None:
-    strategy = parse_idea("Buy NIFTY puts when: EMA50 < EMA200\nEMA200 falling\nFresh 120-day low")
+    strategy = parse_idea(
+        "Buy NIFTY puts when: EMA50 < EMA200\nEMA200 falling\nFresh 120-day low"
+    )
     assert strategy.asset == "NIFTY"
     assert strategy.strategy_type == "OPTIONS_PUT"
     assert strategy.entry_conditions == (
-        "ema50 < ema200", "ema200_slope < 0", "close < rolling_low_120"
+        "ema50 < ema200",
+        "ema200_slope < 0",
+        "close < rolling_low_120",
     )
     assert strategy.exit_conditions == ("ema50 > ema200",)
     assert validate(strategy).valid
@@ -17,12 +21,21 @@ def test_parse_documented_put_idea() -> None:
 @pytest.mark.parametrize(
     ("idea", "asset", "kind"),
     [
-        ("Short RELIANCE.NS when close < SMA20; exit when close > SMA20",
-         "RELIANCE.NS", "SHORT_EQUITY"),
-        ("Buy NIFTY calls when close > Donchian_upper_20; exit when RSI > 70",
-         "NIFTY", "OPTIONS_CALL"),
-        ("Buy NIFTY when ATR14 > 1 AND volume > 100; exit when close < EMA50",
-         "NIFTY", "LONG_EQUITY"),
+        (
+            "Short RELIANCE.NS when close < SMA20; exit when close > SMA20",
+            "RELIANCE.NS",
+            "SHORT_EQUITY",
+        ),
+        (
+            "Buy NIFTY calls when close > Donchian_upper_20; exit when RSI > 70",
+            "NIFTY",
+            "OPTIONS_CALL",
+        ),
+        (
+            "Buy NIFTY when ATR14 > 1 AND volume > 100; exit when close < EMA50",
+            "NIFTY",
+            "LONG_EQUITY",
+        ),
         ("EMA50 > EMA200", "NIFTY", "LONG_EQUITY"),
     ],
 )
@@ -32,7 +45,9 @@ def test_supported_intents(idea: str, asset: str, kind: str) -> None:
     assert validate(strategy).valid
 
 
-@pytest.mark.parametrize(("idea", "operator"), [("EMA9 > EMA25", "<"), (" ema9<ema25 ", ">")])
+@pytest.mark.parametrize(
+    ("idea", "operator"), [("EMA9 > EMA25", "<"), (" ema9<ema25 ", ">")]
+)
 def test_ema_shorthand_uses_opposite_exit(idea: str, operator: str) -> None:
     strategy = parse_idea(idea)
     assert strategy.asset == "NIFTY"
@@ -46,9 +61,17 @@ def test_ema_shorthand_uses_opposite_exit(idea: str, operator: str) -> None:
         (("RSI > 70", "RSI < 30"), ("RSI < 50",), "contradictory"),
         (("RSI > 70", "RSI14 < 30"), ("RSI < 50",), "contradictory"),
         (("EMA50 > EMA200", "EMA200 > EMA50"), ("RSI < 50",), "contradictory"),
-        (("close < EMA20", "EMA20 <= EMA50", "EMA50 <= close"), ("close < 50",), "contradictory"),
+        (
+            ("close < EMA20", "EMA20 <= EMA50", "EMA50 <= close"),
+            ("close < 50",),
+            "contradictory",
+        ),
         (("close <= EMA20", "EMA20 <= EMA50", "EMA50 <= close"), ("close < 50",), ""),
-        (("close < EMA20", "EMA20 <= 30", "close >= 50"), ("close < 50",), "contradictory"),
+        (
+            ("close < EMA20", "EMA20 <= 30", "close >= 50"),
+            ("close < 50",),
+            "contradictory",
+        ),
         (("RSI >= 50", "RSI <= 50"), ("RSI < 50",), ""),
         (("close > EMA-5",), ("close > ema20",), "window"),
         (("close > nope",), ("close > ema20",), "unknown"),

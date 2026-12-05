@@ -32,7 +32,9 @@ def test_compiles_every_registered_operator(operator: str) -> None:
 
 
 def test_grouping_and_crossovers_are_causal() -> None:
-    draft = import_text("Buy NIFTY when close crosses above 10 and volume > 2 or close < 7; exit when close < 9")
+    draft = import_text(
+        "Buy NIFTY when close crosses above 10 and volume > 2 or close < 7; exit when close < 9"
+    )
     result = compile_draft(draft)
     assert not result["errors"]
     program = compile_strategy(parse_idea(result["text"]))
@@ -51,9 +53,15 @@ def test_presets_round_trip_and_run_real_engine() -> None:
 
 
 def test_reports_invalid_threshold_and_missing_exit() -> None:
-    draft = Draft.model_validate({"asset": "NIFTY", "entry": {"items": [
-        {"left": {"id": "rsi"}, "operator": ">", "right": 150}
-    ]}, "exit": {"items": []}})
+    draft = Draft.model_validate(
+        {
+            "asset": "NIFTY",
+            "entry": {
+                "items": [{"left": {"id": "rsi"}, "operator": ">", "right": 150}]
+            },
+            "exit": {"items": []},
+        }
+    )
     result = compile_draft(draft)
     assert result["errors"].keys() == {"entry", "exit"}
     assert "0 and 100" in result["errors"]["entry"]

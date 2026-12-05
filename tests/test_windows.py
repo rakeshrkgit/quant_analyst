@@ -25,14 +25,25 @@ def test_rolling_windows_fit_on_train_only() -> None:
         seen.append([bar.close for bar in training])
         return strategy
 
-    results = walk_forward(Strategy(), bars, 4, train_sessions=8, test_sessions=4, fit=fit)
+    results = walk_forward(
+        Strategy(), bars, 4, train_sessions=8, test_sessions=4, fit=fit
+    )
     assert [(r.train_start, r.test_start, r.test_end) for r in results] == [
-        (0, 8, 12), (4, 12, 16), (8, 16, 20), (12, 20, 24)
+        (0, 8, 12),
+        (4, 12, 16),
+        (8, 16, 20),
+        (12, 20, 24),
     ]
-    assert seen == [[float(i) for i in range(start, start + 8)] for start in (1, 5, 9, 13)]
-    assert all(fit_prices[-1] < bars[row.test_start].close
-               for fit_prices, row in zip(seen, results, strict=True))
-    assert walk_forward(Strategy(), bars[:8], 4, train_sessions=8, test_sessions=4) == ()
+    assert seen == [
+        [float(i) for i in range(start, start + 8)] for start in (1, 5, 9, 13)
+    ]
+    assert all(
+        fit_prices[-1] < bars[row.test_start].close
+        for fit_prices, row in zip(seen, results, strict=True)
+    )
+    assert (
+        walk_forward(Strategy(), bars[:8], 4, train_sessions=8, test_sessions=4) == ()
+    )
     with pytest.raises(ValueError, match="two"):
         walk_forward(Strategy(), bars, 4, train_sessions=0)
 

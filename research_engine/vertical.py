@@ -36,19 +36,31 @@ def signals(strategy: Strategy, closes: Sequence[float]) -> list[tuple[bool, boo
 
 
 def run_ema_slice(
-    idea: str, opens: Sequence[float], closes: Sequence[float], *,
-    costs_bps: float = 5, slippage_bps: float = 5,
+    idea: str,
+    opens: Sequence[float],
+    closes: Sequence[float],
+    *,
+    costs_bps: float = 5,
+    slippage_bps: float = 5,
 ) -> tuple[Strategy, str, SliceResult]:
     """Run the supported idea and summarize closed-trade returns."""
     if idea.strip().lower() != ENTRY:
         raise ValueError("Only the fixed EMA idea is supported in this slice")
     if len(opens) != len(closes) or len(opens) < 2:
         raise ValueError("Open and close prices must align across at least two bars")
-    strategy = Strategy(parameters=Parameters(costs_bps=costs_bps, slippage_bps=slippage_bps))
-    bars = [Bar(open_, max(open_, close), min(open_, close), close, 0)
-            for open_, close in zip(opens, closes, strict=True)]
+    strategy = Strategy(
+        parameters=Parameters(costs_bps=costs_bps, slippage_bps=slippage_bps)
+    )
+    bars = [
+        Bar(open_, max(open_, close), min(open_, close), close, 0)
+        for open_, close in zip(opens, closes, strict=True)
+    ]
     program = _program(strategy)
-    trades = execute(bars, codegen.signals(program, bars), strategy, 42, liquidate_at_end=False).trades
-    return strategy, program.source, SliceResult(
-        trades, prod(1 + trade.net_return for trade in trades) - 1
+    trades = execute(
+        bars, codegen.signals(program, bars), strategy, 42, liquidate_at_end=False
+    ).trades
+    return (
+        strategy,
+        program.source,
+        SliceResult(trades, prod(1 + trade.net_return for trade in trades) - 1),
     )

@@ -29,12 +29,20 @@ class MonteCarlo:
 
 def worst_streak(returns: Sequence[float]) -> int:
     """Count the longest consecutive run of negative returns."""
-    return max((sum(1 for _ in group) for loss, group in groupby(returns, lambda r: r < 0)
-                if loss), default=0)
+    return max(
+        (
+            sum(1 for _ in group)
+            for loss, group in groupby(returns, lambda r: r < 0)
+            if loss
+        ),
+        default=0,
+    )
 
 
 def _equity(returns: Sequence[float]) -> tuple[float, ...]:
-    return tuple(accumulate(returns, lambda wealth, move: wealth * (1 + move), initial=1.0))
+    return tuple(
+        accumulate(returns, lambda wealth, move: wealth * (1 + move), initial=1.0)
+    )
 
 
 def _quantile(ordered: Sequence[float], p: float) -> float:
@@ -51,7 +59,9 @@ def confidence_interval(values: Sequence[float]) -> Interval | None:
     return Interval(_quantile(ordered, 0.025), _quantile(ordered, 0.975))
 
 
-def monte_carlo(returns: Sequence[float], *, seed: int, draws: int = 2000) -> MonteCarlo:
+def monte_carlo(
+    returns: Sequence[float], *, seed: int, draws: int = 2000
+) -> MonteCarlo:
     """Permute complete trades; terminal return stays fixed while path risk changes."""
     if draws < 1:
         raise ValueError("Monte Carlo draws must be positive")
@@ -68,7 +78,9 @@ def monte_carlo(returns: Sequence[float], *, seed: int, draws: int = 2000) -> Mo
         curves.append(equity)
         losses.append(max(drawdowns(equity)))
         streaks.append(worst_streak(reuse))
-    return MonteCarlo(tuple(curves), confidence_interval(losses), confidence_interval(streaks))
+    return MonteCarlo(
+        tuple(curves), confidence_interval(losses), confidence_interval(streaks)
+    )
 
 
 def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]:
@@ -78,7 +90,8 @@ def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]
     samples: dict[str, list[float]] = {field.name: [] for field in fields(Metrics)}
     daily = daily_returns(result.equity)
     blocks = [
-        (daily[trade.entry_bar - 1:trade.exit_bar], trade.net_return) for trade in result.trades
+        (daily[trade.entry_bar - 1 : trade.exit_bar], trade.net_return)
+        for trade in result.trades
     ]
     if not blocks:
         return dict.fromkeys(samples)
@@ -86,7 +99,10 @@ def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]
     rng = Random(result.seed)
     for _ in range(draws):
         selected = rng.choices(blocks, k=len(blocks))
-        cash_and_trades = [*chain.from_iterable(block for block, _ in selected), *repeat(0.0, idle)]
+        cash_and_trades = [
+            *chain.from_iterable(block for block, _ in selected),
+            *repeat(0.0, idle),
+        ]
         metrics = summarize(_equity(cash_and_trades), [value for _, value in selected])
         for name, values in samples.items():
             value = getattr(metrics, name)
@@ -95,7 +111,9 @@ def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]
     return {name: confidence_interval(values) for name, values in samples.items()}
 
 
-def bootstrap_portfolio(result: Result, *, draws: int = 500) -> dict[str, Interval | None]:
+def bootstrap_portfolio(
+    result: Result, *, draws: int = 500
+) -> dict[str, Interval | None]:
     """Resample contiguous portfolio returns without double-counting concurrent lots."""
     if draws < 1:
         raise ValueError("Bootstrap draws must be positive")
@@ -109,7 +127,9 @@ def bootstrap_portfolio(result: Result, *, draws: int = 500) -> dict[str, Interv
     rng = Random(result.seed)
     for _ in range(draws):
         indices = rng.choices(starts, k=ceil(len(daily) / width))
-        moves = [move for index in indices for move in daily[index:index + width]][:len(daily)]
+        moves = [move for index in indices for move in daily[index : index + width]][
+            : len(daily)
+        ]
         metrics = summarize(_equity(moves), rng.choices(trades, k=len(trades)))
         for name, values in samples.items():
             value = getattr(metrics, name)
@@ -121,5 +141,7 @@ def bootstrap_portfolio(result: Result, *, draws: int = 500) -> dict[str, Interv
 def adjusted_probability(p: float, variants: int) -> float:
     """Apply Bonferroni adjustment for selection among distinct evaluated variants."""
     if not 0 <= p <= 1 or variants < 1:
-        raise ValueError("Expected a probability in [0, 1] and a positive variant count")
+        raise ValueError(
+            "Expected a probability in [0, 1] and a positive variant count"
+        )
     return min(1.0, p * variants)
