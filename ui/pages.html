@@ -12,6 +12,8 @@
   .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
   .sample{padding:20px}
   .sample h2{margin-bottom:8px}
+  .sample table{width:100%;border-collapse:collapse;margin-top:14px}
+  .sample th,.sample td{border-bottom:1px solid var(--border);padding:8px;text-align:left;vertical-align:top}
   .notice{margin-top:12px;color:var(--caution)}
 </style>
 </head>
@@ -32,16 +34,22 @@
     </div>
   </section>
   <section class="surface sample" aria-labelledby="sample-title">
-    <h2 id="sample-title">Sample research run</h2>
-    <p>The repository’s backtest engine generates this example using a deterministic synthetic dataset.</p>
-    <p class="notice">Synthetic data. Results are not evidence of real-market performance.</p>
-    <div class="links">
-      <a class="button" href="sample/report.md" download>Download Markdown</a>
-      <a class="button" href="sample/report.pdf" download>Download PDF</a>
-    </div>
+    <h2 id="sample-title">Looks great vs. survives scrutiny</h2>
+    <p>The engineered case wins its development benchmark despite sparse trades. The EMA comparison shows how a larger sample can still yield a negative holdout. Both use synthetic data.</p>
+    <table>
+      <thead><tr><th scope="col">Evidence</th><th scope="col">Engineered overfit</th><th scope="col">EMA 9 and 25</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Development trades</th><td>18</td><td>52</td></tr>
+        <tr><th scope="row">Benchmark verdict</th><td>Outperforms</td><td>Inconclusive</td></tr>
+        <tr><th scope="row">Overfit score</th><td>100 of 100</td><td>15 of 100</td></tr>
+        <tr><th scope="row">Evidence grade</th><td>Insufficient evidence</td><td>Further validation warranted</td></tr>
+        <tr><th scope="row">Protected holdout</th><td>0 trades</td><td>24 trades, −20.59% CAGR</td></tr>
+        <tr><th scope="row">Reports</th><td><a href="overfit/report.html">HTML</a> · <a href="overfit/report.md">Markdown</a> · <a href="overfit/report.pdf">PDF</a></td><td><a href="sample/report.html">HTML</a> · <a href="sample/report.md">Markdown</a> · <a href="sample/report.pdf">PDF</a></td></tr>
+      </tbody>
+    </table>
     <p class="notice">Live strategy runs and NSE tools require the FastAPI app.</p>
   </section>
 </main>
-<footer class="site-footer">Research output only. Not investment advice.</footer>
+<footer class="site-footer">Research output only. Not investment advice. NSE and Yahoo Finance data are for informational, noncommercial research where authorized.</footer>
 </body>
 </html>

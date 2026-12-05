@@ -6,6 +6,12 @@
     if (saved === "dark" || saved === "light") root.dataset.theme = saved;
   } catch {}
   document.addEventListener("DOMContentLoaded", () => {
+    const dataMode = document.querySelector("[data-data-mode]");
+    if (dataMode) {
+      fetch("/healthz").then(response => response.json()).then(health => {
+        if (health.data_mode === "synthetic") dataMode.textContent = "Synthetic deployment.";
+      }).catch(() => {});
+    }
     const container = document.querySelector("[data-app-shell]");
     if (!container) return;
     const path = location.pathname;

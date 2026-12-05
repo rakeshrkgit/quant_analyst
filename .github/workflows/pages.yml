@@ -24,12 +24,19 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: Build the public site and synthetic sample
         run: |
-          mkdir -p _site/sample
+          mkdir -p _site/sample _site/overfit
           cp ui/pages.html _site/index.html
           cp ui/assets/shell.css _site/shell.css
-          QUANT_RESEARCH_DB="$RUNNER_TEMP/pages.sqlite3" python demo.py --offline \
+          QUANT_RESEARCH_DB="$RUNNER_TEMP/pages.sqlite3" python demo.py --offline --idea "EMA9 > EMA25" \
+            --cache "$RUNNER_TEMP/empty-market-cache" --output "$RUNNER_TEMP/pages-reports"
+          QUANT_RESEARCH_DB="$RUNNER_TEMP/pages.sqlite3" python demo.py --offline --bad \
             --cache "$RUNNER_TEMP/empty-market-cache" --output "$RUNNER_TEMP/pages-reports"
           cp "$RUNNER_TEMP/pages-reports/run-1/"report.* _site/sample/
+          cp "$RUNNER_TEMP/pages-reports/demo-bad/run-1/"report.* _site/overfit/
+          grep -F '15/100' _site/sample/report.md
+          grep -F '100/100' _site/overfit/report.md
+          grep -F '24 trades.' _site/sample/report.md
+          grep -F '0 trades.' _site/overfit/report.md
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

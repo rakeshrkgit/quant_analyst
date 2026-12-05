@@ -1,0 +1,28 @@
+---
+type: Runbook
+title: Release and hosted verification
+---
+# Release and Hosted Verification
+
+## Local distribution
+
+Run `docker compose up --build` from the repository root. Open `http://localhost:8000` and check `http://localhost:8000/healthz`. Run `python scripts/smoke_live.py --url http://localhost:8000` from a host with Python installed. The default mode is synthetic. To use live providers with permission, set `QUANT_WEB_DATA_MODE=live` before starting Compose. The named volume persists reports and holdout state.
+
+## Hosted service
+
+Select the submission branch in the existing Render service. Set `QUANT_WEB_DATA_MODE=synthetic` and `PYTHON_VERSION=3.13.17`, the build command `pip install -r requirements.txt`, the start command from [render.yaml](../render.yaml) and the health path `/healthz`. Deploy, then run `python scripts/smoke_live.py`. An unreachable deployment returns exit code 2 after retries, while a reachable service with an incorrect contract returns 1.
+
+## Release publication
+
+**BLOCKED-HUMAN.** After the submission gate passes, push the verified branch, then tag the verified commit and publish its notes.
+
+```bash
+git push origin codex/main-build
+git tag -a v1.0.0 -m "Quant Analyst 1.0.0"
+git push origin v1.0.0
+gh release create v1.0.0 --verify-tag --title "Quant Analyst 1.0.0" --notes-file RELEASE_NOTES_v1.0.0.md
+```
+
+Confirm Actions and Pages are enabled for the repository. Under Settings → Pages choose GitHub Actions as the source. Dispatch Pages and both scheduled workflows once for a manual acceptance record. Recurring schedules require the workflows on the default branch. In Actions, open the Linux quality job for the exact release commit and retain the mypy result.
+
+On a Docker host, run the Compose and local smoke commands above. In Actions, verify the clean-clone job produced all three report formats in its fresh Linux virtual environment. Run `python scripts/submission_check.py` on Linux or `python scripts/submission_check.py --ci-proof` from a clean Windows checkout with network access after the exact commit passes CI.
