@@ -14,6 +14,7 @@ title: Engineering decisions
 - Enable the clean ASYNC family and selected bugbear, security and modernization checks. Broader rules currently flag deliberate CLI output, deterministic simulation randomness, restricted code generation and existing complex functions. Keep those findings visible in the audit without adding blanket suppressions.
 - Log the exception class for NSE failures. The provider can supply arbitrary text in an error payload, so keep it out of persistent application logs while retaining the existing request-level failure behavior.
 - Fail the security job on Python dependency advisories, high-severity source findings or scanner errors. Retain the full Bandit report and surface high and critical container findings as advisory until a measured image baseline exists.
+- Use three test steps in one Linux job so coverage files share one checkout. Keep the live NSE cases visibly skipped in CI and use temporary storage and environment overrides in pytest.
 
 ## Managed stop sensitivity boundary
 

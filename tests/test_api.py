@@ -94,6 +94,7 @@ def test_dashboard_widgets_fail_independently(
     )
 
 
+@pytest.mark.smoke
 @pytest.mark.parametrize("idea", ["EMA50 > EMA200", "EMA9 > EMA25"])
 def test_ui_can_submit_and_retrieve_all_formats(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idea: str

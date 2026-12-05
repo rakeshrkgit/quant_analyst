@@ -2,9 +2,17 @@ name: Quality checks
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      QUALITY_DIR: ${{ runner.temp }}/python-quality
+      COVERAGE_FILE: ${{ runner.temp }}/python-quality/.coverage
+      NSE_LIVE_TESTS: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -15,10 +23,41 @@ jobs:
       - run: python -m ruff check .
       - run: python -m ruff format --check --output-format concise .
       - run: python -m mypy .
-      - run: python -m coverage run -m pytest
-      - run: python -m coverage combine
+      - name: Run fast unit tests
+        run: |
+          mkdir -p "$QUALITY_DIR"
+          python -m coverage run -m pytest -m 'not integration and not smoke and not live' --junitxml="$QUALITY_DIR/unit.xml"
+      - name: Run integration tests
+        if: ${{ !cancelled() }}
+        run: python -m coverage run -m pytest -m '(integration or live) and not smoke' --junitxml="$QUALITY_DIR/integration.xml"
+      - name: Run offline CLI and API smoke tests
+        if: ${{ !cancelled() }}
+        run: python -m coverage run -m pytest -m 'smoke and not live' --junitxml="$QUALITY_DIR/smoke.xml"
+      - name: Combine branch coverage
+        if: ${{ !cancelled() }}
+        run: python -m coverage combine
+      - name: Save coverage XML
+        if: ${{ !cancelled() }}
+        run: python -m coverage xml -o "$QUALITY_DIR/coverage.xml"
       - run: python -m coverage report --fail-under=80
-      - run: python scripts/metrics.py
+        if: ${{ !cancelled() }}
+      - name: Save repository metrics
+        if: ${{ !cancelled() }}
+        run: |
+          python scripts/metrics.py
+          cp METRICS.md "$QUALITY_DIR/metrics.md"
+      - name: Verify test evidence
+        if: ${{ !cancelled() }}
+        run: |
+          for artifact in unit.xml integration.xml smoke.xml coverage.xml metrics.md; do
+            test -s "$QUALITY_DIR/$artifact" || { echo "Missing $artifact"; exit 1; }
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: python-test-evidence
+          path: ${{ runner.temp }}/python-quality
+          if-no-files-found: error
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15

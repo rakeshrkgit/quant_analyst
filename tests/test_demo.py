@@ -15,6 +15,7 @@ from research_engine.service import Sample
 from scripts.batch import run_batch
 
 
+@pytest.mark.smoke
 @pytest.mark.parametrize(
     ("mode", "expected"),
     [

@@ -161,6 +161,7 @@ def test_valuation_uses_reported_ranges(tmp_path: Path) -> None:
     assert result["P/E"] == FIXTURE["get_index_valuation"]["response"]["pe"]["current"]
 
 
+@pytest.mark.live
 @pytest.mark.skipif(
     os.environ.get("NSE_LIVE_TESTS") != "1", reason="Live NSE smoke test is opt-in"
 )

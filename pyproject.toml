@@ -10,6 +10,12 @@ dependencies = {file = ["requirements.in"]}
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--strict-markers"
+markers = [
+    "integration: crosses persistence, reporting, or service boundaries",
+    "smoke: exercises the primary offline CLI or API workflow",
+    "live: uses a provider only with explicit opt-in",
+]
 
 [tool.ruff]
 target-version = "py311"

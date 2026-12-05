@@ -17,6 +17,14 @@ The starting run executed 223 of 243 collected cases, with 223 passes, no failur
 | API validation, CLI errors and atomic report publication | [API](../tests/test_api.py), [CLI](../tests/test_demo.py), [reports](../tests/test_reports.py) |
 | Hosted and local browser smoke | [Linux Compose](../.github/workflows/ci.yml), [browser workflow](../tests/browser_ui_redesign.py) |
 
+## Test lanes and evidence
+
+Run the complete suite with `python -m coverage run -m pytest`. For focused runs, use `-m "not integration and not smoke and not live"` for fast tests, `-m "(integration or live) and not smoke"` for integration, or `-m "smoke and not live"` for the offline CLI and ASGI workflows. Browser scripts remain standalone. A container smoke launches Uvicorn and checks health before sending a synthetic strategy request.
+
+Pytest assigns each test a temporary database path and clears inherited provider settings. Report-writing tests supply temporary output and cache paths. CI sets `NSE_LIVE_TESTS=0`. Run `pytest -m live` with `NSE_LIVE_TESTS=1` only when authorized to call NSE. The default CI integration report records those tests as skipped.
+
+The `python-test-evidence` artifact contains `unit.xml`, `integration.xml`, `smoke.xml`, `coverage.xml` and `metrics.md`. JUnit records case outcomes, skip reasons, errors and durations. The job checks all files individually and applies the existing 80% combined branch coverage threshold.
+
 ## Security checks
 
 The Linux security job uses the [scanner lock](../requirements-security.txt) to run a complete Git-history secret scan, pip-audit against both locks, Bandit for Python source, and GitHub dependency review on pull requests. The `python-security` artifact keeps dependency and source JSON alongside the secret scan result. Missing evidence, a Python advisory, a scanner error or a high-severity source finding fails the job.

@@ -41,6 +41,23 @@ def test_security_scans_run_and_retain_evidence() -> None:
     )
 
 
+def test_linux_ci_records_each_offline_test_lane() -> None:
+    """Require separate JUnit files and combined branch coverage evidence."""
+    workflow = yaml.load(
+        (WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )
+    verify = workflow["jobs"]["verify"]
+    steps = verify["steps"]
+    commands = "\n".join(step.get("run", "") for step in steps)
+    for report in ("unit.xml", "integration.xml", "smoke.xml"):
+        assert f'--junitxml="$QUALITY_DIR/{report}"' in commands
+    assert 'coverage xml -o "$QUALITY_DIR/coverage.xml"' in commands
+    assert 'test -s "$QUALITY_DIR/$artifact"' in commands
+    assert any(
+        step.get("with", {}).get("name") == "python-test-evidence" for step in steps
+    )
+
+
 def test_static_checks_enforce_formatter_lint_and_strict_types() -> None:
     """Require the reviewed static checks in local configuration and Linux CI."""
     root = Path(__file__).resolve().parents[1]
