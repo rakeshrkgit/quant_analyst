@@ -47,3 +47,4 @@ Use low effort for mechanical edits and documentation. Use high effort for valid
 - Keep database identity independent of report folders. Commit `39620cd` tests this holdout regression.
 - Deploy Pages after the build job finishes. Commit `9b0f342` corrected an artifact lookup failure.
 - Exclude generated tool trees from source discovery. The finishing baseline counted the temporary mypy fallback tree until the output directory was pruned.
+- Smoke-test the container, including import-time dependencies. The first Compose build excluded the scripts package needed by the Market Context Monitor.

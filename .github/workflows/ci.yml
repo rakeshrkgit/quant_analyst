@@ -38,6 +38,9 @@ jobs:
         run: |
           docker compose up --build --wait --wait-timeout 120
           python scripts/smoke_live.py --url http://127.0.0.1:8000
+      - name: Show container logs after failure
+        if: failure()
+        run: docker compose logs --no-color
       - name: Stop the Compose release
         if: always()
         run: docker compose down --volumes

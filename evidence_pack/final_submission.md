@@ -35,9 +35,11 @@ The user set the scope freeze, protected research invariants and required verifi
 
 The original split test incorrectly rejected four bars and was corrected to verify the actual two-by-two split. An export destination could have reopened holdout state before `39620cd`. The Pages artifact race was corrected by deploying only after the build job completed in `9b0f342`. [Decision log](../DECISIONS.md) · [Window tests](../tests/test_windows.py) · [Pipeline tests](../tests/test_pipeline.py)
 
-## Finishing baseline
+The first Linux Compose check built the image and failed during startup. The image context had omitted the scripts package needed by the Market Context Monitor. The packaging fix includes that package and preserves failure logs before cleanup. [Docker context](../.dockerignore) · [CI workflow](../.github/workflows/ci.yml)
 
-The December 5 run collected 233 tests, passed 213 and skipped 20 opt-in live tests. Combined branch coverage was 87%. Ruff passed after generated outputs were excluded. Windows Application Control prevented the pinned mypy runtime from starting. The Linux workflow contains the mypy gate. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
+## Finishing verification
+
+The December 5 baseline passed 213 tests with 20 opt-in skips and 87% coverage. The finishing suite rerun with `NSE_LIVE_TESTS=1` passed all 238 tests and measured 84% branch coverage against the 80% threshold. Ruff passed after generated outputs were excluded. Windows Application Control blocked the local pinned mypy runtime. The Linux CI type-check step passed for `faa35d5`. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
 
 ## Headline run
 
@@ -81,6 +83,8 @@ $python = ".\.venv\Scripts\python.exe"
 ```
 
 [Local verification commands](../README.md#verification) reproduce the [original acceptance checks](final-checks.txt). The [commit index](../docs/COMMIT_INDEX.md) traces the historical changes.
+
+For the finishing gate, run `python scripts/submission_check.py` in Linux or use `--ci-proof` on a clean checkout after that exact commit passes Linux CI. Run `python scripts/metrics.py` to regenerate the size and complexity snapshot. Add `NSE_LIVE_TESTS=1` to the local environment before starting the same coverage commands to reproduce the opt-in live checks.
 
 
 REQ-025 is exercised by [risk execution and observed NIFTY fill tests](../tests/test_risk_management.py), the [research API and persistence test](../tests/test_api.py), and the [offline Edge workflow](../tests/browser_risk_management.py).

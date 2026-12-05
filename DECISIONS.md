@@ -13,6 +13,7 @@ title: Engineering decisions
 - Use the lower-risk EMA comparison alongside the engineered overfit case because its negative holdout shows that a better evidence grade can still require validation.
 - Use the Linux Actions clean-clone job because Docker and WSL are unavailable on the current Windows host.
 - Declare the already locked PyYAML dependency directly because workflow tests now import it.
+- Include the scripts package in the Docker context because the Market Context Monitor imports the shared universe from it. Keep container logs before CI cleanup for future startup failures.
 
 | Date | Question | Options | Choice and reason |
 |---|---|---|---|
