@@ -40,6 +40,15 @@ async def _request(
     )
 
 
+def test_offline_deployment_reports_mode_and_blocks_provider_requests(tmp_path: Path) -> None:
+    """An offline deployment can be verified without contacting NSE or Yahoo."""
+    app = create_app(storage=tmp_path / "runs.sqlite3", offline=True, disable_providers=True)
+    status, body = run(_request(app, "/healthz"))
+    assert status == 200 and loads(body) == {"status": "ok", "data_mode": "synthetic"}
+    assert run(_request(app, "/api/nse-dashboard/pulse/mood"))[0] == 503
+    assert run(_request(app, "/api/nse/bhavcopy/tools"))[0] == 503
+
+
 def test_dashboard_widgets_fail_independently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def call(self: NSEClient, tool: str, *, ttl: str = "live", **arguments: object) -> Observation:
         if tool == "get_market_mood":

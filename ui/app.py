@@ -6,10 +6,11 @@ from collections import Counter
 from datetime import date, datetime
 from functools import lru_cache
 from hashlib import sha256
+from os import getenv
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -27,13 +28,14 @@ from dsl.risk import Risk as RiskSettings
 from dsl.rules import parse_idea, validate
 from research_engine.context_data import IST
 from research_engine.indicators import indicator_values
-from research_engine.market_data import MarketData, YahooProvider
+from research_engine.market_data import MarketData, YahooProvider, synthetic_market
 from research_engine.service import (
     DEFAULT_CACHE,
     DEFAULT_OUTPUT,
     DEFAULT_STORAGE,
     research_and_export,
     research_storage,
+    sample_settings,
 )
 from ui.context import context_routes
 from ui.dashboard import routes as dashboard_routes
@@ -110,16 +112,29 @@ class IndicatorPreview(BaseModel):
 
 def create_app(
     output: Path = DEFAULT_OUTPUT, cache: Path = DEFAULT_CACHE, *, offline: bool = False,
-    storage: Path | None = None,
+    storage: Path | None = None, disable_providers: bool = False,
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
     app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
     database = (storage or research_storage()).resolve()
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
-    app.include_router(context_routes(database))
-    app.include_router(dashboard_routes(database))
+    def require_providers() -> None:
+        if disable_providers:
+            raise HTTPException(status_code=503, detail="Live providers are disabled in this deployment")
+
+    def synthetic(asset: str, seed: int) -> MarketData:
+        sample = sample_settings()
+        return synthetic_market(asset, sample.end, sample.sessions, seed)
+
+    app.include_router(context_routes(database, disable_providers=disable_providers))
+    dashboard = dashboard_routes(database)
+    app.include_router(dashboard, dependencies=[Depends(require_providers)] if disable_providers else None)
     app.mount("/ui-assets", StaticFiles(directory=Path(__file__).with_name("assets")), name="ui-assets")
+
+    @app.get("/healthz")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "data_mode": "synthetic" if offline else "live"}
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -142,11 +157,12 @@ def create_app(
         try:
             asset = _selected_asset(request.asset) or "NIFTY"
             token, label = preview_operand(request.operand)
-            market = _real_market(asset)
+            market = synthetic(asset, 42) if disable_providers else _real_market(asset)
             values = indicator_values(token, market.bars)
             if not any(value is not None for value in values):
                 raise ValueError("Insufficient usable history for this indicator")
-            return {"label": label, "dates": market.dates[-180:], "values": values[-180:]}
+            return {"label": f"{label} (synthetic)" if market.synthetic else label,
+                    "dates": market.dates[-180:], "values": values[-180:]}
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -170,6 +186,8 @@ def create_app(
             if not validity.valid:
                 raise ValueError(validity.reason)
             market = None if offline else _real_market(strategy.asset)
+            if disable_providers:
+                market = synthetic(strategy.asset, request.seed)
             if market is not None:
                 missing = missing_history(strategy, market.bars[:split_index(len(market.bars))])
                 if missing:
@@ -205,4 +223,5 @@ def create_app(
     return app
 
 
-app = create_app()
+_offline = getenv("QUANT_WEB_DATA_MODE", "live") == "synthetic"
+app = create_app(offline=_offline, disable_providers=_offline)

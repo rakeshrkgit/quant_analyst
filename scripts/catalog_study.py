@@ -16,7 +16,12 @@ from backtest.statistics import Metrics
 from backtest.store import connect
 from reports.content import NOTICE
 from research_engine.catalog_rules import ENTRY, Daily, Unsupported
-from research_engine.market_data import YahooProvider
+from research_engine.market_data import (
+    SYNTHETIC_BANNER,
+    MarketData,
+    YahooProvider,
+    synthetic_market,
+)
 from research_engine.service import DEFAULT_OUTPUT, ROOT, research_storage
 from scripts.universe_study import UNIVERSE, _common
 from validation.ledger import init_ledger
@@ -100,8 +105,9 @@ def _rank(outcomes: Sequence[Outcome]) -> list[tuple[float, str, str, float, flo
 
 
 def _report(
-    output: Path, outcomes: Sequence[Outcome], dates: Sequence[date], end: int, benchmark: float,
+    output: Path, outcomes: Sequence[Outcome], market: MarketData, end: int, benchmark: float,
 ) -> Path:
+    dates = market.dates
     counts = Counter(item.status for item in outcomes)
     reasons = Counter(item.reason for item in outcomes if item.reason)
     ranked = _rank(outcomes)
@@ -112,8 +118,9 @@ def _report(
     lines = [
         "---", "type: Research Report", "title: Strategy catalog coverage and development screen", "---",
         "# Strategy Catalog Coverage and Development Screen", "", NOTICE, "",
+        *([f"**{SYNTHETIC_BANNER}**", ""] if market.synthetic else []),
         "Universe: " + ", ".join(UNIVERSE) + ".",
-        f"Yahoo Finance adjusted prices, {dates[0]} to {dates[-1]}. Development ends {dates[end-1]}.",
+        f"{market.provider}, {dates[0]} to {dates[-1]}. Development ends {dates[end-1]}.",
         "Later sessions were excluded from ranking and no holdout was evaluated in this screen.",
         f"Audit: {len(outcomes):,} pairs. " + "; ".join(f"{key}: {value:,}" for key, value in sorted(counts.items())),
         f"Completed strategies: {len({x.rule['strategy_id'] for x in outcomes if x.metrics is not None}):,}.",
@@ -143,19 +150,27 @@ def _report(
     return path
 
 
+def _panel(end: date, offline: bool) -> list[MarketData]:
+    if offline:
+        return _common([synthetic_market(asset, end - date.resolution, 520, 42 + i)
+                        for i, asset in enumerate(UNIVERSE)])
+    provider = YahooProvider()
+    return _common([provider.fetch_range(asset, date(2007, 9, 17), end) for asset in UNIVERSE])
+
+
 def main() -> None:
-    """Download the common daily panel and account for every catalog pair."""
+    """Load a common daily panel and account for every catalog pair."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, default=CATALOG)
     parser.add_argument("--end-date", type=date.fromisoformat, default=date(2026, 11, 28))
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT / "catalog-study")
+    parser.add_argument("--offline", action="store_true", help="Audit execution on labeled synthetic prices.")
     args = parser.parse_args()
     with args.catalog.open(encoding="utf-8", newline="") as handle:
         rows = list(DictReader(handle))
     if len(rows) != 1000 or len({row["strategy_id"] for row in rows}) != 1000:
         parser.error("Expected the catalog of 1,000 unique strategies")
-    provider = YahooProvider()
-    panel = _common([provider.fetch_range(asset, date(2007, 9, 17), args.end_date) for asset in UNIVERSE])
+    panel = _panel(args.end_date, args.offline)
     dates = panel[0].dates
     end = split_index(len(dates))
     outcomes, benchmarks = [], []
@@ -169,11 +184,12 @@ def main() -> None:
         init_ledger(db)
         with db:
             db.executemany("INSERT INTO trials (lineage, variant) VALUES (?, ?)", [
-                (f"catalog-screen-v1:{item.asset}", f"{snapshot}:{item.rule['strategy_id']}")
+                (f"catalog-screen-v1:{item.asset}" + (":synthetic" if args.offline else ""),
+                 f"{snapshot}:{item.rule['strategy_id']}")
                 for item in outcomes if item.metrics is not None
             ])
     _write_csv(args.output, outcomes)
-    print(_report(args.output, outcomes, dates, end, median(benchmarks)).resolve())
+    print(_report(args.output, outcomes, panel[0], end, median(benchmarks)).resolve())
 
 
 if __name__ == "__main__":

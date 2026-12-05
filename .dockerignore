@@ -1,0 +1,16 @@
+*
+!requirements.txt
+!config.yaml
+!backtest/
+!benchmarks/
+!codegen/
+!dsl/
+!data/
+data/*
+!data/sample.toml
+!reports/
+!research_engine/
+!risk/
+!ui/
+!validation/
+**/__pycache__/

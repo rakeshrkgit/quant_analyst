@@ -16,3 +16,4 @@ coverage
 ruff
 mypy
 pre-commit
+PyYAML

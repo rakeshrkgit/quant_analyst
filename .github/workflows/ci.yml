@@ -2,12 +2,13 @@ name: Quality checks
 on: [push, pull_request]
 jobs:
   verify:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m ruff check .
       - run: python -m mypy .
@@ -15,3 +16,28 @@ jobs:
       - run: python -m coverage combine
       - run: python -m coverage report --fail-under=80
       - run: python scripts/metrics.py
+  clean-clone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Run the README from a clean clone
+        run: |
+          git clone --no-local . "$RUNNER_TEMP/clean-clone"
+          cd "$RUNNER_TEMP/clean-clone"
+          git checkout --detach "$GITHUB_SHA"
+          python3.13 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python demo.py --offline
+          for extension in md html pdf; do test -s "reports_output/run-1/report.$extension"; done
+      - name: Build and smoke-test the Compose release
+        run: |
+          docker compose up --build --wait --wait-timeout 120
+          python scripts/smoke_live.py --url http://127.0.0.1:8000
+      - name: Stop the Compose release
+        if: always()
+        run: docker compose down --volumes

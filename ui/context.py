@@ -31,7 +31,7 @@ class NSEQuery(BaseModel):
     arguments: dict[str, Any] = Field(max_length=20)
 
 
-def _nse_routes() -> APIRouter:
+def _nse_routes(disabled: bool) -> APIRouter:
     router = APIRouter()
 
     @router.get("/market-context/nse", include_in_schema=False)
@@ -40,6 +40,8 @@ def _nse_routes() -> APIRouter:
 
     @router.get("/api/nse/{server}/tools")
     def catalog(server: Server) -> tuple[dict[str, Any], ...]:
+        if disabled:
+            raise HTTPException(503, "Live NSE providers are disabled in this deployment")
         try:
             return tool_catalog(server)
         except (OSError, ValueError) as error:
@@ -47,6 +49,8 @@ def _nse_routes() -> APIRouter:
 
     @router.post("/api/nse/{server}/tools/{name}")
     def query(server: Server, name: str, request: NSEQuery) -> dict[str, Any]:
+        if disabled:
+            raise HTTPException(503, "Live NSE providers are disabled in this deployment")
         try:
             data = run_tool(server, name, request.arguments)
         except OSError as error:
@@ -58,10 +62,10 @@ def _nse_routes() -> APIRouter:
     return router
 
 
-def context_routes(storage: Path) -> APIRouter:
+def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRouter:
     """Create page, offline diagnostics and journal routes."""
     router = APIRouter()
-    router.include_router(_nse_routes())
+    router.include_router(_nse_routes(disable_providers))
 
     @router.get("/market-context", include_in_schema=False)
     def page() -> FileResponse:
