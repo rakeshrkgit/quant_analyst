@@ -11,6 +11,7 @@ title: Engineering decisions
 - Keep test evidence in temporary files or CI artifacts. Treat opt-in live checks as a separate lane and retain the existing 80% coverage gate.
 - Apply the existing 14-calendar-day history tolerance to both recent provider responses and cache replay. The deterministic fallback handles stale or future histories and preserves the requested synthetic provenance.
 - Use exit 1 for demo I/O failures and keep exit 2 for invalid input. Retain the report writer's existing staging and the independent research ledger.
+- Enable the clean ASYNC family and selected bugbear, security and modernization checks. Broader rules currently flag deliberate CLI output, deterministic simulation randomness, restricted code generation and existing complex functions. Keep those findings visible in the audit without adding blanket suppressions.
 
 ## Managed stop sensitivity boundary
 

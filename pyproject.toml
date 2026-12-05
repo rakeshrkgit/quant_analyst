@@ -13,10 +13,16 @@ pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py311"
+required-version = "==0.17.6"
 extend-exclude = ["data/cache", "outputs", "reports_output"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I"]
+select = [
+    "E4", "E7", "E9", "F", "I", "ASYNC",
+    "B006", "B018", "B904",
+    "S105", "S106", "S107", "S301", "S307", "S608",
+    "UP006", "UP007", "UP035",
+]
 
 [tool.mypy]
 python_version = "3.11"

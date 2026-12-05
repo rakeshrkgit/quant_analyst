@@ -1,10 +1,24 @@
 """Validate Actions configuration and offline schedules."""
 
 from pathlib import Path
+from tomllib import loads
 
 import yaml  # type: ignore[import-untyped]
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
+
+
+def test_static_checks_enforce_formatter_lint_and_strict_types() -> None:
+    """Require the reviewed static checks in local configuration and Linux CI."""
+    root = Path(__file__).resolve().parents[1]
+    config = loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]
+    assert {"ASYNC", "B006", "B018", "B904", "S105", "S307", "S608", "UP035"} <= set(
+        config["ruff"]["lint"]["select"]
+    )
+    assert config["mypy"]["strict"] is True
+    commands = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "python -m ruff format --check" in commands
+    assert "python -m mypy ." in commands
 
 
 def test_workflows_use_linux_and_offline_schedules() -> None:

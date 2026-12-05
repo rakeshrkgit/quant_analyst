@@ -37,7 +37,7 @@ title: Research analyst tasks
 - [x] Establish a green, enforced Ruff format baseline.
 - [x] Reject stale recent-market history and cover duplicate and empty inputs.
 - [x] Verify the CLI reports output I/O failure without publishing a partial report.
-- [ ] Enable clean lint families and check boundary typing.
+- [x] Enable passing Ruff checks and enforce strict typing and formatting configuration.
 - [ ] Run reproducible dependency, source, secret and container scans.
 - [ ] Classify tests and retain JUnit and coverage evidence from CI.
 - [ ] Pin CI actions and the container base, and verify Docker context exclusions.
