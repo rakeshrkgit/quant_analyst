@@ -4,6 +4,12 @@ title: Engineering decisions
 ---
 # Engineering Decisions
 
+## Managed stop sensitivity boundary
+
+- Validate each generated stop strategy before logging or executing it, following the existing indicator-window sensitivity loop. The submitted strategy and the backtest compiler already use the same validator.
+- Omit a directionally invalid stop candidate instead of substituting an arbitrary value below the cap. A 100% long stop implies a zero stop price, while a 100% short stop or 100 ATR multiple is still a valid configuration.
+- Keep the current grid and count only evaluated variants. Check the boundary against fixed synthetic bars and an in-memory ledger.
+
 ## Competition finishing
 
 - Include Automate under Ship because the brief specifies eight headings and also names automation as the final activity.

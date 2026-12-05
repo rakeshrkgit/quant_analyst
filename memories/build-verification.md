@@ -19,3 +19,5 @@ Check sticky navigation after links wrap on a phone. Compare the scrolled result
 Use a delayed script response to inspect forms before their handlers attach. Switch the theme after Plotly renders and check both the chart background and text colors against the active CSS theme. Use isolated fixture data for screenshot comparisons.
 
 Run the built Compose image in Linux. A successful image build can hide an omitted import-time module. Capture service logs before CI removes the container. For Windows Application Control failures, require successful mypy evidence for the exact clean commit.
+
+Test generated sensitivity candidates at the direction-specific boundary. A 100% long stop implies a zero price even though the distance model accepts 100%. Validate generated strategies before logging them so the trial count reflects actual evaluations.

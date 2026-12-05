@@ -33,3 +33,4 @@ title: Research analyst tasks
 - [x] When the Strategy Builder opens at 1440 × 900 with its initial draft, the validation summary and collapsed options shall fit above the action bar. Expanded or longer drafts shall remain scrollable.
 - [x] While dashboard JavaScript initializes, the symbol form shall prevent premature submission. When the theme changes, rendered dashboard charts shall update their background and text colors in place.
 - [x] When research results open on a narrow screen, the heading shall scroll below the sticky navigation.
+- [x] REQ-025. Reproduce the managed sensitivity failure at the long percentage-stop cap, validate generated candidates before recording trials, and verify valid short and ATR boundary candidates still run.

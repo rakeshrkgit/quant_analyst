@@ -127,6 +127,8 @@ def _stop_comparison(
         candidate = strategy.model_copy(update={"risk": risk.model_copy(update={
             "stop": stop.model_copy(update={"value": value}),
         })})
+        if not validate(candidate).valid:
+            continue
         counts = record_trial(db, lineage, f"{sample}:{_strategy_key(candidate)}")
         result = run_backtest(candidate, market.bars, base.seed)
         save_result(db, candidate, market, result)

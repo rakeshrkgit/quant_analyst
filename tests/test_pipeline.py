@@ -1,14 +1,39 @@
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
 from backtest.store import connect, load_result
+from dsl.risk import Distance, Risk
 from research_engine import service
 from research_engine.market_data import synthetic_market
 from research_engine.pipeline import run_research
+from validation.windows import run_period
 
 END = date(2025, 12, 31)
+
+
+@pytest.mark.parametrize(("side", "kind", "value", "expected"), [
+    ("Buy", "percent", 90, [72, 90]),
+    ("Short", "percent", 90, [72, 90, 100]),
+    ("Buy", "atr", 90, [72, 90, 100]),
+    ("Buy", "percent", 2, [1.6, 2, 2.4]),
+])
+def test_stop_sensitivity_evaluates_only_valid_candidates(
+    side: str, kind: Literal["percent", "atr"], value: int, expected: list[float],
+) -> None:
+    """Check the grid, actual trial count and submitted holdout at the stop boundary."""
+    market = synthetic_market("NIFTY", END, 40, seed=42)
+    risk = Risk(stop=Distance(kind=kind, value=value), max_hold=3, sensitivity=True)
+    result = run_research(f"{side} NIFTY when close > 0; exit when close < 0",
+                          market, Path(":memory:"), risk_settings=risk)
+
+    assert [distance for distance, _ in result.stop_grid] == pytest.approx(expected)
+    assert result.attempt_count == result.variant_count == len(expected) + 1
+    assert result.development_end == 28
+    assert not result.holdout.contaminated and not result.holdout.reused
+    assert result.holdout.metrics == run_period(result.strategy, market.bars, 28, 40, seed=42).metrics
 
 
 def test_entire_engine_studies_development_and_reuses_holdout(tmp_path: Path) -> None:
