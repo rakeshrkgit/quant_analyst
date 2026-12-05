@@ -27,3 +27,5 @@ Use concise Ruff format output in CI so a formatting regression identifies files
 Exercise stale live responses and stale cache entries separately. Both must pass the same end-date tolerance before the research pipeline uses their provenance.
 
 Force an exception after a partial PDF write to verify both the CLI exit code and removal of the staging directory.
+
+Assert on captured logs as well as propagated exceptions when mocking upstream failure payloads. The application log needs a failure category and request hash, not provider-controlled text.

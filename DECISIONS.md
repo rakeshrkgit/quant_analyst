@@ -12,6 +12,7 @@ title: Engineering decisions
 - Apply the existing 14-calendar-day history tolerance to both recent provider responses and cache replay. The deterministic fallback handles stale or future histories and preserves the requested synthetic provenance.
 - Use exit 1 for demo I/O failures and keep exit 2 for invalid input. Retain the report writer's existing staging and the independent research ledger.
 - Enable the clean ASYNC family and selected bugbear, security and modernization checks. Broader rules currently flag deliberate CLI output, deterministic simulation randomness, restricted code generation and existing complex functions. Keep those findings visible in the audit without adding blanket suppressions.
+- Log the exception class for NSE failures. The provider can supply arbitrary text in an error payload, so keep it out of persistent application logs while retaining the existing request-level failure behavior.
 
 ## Managed stop sensitivity boundary
 

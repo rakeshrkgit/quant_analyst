@@ -38,6 +38,7 @@ title: Research analyst tasks
 - [x] Reject stale recent-market history and cover duplicate and empty inputs.
 - [x] Verify the CLI reports output I/O failure without publishing a partial report.
 - [x] Enable passing Ruff checks and enforce strict typing and formatting configuration.
+- [x] Keep upstream NSE failure text out of structured application logs.
 - [ ] Run reproducible dependency, source, secret and container scans.
 - [ ] Classify tests and retain JUnit and coverage evidence from CI.
 - [ ] Pin CI actions and the container base, and verify Docker context exclusions.

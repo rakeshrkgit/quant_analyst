@@ -103,8 +103,8 @@ class NSEClient:
             await asyncio.to_thread(self._cache, digest, item, self.config.get(ttl, 0))
             return item
         except (TimeoutError, OSError, ValueError, KeyError, sqlite3.Error) as exc:
-            error = str(exc) or "NSE request timed out"
-            raise MCPFailure(tool, error) from exc
+            error = type(exc).__name__
+            raise MCPFailure(tool, str(exc) or "NSE request timed out") from exc
         finally:
             LOG.info(
                 json.dumps(

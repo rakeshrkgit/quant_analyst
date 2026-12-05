@@ -96,15 +96,18 @@ def test_cache_keeps_original_timestamp(
 
 
 def test_payload_error_is_not_cached(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     calls = 0
+    upstream_message = "Symbol not found (provider-confidential-fixture)"
 
     def fetch(server: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
         nonlocal calls
         calls += 1
         return {
-            "content": [{"type": "text", "text": '{"error":"Symbol not found"}'}],
+            "content": [
+                {"type": "text", "text": json.dumps({"error": upstream_message})}
+            ],
             "isError": False,
         }
 
@@ -117,7 +120,15 @@ def test_payload_error_is_not_cached(
                 await client.call("get_stock_history", symbol="MISSING")
         assert calls == 2
 
-    asyncio.run(check())
+    with caplog.at_level("INFO", logger="uvicorn.error.nse_mcp"):
+        asyncio.run(check())
+    logs = [
+        json.loads(record.message)
+        for record in caplog.records
+        if record.name == "uvicorn.error.nse_mcp"
+    ]
+    assert [entry["error"] for entry in logs] == ["ValueError", "ValueError"]
+    assert upstream_message not in caplog.text
 
 
 def test_history_follows_real_provider_cursor_and_deduplicates(tmp_path: Path) -> None:
