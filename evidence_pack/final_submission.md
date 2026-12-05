@@ -39,7 +39,7 @@ The first Linux Compose check built the image and failed during startup. The ima
 
 ## Finishing verification
 
-The December 5 baseline passed 213 tests with 20 opt-in skips and 87% coverage. The finishing suite rerun with `NSE_LIVE_TESTS=1` passed all 238 tests and measured 84% branch coverage against the 80% threshold. Ruff passed after generated outputs were excluded. Windows Application Control blocked the local pinned mypy runtime. The Linux CI type-check step passed for `faa35d5`. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
+The December 5 baseline passed 213 tests with 20 opt-in skips and 87% coverage. The final gate at `b003a60` exited 0 with `NSE_LIVE_TESTS=1`. It passed all 239 tests and measured 84% branch coverage against the 80% threshold. Ruff, evidence, documentation and secret checks passed. Windows Application Control blocked the local pinned mypy runtime, so the gate verified Linux CI mypy for that exact commit. Linux clean-clone and Compose checks passed. The scheduled Actions artifacts contained the expected Markdown and CSV files. Pages served all six report exports. The existing Render health check returned 404 and remains a human-owned dashboard update. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
 
 ## Headline run
 

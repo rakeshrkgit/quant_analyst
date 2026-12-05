@@ -17,3 +17,5 @@ For daily risk orders, check open gaps separately from intraday touches. Keep en
 Check sticky navigation after links wrap on a phone. Compare the scrolled results heading with the header bottom. On short mobile dashboard pages, compare the space between navigation and content with the configured grid gap.
 
 Use a delayed script response to inspect forms before their handlers attach. Switch the theme after Plotly renders and check both the chart background and text colors against the active CSS theme. Use isolated fixture data for screenshot comparisons.
+
+Run the built Compose image in Linux. A successful image build can hide an omitted import-time module. Capture service logs before CI removes the container. For Windows Application Control failures, require successful mypy evidence for the exact clean commit.

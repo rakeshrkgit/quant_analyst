@@ -4,7 +4,7 @@ title: Build state
 ---
 # Build State
 
-- Competition finishing work is tracked in [the competition ledger](COMPETITION_TASKS.md). The shipping gate requires exact-commit Linux mypy proof where Windows Application Control blocks the pinned runtime.
+- Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
 - Status — COMPLETE, phase 11.
 - Last completed task — full repository and webapp verification with responsive, dashboard search and chart theme fixes.

@@ -25,7 +25,7 @@ title: Competition finishing ledger
 | T8 | Hygiene and compliance | VERIFIED | Regex and protected-path scan returned zero findings. Checked ignore rules and inventoried legacy fixture excerpts. | docs/DATA_HYGIENE.md |
 | T9 | Self-score | VERIFIED | Five criteria include evidence and limitations | SUBMISSION_SCORECARD.md |
 | T10 | Documentation polish | VERIFIED | Relative links and currently published URLs resolved | README.md, scripts/check_links.py |
-| T11 | Final gate | IN-PROGRESS | Run python scripts/submission_check.py on the final commit. Windows falls back to exact-commit Linux mypy proof. | scripts/submission_check.py |
+| T11 | Final gate | VERIFIED | Exit 0 on b003a60 with all 239 tests passing, 84% branch coverage and Linux mypy proof for the exact commit. | [Linux quality run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47521508999), scripts/submission_check.py |
 | H1 | Record demo video | BLOCKED-HUMAN | Follow the storyboard, upload the recording, and replace the README placeholder | docs/DEMO_SCRIPT.md |
 | H2 | Publish tag and release | BLOCKED-HUMAN | Run the four release commands after verification | docs/RELEASE_STEPS.md |
 | H3 | Set hosted demo environment | BLOCKED-HUMAN | Set the Render environment and deploy verified branch, then run scripts/smoke_live.py | docs/RELEASE_STEPS.md |

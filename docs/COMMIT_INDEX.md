@@ -81,6 +81,7 @@ No commits classified in this stage.
 
 - 2026-11-28 `697425d` feat: complete research MVP acceptance audit (inferred)
 - 2026-12-05 `faa35d5` [Review] audit submission evidence and repository hygiene
+- 2026-12-05 `b003a60` [Review] verify Windows type-gate fallback against exact Linux CI
 
 ## Ship
 
