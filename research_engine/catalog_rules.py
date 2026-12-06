@@ -260,23 +260,38 @@ class Daily:
             raise Unsupported("Trigger does not produce a daily series")
         return [bool(item) for item in value.fillna(False)]
 
-    def _eval(self, node: ast.expr, side: int) -> Any:
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return node.value
-        if isinstance(node, ast.Name):
-            if node.id == "d":
-                return side
-            if node.id in self.fields:
-                return self.fields[node.id]
-            if node.id in self.patterns.context:
-                return self.patterns.context[node.id]
-            if node.id in _PATTERN_FIELDS:
-                return self.fields["close"] * float("nan")
-            raise Unsupported(f"Unimplemented input: {node.id}")
-        if isinstance(node, ast.List):
-            return [self._eval(item, side) for item in node.elts]
-        if isinstance(node, ast.Tuple):
-            return tuple(self._eval(item, side) for item in node.elts)
+    def _input(self, name: str, side: int) -> Any:
+        if name == "d":
+            return side
+        if name in self.fields:
+            return self.fields[name]
+        if name in self.patterns.context:
+            return self.patterns.context[name]
+        if name in _PATTERN_FIELDS:
+            return self.fields["close"] * float("nan")
+        raise Unsupported(f"Unimplemented input: {name}")
+
+    def _call(self, node: ast.Call, side: int) -> Any:
+        if isinstance(node.func, ast.Name):
+            function = self.functions.get(node.func.id)
+            if function is None:
+                raise Unsupported(f"Unimplemented trigger primitive: {node.func.id}")
+            keywords = {
+                item.arg: self._eval(item.value, side)
+                for item in node.keywords
+                if item.arg is not None
+            }
+            if len(keywords) != len(node.keywords):
+                raise Unsupported("Keyword unpacking is outside the catalog grammar")
+            return function(*(self._eval(arg, side) for arg in node.args), **keywords)
+        if isinstance(node.func, ast.Attribute) and not node.keywords:
+            value = self._eval(node.func.value, side)
+            member = value.get(node.func.attr) if isinstance(value, dict) else None
+            if node.func.attr in {"band", "opposite_band"} and callable(member):
+                return member(*(self._eval(arg, side) for arg in node.args))
+        raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
+
+    def _expression_value(self, node: ast.expr, side: int) -> Any:
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -self._eval(node.operand, side)
         if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
@@ -293,22 +308,19 @@ class Daily:
             )
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
             return and_series([self._eval(item, side) for item in node.values])
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            function = self.functions.get(node.func.id)
-            if function is not None:
-                keywords = {
-                    item.arg: self._eval(item.value, side)
-                    for item in node.keywords
-                    if item.arg is not None
-                }
-                if len(keywords) != len(node.keywords):
-                    raise Unsupported(
-                        "Keyword unpacking is outside the catalog grammar"
-                    )
-                return function(
-                    *(self._eval(arg, side) for arg in node.args), **keywords
-                )
-            raise Unsupported(f"Unimplemented trigger primitive: {node.func.id}")
+        raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
+
+    def _eval(self, node: ast.expr, side: int) -> Any:
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.Name):
+            return self._input(node.id, side)
+        if isinstance(node, ast.List):
+            return [self._eval(item, side) for item in node.elts]
+        if isinstance(node, ast.Tuple):
+            return tuple(self._eval(item, side) for item in node.elts)
+        if isinstance(node, ast.Call):
+            return self._call(node, side)
         if isinstance(node, ast.Attribute):
             value = self._eval(node.value, side)
             if (
@@ -317,16 +329,7 @@ class Daily:
                 and not callable(value[node.attr])
             ):
                 return value[node.attr]
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and not node.keywords
-        ):
-            value = self._eval(node.func.value, side)
-            member = value.get(node.func.attr) if isinstance(value, dict) else None
-            if node.func.attr in {"band", "opposite_band"} and callable(member):
-                return member(*(self._eval(arg, side) for arg in node.args))
-        raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
+        return self._expression_value(node, side)
 
 
 def and_series(items: list[Any]) -> Any:

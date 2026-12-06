@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from math import floor
 
 from backtest.engine import ExitFill, Result, Trade
+from backtest.managed_market import Market
+from backtest.managed_market import prepare as prepare
 from backtest.statistics import summarize
 from codegen.signals import Signal
-from dsl.risk import Distance, Risk
-from research_engine.indicators import Bar, Values, indicator_values
+from dsl.risk import Distance
+from research_engine.indicators import Bar
 
 
 @dataclass
@@ -51,81 +53,6 @@ class Account:
     adds: int = 0
     skipped_levels: int = 0
     late_trail: bool = False
-
-
-@dataclass(frozen=True)
-class Market:
-    """Signed price conventions and causally prepared indicator series."""
-
-    bars: Sequence[Bar]
-    risk: Risk
-    side: int
-    series: dict[str, Values]
-    offset: int = 0
-
-    def indicator(self, kind: str, period: int, index: int) -> float | None:
-        """Read the indicator as of the supplied session."""
-        return (
-            self.series[f"{kind}{period}"][index + self.offset]
-            if index + self.offset >= 0
-            else None
-        )
-
-    def distance(
-        self, spec: Distance, entry: float, initial: float | None, index: int
-    ) -> float | None:
-        """Convert a relative threshold into points using known data."""
-        if spec.kind == "percent":
-            return entry * spec.value / 100
-        if spec.kind == "r":
-            return initial * spec.value if initial is not None else None
-        if spec.kind == "atr":
-            atr = self.indicator("atr", spec.period, index)
-            return atr * spec.value if atr is not None else None
-        return spec.value
-
-    def fill(self, price: float, direction: int) -> float:
-        """Apply adverse slippage to an executable OHLC quote."""
-        ex = self.risk.execution
-        slip = (
-            price * ex.slippage / 100 if ex.slippage_unit == "percent" else ex.slippage
-        )
-        if price + direction * slip <= 0:
-            raise ValueError(
-                "Slippage exceeds a fill price. Reduce the points setting."
-            )
-        return price + direction * slip
-
-    def fee(self, price: float, qty: float) -> float:
-        """Apply the configured brokerage and transaction charge per order."""
-        ex = self.risk.execution
-        return ex.brokerage + price * qty * ex.transaction_pct / 100
-
-
-def prepare(
-    bars: Sequence[Bar], risk: Risk, short: bool, history: Sequence[Bar]
-) -> Market:
-    """Prepare shared indicators without borrowing future observations."""
-    specs = [
-        risk.stop,
-        risk.trail,
-        *risk.targets,
-        risk.trail.activation if risk.trail else None,
-        risk.breakeven.trigger if risk.breakeven else None,
-    ]
-    tokens = {
-        f"{spec.kind}{spec.period}"
-        for spec in specs
-        if spec and spec.kind in {"atr", "ema", "sma"}
-    }
-    full = (*history, *bars)
-    return Market(
-        full,
-        risk,
-        -1 if short else 1,
-        {token: indicator_values(token, full) for token in tokens},
-        len(history),
-    )
 
 
 def _mark(account: Account, price: float, side: int) -> float:
@@ -434,6 +361,45 @@ def _limits(
             _exit(market, state, lot, index, close, "kill switch")
 
 
+def _session_open(
+    market: Market,
+    state: Account,
+    index: int,
+    bar: Bar,
+    leave: bool,
+    enter: bool,
+    fresh: bool,
+) -> None:
+    existing = bool(state.lots)
+    _open_orders(market, state, index, bar, leave)
+    if enter and not (leave and existing) and _allowed(market, state, index, fresh):
+        lot = _enter(market, state, index, index - 1, bar.open)
+        if lot is not None:
+            _bracket(market, state, lot, index, bar, gap=True)
+
+
+def _result(state: Account, values: list[float], seed: int, same_close: bool) -> Result:
+    metric_path = [1.0, *values] if same_close else values
+    notes = (
+        (
+            f"{state.skipped_levels} entry signals lacked an in-range stop or target with available history.",
+            state.skipped_levels > 0,
+        ),
+        (
+            "At some entries, trailing activation was farther away than the first profit target.",
+            state.late_trail,
+        ),
+    )
+    return Result(
+        tuple(values),
+        tuple(state.trades),
+        summarize(metric_path, [trade.net_return for trade in state.trades]),
+        seed,
+        state.warnings,
+        tuple(note for note, present in notes if present),
+    )
+
+
 def run(
     market: Market,
     flags: Sequence[Signal],
@@ -454,17 +420,7 @@ def run(
         fresh = enter and not prior
         if not enter:
             state.fresh_required = False
-        existing = bool(state.lots)
-        _open_orders(market, state, index, bar, leave)
-        if (
-            not same_close
-            and enter
-            and not (leave and existing)
-            and _allowed(market, state, index, fresh)
-        ):
-            lot = _enter(market, state, index, index - 1, bar.open)
-            if lot is not None:
-                _bracket(market, state, lot, index, bar, gap=True)
+        _session_open(market, state, index, bar, leave, not same_close and enter, fresh)
         _close_orders(market, state, index, bar)
         _limits(
             market, state, index, bar.close, values[-1] * capital if values else capital
@@ -482,23 +438,4 @@ def run(
             _enter(market, state, index, index, bar.close)
         values.append(max(0, _mark(state, bar.close, market.side)) / capital)
         prior = enter
-    trades = state.trades
-    metric_path = [1.0, *values] if same_close else values
-    notes = (
-        (
-            f"{state.skipped_levels} entry signals lacked an in-range stop or target with available history.",
-            state.skipped_levels > 0,
-        ),
-        (
-            "At some entries, trailing activation was farther away than the first profit target.",
-            state.late_trail,
-        ),
-    )
-    return Result(
-        tuple(values),
-        tuple(trades),
-        summarize(metric_path, [trade.net_return for trade in trades]),
-        seed,
-        state.warnings,
-        tuple(note for note, present in notes if present),
-    )
+    return _result(state, values, seed, same_close)

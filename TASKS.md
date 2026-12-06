@@ -4,6 +4,9 @@ title: Research analyst tasks
 ---
 # Tasks
 
+- [x] When the source quality audit runs, it shall enumerate file, function-length, cyclomatic and cognitive complexity violations against the requested limits. The first refactor shall bring every measured source file below 500 physical lines.
+- [ ] When the Python source audit runs, every function shall have fewer than 50 physical lines, cyclomatic complexity below 10, and cognitive complexity below 15. The latest scan has 33, 81, and 68 violations respectively. The offline suite shall exceed 80% combined coverage.
+
 - [x] When the offline suite runs with branch measurement enabled, it shall exercise research report generation, holdout replay, and release verification failures using deterministic fixtures and reach at least 90% combined coverage. Windows verification passed with 280 tests, 20 opt-in skips, and 90.38% combined coverage.
 
 - [x] Phase 1, REQ-024. Bootstrap repo and verify local quality gate with tooling tests.

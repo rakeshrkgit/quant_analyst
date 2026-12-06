@@ -112,6 +112,12 @@ class Risk(RiskModel):
     @model_validator(mode="after")
     def check_dependencies(self) -> Self:
         """Reject invalid combinations before a market request."""
+        self._check_order_types()
+        self._check_activation()
+        self._check_position_limits()
+        return self
+
+    def _check_order_types(self) -> None:
         if self.stop and self.stop.kind not in {
             "percent",
             "points",
@@ -134,6 +140,8 @@ class Risk(RiskModel):
             for target in self.targets
         ):
             raise ValueError("Choose a supported profit-target type")
+
+    def _check_activation(self) -> None:
         triggers = tuple(
             item
             for item in (
@@ -149,6 +157,8 @@ class Risk(RiskModel):
             or self.sizing.kind == "risk"
         ):
             raise ValueError("R multiples and risk-based sizing require a stop loss")
+
+    def _check_position_limits(self) -> None:
         if sum(target.fraction_pct for target in self.targets) > 100:
             raise ValueError("Profit target fractions must total at most 100%")
         if self.breakeven_after_first and not self.targets:
@@ -159,7 +169,6 @@ class Risk(RiskModel):
             not self.stop or self.stop.kind not in {"percent", "atr"}
         ):
             raise ValueError("Stop sensitivity requires a percentage or ATR stop")
-        return self
 
     def parameter_count(self) -> int:
         """Count active exit parameters and changes to portfolio and execution defaults."""

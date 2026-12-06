@@ -35,3 +35,5 @@ Resolve Docker tag digests before converting a working floating tag to a patch p
 Validate workflow expressions with actionlint before pushing. GitHub Actions evaluates job-level environment values before the runner context is available. Create runner-local evidence directories in a step and publish shared paths via `GITHUB_ENV`.
 
 Distinguish the branch-enabled total from branch-only coverage. Measure the final suite from a fresh coverage data path. Test study reports with deterministic market fixtures and a fresh SQLite ledger so replay and withheld-release assertions remain independent of prior research.
+
+Run a structural audit across the working tree, including new source modules, before staging. Preserve the order of indicator registration, route registration, and managed fill phases when splitting files. Use the existing offline regression suite to verify those contracts together.

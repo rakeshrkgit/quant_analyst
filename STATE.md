@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Source quality audit — all measured Python, JavaScript, CSS and HTML files are below 500 lines. The Python scan found 33 function-length violations, 81 cyclomatic violations, and 68 cognitive-score violations after the first refactor. The remaining thresholds still need work. Windows Application Control blocks local mypy, and Linux CI provides the type gate.
+
 - Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
 - Status — phase 11 complete. The quality changes are implemented. Check the [Quality checks workflow](https://github.com/rakeshrkgit/quant_analyst/actions/workflows/ci.yml?query=branch%3Acodex%2Fmain-build) for release verification of this revision.

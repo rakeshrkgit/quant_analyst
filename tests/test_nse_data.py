@@ -120,3 +120,56 @@ def test_explorer_runs_only_documented_allowlisted_market_tools(
             "cash-market",
         )
     ]
+
+
+_ARGUMENT_CASES = [
+    ({}, None),
+    ({"days": True}, "Invalid integer argument for days"),
+    ({"days": -1}, "Invalid integer argument for days"),
+    ({"days": 501}, "Invalid integer argument for days"),
+    ({"symbols": "RELIANCE"}, "Invalid array argument for symbols"),
+    ({"symbols": [100]}, "Invalid array argument for symbols"),
+    ({"symbols": ["X" * 101]}, "Invalid array argument for symbols"),
+    ({"symbols": ["X"] * 51}, "Invalid array argument for symbols"),
+    ({"symbol": "X" * 251}, "Invalid string argument for symbol"),
+]
+
+
+@pytest.mark.parametrize(("changes", "error"), _ARGUMENT_CASES)
+def test_explorer_enforces_type_and_size_bounds_before_rpc(
+    changes: dict[str, Any],
+    error: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep invalid provider requests local, including booleans in integer fields."""
+    tool = "cm_get_stock_quote"
+    calls: list[dict[str, Any]] = []
+
+    def rpc(
+        method: str, params: dict[str, Any], server: nse_data.Server
+    ) -> dict[str, Any]:
+        assert (method, server) == ("tools/call", "cash-market")
+        calls.append(params)
+        return {"content": []}
+
+    schema = {
+        "name": tool,
+        "inputSchema": {
+            "properties": {
+                "symbol": {"type": "string"},
+                "symbols": {"type": "array"},
+                "days": {"type": "integer"},
+            },
+        },
+    }
+    monkeypatch.setattr(nse_data, "tool_catalog", lambda server: (schema,))
+    monkeypatch.setattr(nse_data, "_rpc", rpc)
+    arguments = {"symbol": "X" * 250, "symbols": ["X" * 100] * 50, "days": 500}
+    arguments.update(changes)
+    if error:
+        with pytest.raises(ValueError, match=error):
+            nse_data.run_tool("cash-market", tool, arguments)
+        assert calls == []
+    else:
+        assert nse_data.run_tool("cash-market", tool, arguments) == {"content": []}
+        assert calls == [{"name": tool, "arguments": arguments}]

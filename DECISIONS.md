@@ -6,6 +6,8 @@ title: Engineering decisions
 
 ## Verification hardening
 
+- Apply the requested length limits to physical source lines, including function decorators. Audit tracked Python functions, including tests, with the existing cyclomatic metric and report a separately defined Python AST cognitive score. Check tracked Python, JavaScript, CSS and HTML file lengths. Start with file boundaries that already have distinct consumers before changing quantitative control flow.
+
 - Target the low end of the requested 90–95% range using the existing coverage scope. The 84% baseline leaves entire research and release verification paths untested. Prioritize observable outputs and failure handling with synthetic data, temporary storage, and fake network responses. Retain the existing coverage gate.
 
 - Keep the locked Ruff formatter defaults. Apply formatting in a mechanical commit and compare syntax trees to keep quantitative expressions separate from future behavior changes.

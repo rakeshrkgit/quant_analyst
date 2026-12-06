@@ -29,6 +29,7 @@ from dsl.rules import parse_idea, validate
 from research_engine.context_data import IST
 from research_engine.indicators import indicator_values
 from research_engine.market_data import MarketData, YahooProvider, synthetic_market
+from research_engine.pipeline import Research
 from research_engine.service import (
     DEFAULT_CACHE,
     DEFAULT_OUTPUT,
@@ -119,6 +120,157 @@ class IndicatorPreview(BaseModel):
     operand: OperandInput
 
 
+def _synthetic(asset: str, seed: int) -> MarketData:
+    sample = sample_settings()
+    return synthetic_market(asset, sample.end, sample.sessions, seed)
+
+
+def _mount_pages(app: FastAPI, offline: bool) -> None:
+    @app.get("/healthz")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "data_mode": "synthetic" if offline else "live"}
+
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("index.html"), media_type="text/html"
+        )
+
+    @app.get("/strategy-builder.js", include_in_schema=False)
+    def builder_script() -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("strategy-builder.js"),
+            media_type="text/javascript",
+        )
+
+
+def _mount_builder(app: FastAPI, disable_providers: bool) -> None:
+    @app.get("/api/strategy-builder/schema")
+    def builder_schema() -> dict[str, Any]:
+        return schema()
+
+    @app.post("/api/strategy-builder/compile")
+    def builder_compile(draft: Draft) -> dict[str, Any]:
+        return compile_draft(draft)
+
+    @app.post("/api/strategy-builder/preview")
+    def builder_preview(request: IndicatorPreview) -> dict[str, Any]:
+        try:
+            asset = _selected_asset(request.asset) or "NIFTY"
+            token, label = preview_operand(request.operand)
+            market = _synthetic(asset, 42) if disable_providers else _real_market(asset)
+            values = indicator_values(token, market.bars)
+            if not any(value is not None for value in values):
+                raise ValueError("Insufficient usable history for this indicator")
+            return {
+                "label": f"{label} (synthetic)" if market.synthetic else label,
+                "dates": market.dates[-180:],
+                "values": values[-180:],
+            }
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post("/api/strategy-builder/import")
+    def builder_import(request: IdeaRequest) -> Draft:
+        try:
+            return import_text(request.idea).model_copy(update={"risk": request.risk})
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+def _request_market(
+    request: IdeaRequest, offline: bool, disable_providers: bool
+) -> tuple[str | None, MarketData | None]:
+    selected = _selected_asset(request.asset)
+    strategy = parse_idea(request.idea, asset_override=selected)
+    if request.risk is not None:
+        strategy = strategy.model_copy(update={"risk": request.risk})
+    if request.avoid_adverse_regime:
+        strategy = strategy.model_copy(update={"avoid_adverse_regime": True})
+    validity = validate(strategy)
+    if not validity.valid:
+        raise ValueError(validity.reason)
+    market = None if offline else _real_market(strategy.asset)
+    if disable_providers:
+        market = _synthetic(strategy.asset, request.seed)
+    if market is not None:
+        missing = missing_history(
+            strategy, market.bars[: split_index(len(market.bars))]
+        )
+        if missing:
+            raise ValueError(
+                "Insufficient usable development history for " + ", ".join(missing)
+            )
+    return selected, market
+
+
+def _run_summary(research: Research) -> RunSummary:
+    return RunSummary(
+        run_id=research.run_id,
+        provider=research.market.provider,
+        asset=research.market.asset,
+        first_session=research.market.dates[0],
+        last_session=research.market.dates[-1],
+        synthetic=research.market.synthetic,
+        grade=research.grade,
+        benchmark=research.benchmarks.verdict,
+        overfit_score=research.overfit.score,
+        trade_count=research.development.metrics.trade_count,
+        downloads={fmt: f"/reports/{research.run_id}/{fmt}" for fmt in _MEDIA},
+        exit_reasons=dict(
+            Counter(
+                fill.reason
+                for trade in research.development.trades
+                for fill in trade.fills
+            )
+        ),
+        ambiguous_bars=research.development.ambiguous_bars,
+        risk_notes=research.development.risk_notes,
+    )
+
+
+def _mount_research(
+    app: FastAPI,
+    output: Path,
+    cache: Path,
+    offline: bool,
+    database: Path,
+    disable_providers: bool,
+) -> None:
+    @app.post("/api/research")
+    def submit(request: IdeaRequest) -> RunSummary:
+        try:
+            selected, market = _request_market(request, offline, disable_providers)
+            research, _ = research_and_export(
+                request.idea,
+                output,
+                cache=cache,
+                offline=offline,
+                seed=request.seed,
+                storage=database,
+                market=market,
+                asset_override=selected,
+                avoid_adverse_regime=request.avoid_adverse_regime,
+                risk=request.risk,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        return _run_summary(research)
+
+
+def _mount_reports(app: FastAPI, output: Path) -> None:
+    @app.get("/reports/{run_id}/{format_}")
+    def report(run_id: int, format_: ReportFormat) -> FileResponse:
+        path = output / f"run-{run_id}" / f"report.{format_}"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Report unavailable")
+        return FileResponse(
+            path,
+            media_type=_MEDIA[format_],
+            filename=None if format_ == "html" else f"research-{run_id}.{format_}",
+        )
+
+
 def create_app(
     output: Path = DEFAULT_OUTPUT,
     cache: Path = DEFAULT_CACHE,
@@ -139,10 +291,6 @@ def create_app(
                 status_code=503, detail="Live providers are disabled in this deployment"
             )
 
-    def synthetic(asset: str, seed: int) -> MarketData:
-        sample = sample_settings()
-        return synthetic_market(asset, sample.end, sample.sessions, seed)
-
     app.include_router(context_routes(database, disable_providers=disable_providers))
     dashboard = dashboard_routes(database)
     app.include_router(
@@ -155,127 +303,10 @@ def create_app(
         name="ui-assets",
     )
 
-    @app.get("/healthz")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "data_mode": "synthetic" if offline else "live"}
-
-    @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(
-            Path(__file__).with_name("index.html"), media_type="text/html"
-        )
-
-    @app.get("/strategy-builder.js", include_in_schema=False)
-    def builder_script() -> FileResponse:
-        return FileResponse(
-            Path(__file__).with_name("strategy-builder.js"),
-            media_type="text/javascript",
-        )
-
-    @app.get("/api/strategy-builder/schema")
-    def builder_schema() -> dict[str, Any]:
-        return schema()
-
-    @app.post("/api/strategy-builder/compile")
-    def builder_compile(draft: Draft) -> dict[str, Any]:
-        return compile_draft(draft)
-
-    @app.post("/api/strategy-builder/preview")
-    def builder_preview(request: IndicatorPreview) -> dict[str, Any]:
-        try:
-            asset = _selected_asset(request.asset) or "NIFTY"
-            token, label = preview_operand(request.operand)
-            market = synthetic(asset, 42) if disable_providers else _real_market(asset)
-            values = indicator_values(token, market.bars)
-            if not any(value is not None for value in values):
-                raise ValueError("Insufficient usable history for this indicator")
-            return {
-                "label": f"{label} (synthetic)" if market.synthetic else label,
-                "dates": market.dates[-180:],
-                "values": values[-180:],
-            }
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
-
-    @app.post("/api/strategy-builder/import")
-    def builder_import(request: IdeaRequest) -> Draft:
-        try:
-            return import_text(request.idea).model_copy(update={"risk": request.risk})
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
-
-    @app.post("/api/research")
-    def submit(request: IdeaRequest) -> RunSummary:
-        try:
-            selected = _selected_asset(request.asset)
-            strategy = parse_idea(request.idea, asset_override=selected)
-            if request.risk is not None:
-                strategy = strategy.model_copy(update={"risk": request.risk})
-            if request.avoid_adverse_regime:
-                strategy = strategy.model_copy(update={"avoid_adverse_regime": True})
-            validity = validate(strategy)
-            if not validity.valid:
-                raise ValueError(validity.reason)
-            market = None if offline else _real_market(strategy.asset)
-            if disable_providers:
-                market = synthetic(strategy.asset, request.seed)
-            if market is not None:
-                missing = missing_history(
-                    strategy, market.bars[: split_index(len(market.bars))]
-                )
-                if missing:
-                    raise ValueError(
-                        "Insufficient usable development history for "
-                        + ", ".join(missing)
-                    )
-            research, _ = research_and_export(
-                request.idea,
-                output,
-                cache=cache,
-                offline=offline,
-                seed=request.seed,
-                storage=database,
-                market=market,
-                asset_override=selected,
-                avoid_adverse_regime=request.avoid_adverse_regime,
-                risk=request.risk,
-            )
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
-        return RunSummary(
-            run_id=research.run_id,
-            provider=research.market.provider,
-            asset=research.market.asset,
-            first_session=research.market.dates[0],
-            last_session=research.market.dates[-1],
-            synthetic=research.market.synthetic,
-            grade=research.grade,
-            benchmark=research.benchmarks.verdict,
-            overfit_score=research.overfit.score,
-            trade_count=research.development.metrics.trade_count,
-            downloads={fmt: f"/reports/{research.run_id}/{fmt}" for fmt in _MEDIA},
-            exit_reasons=dict(
-                Counter(
-                    fill.reason
-                    for trade in research.development.trades
-                    for fill in trade.fills
-                )
-            ),
-            ambiguous_bars=research.development.ambiguous_bars,
-            risk_notes=research.development.risk_notes,
-        )
-
-    @app.get("/reports/{run_id}/{format_}")
-    def report(run_id: int, format_: ReportFormat) -> FileResponse:
-        path = output / f"run-{run_id}" / f"report.{format_}"
-        if not path.is_file():
-            raise HTTPException(status_code=404, detail="Report unavailable")
-        return FileResponse(
-            path,
-            media_type=_MEDIA[format_],
-            filename=None if format_ == "html" else f"research-{run_id}.{format_}",
-        )
-
+    _mount_pages(app, offline)
+    _mount_builder(app, disable_providers)
+    _mount_research(app, output, cache, offline, database, disable_providers)
+    _mount_reports(app, output)
     return app
 
 

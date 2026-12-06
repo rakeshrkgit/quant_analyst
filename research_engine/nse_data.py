@@ -136,14 +136,17 @@ def tool_catalog(server: Server) -> tuple[dict[str, Any], ...]:
     return _catalog(server, int(monotonic() // 600))
 
 
-def run_tool(server: Server, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Invoke a read-only NSE market data tool with bounded, schema-checked arguments."""
-    if name not in MARKET_TOOLS[server]:
-        raise ValueError("This NSE tool is unavailable in the dashboard")
-    tool = next((item for item in tool_catalog(server) if item["name"] == name), None)
-    if tool is None:
-        raise ValueError("NSE does not currently list this tool")
-    schema = tool["inputSchema"]
+def _valid_argument(kind: str | None, value: object) -> bool:
+    if kind == "string":
+        return isinstance(value, str) and len(value) <= 250
+    if kind == "integer":
+        return type(value) is int and 0 <= value <= 500
+    if kind == "array" and isinstance(value, list) and len(value) <= 50:
+        return all(isinstance(item, str) and len(item) <= 100 for item in value)
+    return False
+
+
+def _check_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> None:
     properties = schema.get("properties", {})
     if (
         arguments.keys() - properties.keys()
@@ -152,20 +155,18 @@ def run_tool(server: Server, name: str, arguments: dict[str, Any]) -> dict[str, 
         raise ValueError("Provide the fields listed for this tool")
     for key, value in arguments.items():
         kind = properties[key].get("type")
-        valid = (
-            kind == "string"
-            and isinstance(value, str)
-            and len(value) <= 250
-            or kind == "integer"
-            and type(value) is int
-            and 0 <= value <= 500
-            or kind == "array"
-            and isinstance(value, list)
-            and len(value) <= 50
-            and all(isinstance(item, str) and len(item) <= 100 for item in value)
-        )
-        if not valid:
+        if not _valid_argument(kind, value):
             raise ValueError(f"Invalid {kind} argument for {key}")
+
+
+def run_tool(server: Server, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Invoke a read-only NSE market data tool with bounded, schema-checked arguments."""
+    if name not in MARKET_TOOLS[server]:
+        raise ValueError("This NSE tool is unavailable in the dashboard")
+    tool = next((item for item in tool_catalog(server) if item["name"] == name), None)
+    if tool is None:
+        raise ValueError("NSE does not currently list this tool")
+    _check_arguments(tool["inputSchema"], arguments)
     reply = _rpc("tools/call", {"name": name, "arguments": arguments}, server)
     if reply.get("isError"):
         raise ValueError(

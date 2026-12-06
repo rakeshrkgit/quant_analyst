@@ -1,6 +1,6 @@
 """Import a locally saved NSE NIFTY option-chain CSV."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from csv import reader
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -21,12 +21,7 @@ def _number(value: str) -> Decimal | None:
     return number
 
 
-def read_chain(
-    lines: Iterable[str], expiry: date, observed_at: datetime, spot: float
-) -> Options:
-    """Read both sides of the strike column and retain the source timestamp."""
-    utc_key(observed_at)
-    rows = reader(lines)
+def _columns(rows: Iterator[list[str]]) -> tuple[int, dict[str, int], dict[str, int]]:
     for raw in rows:
         header = [" ".join(cell.strip("\ufeff ").upper().split()) for cell in raw]
         if "STRIKE" in header or "STRIKE PRICE" in header:
@@ -41,6 +36,12 @@ def read_chain(
         raise ValueError(
             "Expected an OI, IV and LTP column on each side of STRIKE"
         ) from error
+    return index, calls, puts
+
+
+def _strikes(
+    rows: Iterator[list[str]], index: int, calls: dict[str, int], puts: dict[str, int]
+) -> list[Strike]:
     strikes = []
     for row in rows:
         if len(row) <= index or row[index].strip().upper() in {
@@ -61,6 +62,16 @@ def read_chain(
         if values["call_oi"] is None or values["put_oi"] is None:
             continue
         strikes.append(Strike.model_validate({"strike": _number(row[index]), **values}))
+    return strikes
+
+
+def read_chain(
+    lines: Iterable[str], expiry: date, observed_at: datetime, spot: float
+) -> Options:
+    """Read both sides of the strike column and retain the source timestamp."""
+    utc_key(observed_at)
+    rows = reader(lines)
+    index, calls, puts = _columns(rows)
     return Options(
         kind="options",
         expiry=expiry,
@@ -69,5 +80,5 @@ def read_chain(
         session=observed_at.astimezone(IST).date(),
         provider="NSE option-chain CSV",
         synthetic=False,
-        strikes=strikes,
+        strikes=_strikes(rows, index, calls, puts),
     )
