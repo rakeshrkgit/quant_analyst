@@ -29,6 +29,7 @@ jobs:
       - run: python -m ruff format --check --output-format concise .
       - run: python -m mypy .
       - name: Run fast unit tests
+        if: ${{ !cancelled() }}
         run: python -m coverage run -m pytest -m 'not integration and not smoke and not live' --junitxml="$QUALITY_DIR/unit.xml"
       - name: Run integration tests
         if: ${{ !cancelled() }}

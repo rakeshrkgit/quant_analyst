@@ -12,6 +12,11 @@ title: Competition finishing ledger
 - Working result and engineering craft. The offline demo and Pages workflow exist. Linux verification, runnable container packaging and release checks remain open.
 - Problem worth solving and originality. The holdout, trial and uncertainty controls are implemented. The README and demo need to show why they matter.
 
+## December 6 submission readiness
+
+- [ ] When a Linux type check fails, CI shall still run all three test lanes and retain their evidence. The submitted commit shall pass mypy and the complete quality workflow.
+- [ ] When a judge opens the public demo or repository, the first screen shall link to the source archive, two contrasting reports, and a short guided review that works with the published static artifacts.
+
 | ID | Title | Status | Acceptance check | Evidence |
 |---|---|---|---|---|
 | T0 | Baseline audit | VERIFIED | 213 passed, 20 opt-in skips, 87% coverage. Ruff and metrics passed after the generated-tree exclusion. | 8c914f6 |

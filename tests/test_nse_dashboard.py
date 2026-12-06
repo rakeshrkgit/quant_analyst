@@ -69,9 +69,9 @@ def test_major_indices_accepts_provider_empty_filter(
                 request.close()
         widget = await pending["indices"]
         assert widget.as_of == "2026-11-27"
-        assert {row["Index"].casefold() for row in widget.rows} == {
-            "nifty 50",
-            "nifty next 50",
+        assert {row["Index"] for row in widget.rows} == {
+            "Nifty 50",
+            "Nifty Next 50",
         }
 
     asyncio.run(check())
