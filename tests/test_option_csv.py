@@ -58,3 +58,53 @@ def test_import_command_populates_options_panel(
     report = build_context(ContextStore(database).as_of(cutoff), cutoff)
     assert report["options"]["data"]["expiry"] == "2026-12-01"
     assert report["options"]["data"]["pcr"] == pytest.approx(1100 / 1200)
+
+
+@pytest.mark.parametrize(
+    ("rows", "error"),
+    [
+        (["preamble", "OI,IV,LTP"], "no STRIKE column"),
+        (["OI,IV,LTP,STRIKE,LTP,OI"], "IV and LTP column on each side"),
+        (["OI,IV,LTP,STRIKE,LTP,IV,OI", "1200,12,150,25600"], "missing option columns"),
+        (
+            ["OI,IV,LTP,STRIKE,LTP,IV,OI", "oops,12,150,25600,140,14,1100"],
+            "Invalid option-chain value",
+        ),
+        (
+            ["OI,IV,LTP,STRIKE,LTP,IV,OI", "1200,NaN,150,25600,140,14,1100"],
+            "finite nonnegative value",
+        ),
+        (
+            ["OI,IV,LTP,STRIKE,LTP,IV,OI", "-1,12,150,25600,140,14,1100"],
+            "finite nonnegative value",
+        ),
+    ],
+)
+def test_chain_import_rejects_malformed_source(rows: list[str], error: str) -> None:
+    """Reject ambiguous column layouts and invalid numeric values."""
+    with pytest.raises(ValueError, match=error):
+        read_chain(
+            rows,
+            date(2026, 12, 1),
+            datetime.fromisoformat("2026-11-27T10:00:00+00:00"),
+            25600,
+        )
+
+
+def test_chain_import_skips_incomplete_strikes_and_footer() -> None:
+    """Accept alternate strike headings and omit rows missing open interest."""
+    chain = read_chain(
+        [
+            "NIFTY chain",
+            "\ufeffOI,IV,LTP, strike price ,LTP,IV,OI",
+            "",
+            "1200,12,150,25600,140,14,1100",
+            "—,13,140,25650,145,14,1000",
+            "1200,13,135,25700,155,14,-",
+            ",,,TOTALS,,,",
+        ],
+        date(2026, 12, 1),
+        datetime.fromisoformat("2026-11-27T10:00:00+00:00"),
+        25600,
+    )
+    assert [row.strike for row in chain.strikes] == [25600]

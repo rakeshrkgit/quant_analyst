@@ -7,6 +7,7 @@ title: Build state
 - Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
 - Status — phase 11 complete. The quality changes are implemented. Check the [Quality checks workflow](https://github.com/rakeshrkgit/quant_analyst/actions/workflows/ci.yml?query=branch%3Acodex%2Fmain-build) for release verification of this revision.
+- Offline coverage task — 280 tests passed and 20 opt-in cases skipped on Windows. Combined coverage rose from 83.85% to 90.38%. Statement coverage was 92.42% and branch-only coverage was 87.71%. Windows Application Control blocked local mypy. Use the linked Linux workflow for exact-revision type proof.
 - The isolated CI correction at `c4f51ba` passed all three Linux jobs, including strict mypy and Compose. Its test archive contains the three JUnit reports, combined coverage XML and repository metrics. [Correction run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47620371972)
 - Next maintenance task — review the fixable findings in the container-security artifact before selecting an image maintenance update.
 - Coverage threshold — 80%.

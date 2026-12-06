@@ -33,3 +33,5 @@ Assert on captured logs as well as propagated exceptions when mocking upstream f
 Resolve Docker tag digests before converting a working floating tag to a patch pin. Check both the image's effective UID and the synthetic research request in the clean Linux smoke job.
 
 Validate workflow expressions with actionlint before pushing. GitHub Actions evaluates job-level environment values before the runner context is available. Create runner-local evidence directories in a step and publish shared paths via `GITHUB_ENV`.
+
+Distinguish the branch-enabled total from branch-only coverage. Measure the final suite from a fresh coverage data path. Test study reports with deterministic market fixtures and a fresh SQLite ledger so replay and withheld-release assertions remain independent of prior research.

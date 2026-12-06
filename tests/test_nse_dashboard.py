@@ -161,6 +161,47 @@ def test_valuation_uses_reported_ranges(tmp_path: Path) -> None:
     assert result["P/E"] == FIXTURE["get_index_valuation"]["response"]["pe"]["current"]
 
 
+def test_sector_ranking_keeps_partial_data_and_session_baseline(tmp_path: Path) -> None:
+    """Rank present one-month returns, retaining nulls and naming failed sectors."""
+
+    class SectorClient(NSEClient):
+        async def call(
+            self, tool: str, *, ttl: str = "live", **arguments: Any
+        ) -> Observation:
+            assert tool == "get_index_performance"
+            index = arguments["indexName"]
+            monthly = {"NIFTY BANK": 3.0, "NIFTY IT": -2.0, "NIFTY 50": None}
+            if index not in monthly:
+                raise MCPFailure(tool, "unavailable fixture")
+            if ttl == "historical":
+                assert arguments["date"] == "2025-12-31"
+                return Observation({"close": 100}, "fixture")
+            assert arguments["date"] == "2027-01-01"
+            return Observation(
+                {
+                    "date": "2026-12-31",
+                    "index": index,
+                    "close": 125,
+                    "returns": {"1M": {"return_pct": monthly[index]}},
+                },
+                "fixture",
+            )
+
+    result = asyncio.run(
+        rotation._sector_table(
+            SectorClient(tmp_path / "cache.sqlite3"), date(2027, 1, 1), False
+        )
+    )
+    assert [row["Index"] for row in result.rows] == [
+        "NIFTY BANK",
+        "NIFTY IT",
+        "NIFTY 50",
+    ]
+    assert [row["YTD"] for row in result.rows] == [25.0, 25.0, 25.0]
+    assert result.as_of == "2026-12-31"
+    assert any(message.startswith("NIFTY AUTO:") for message in result.failures)
+
+
 @pytest.mark.live
 @pytest.mark.skipif(
     os.environ.get("NSE_LIVE_TESTS") != "1", reason="Live NSE smoke test is opt-in"
