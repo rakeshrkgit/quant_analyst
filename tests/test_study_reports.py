@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from backtest.store import connect
+from research_engine.major_swings import CANDIDATES, CONTROL
 from research_engine.market_data import MarketData, YahooProvider, synthetic_market
 from scripts import major_swing_study, swing_study
 from validation.windows import split_index
@@ -100,7 +101,7 @@ def test_major_swing_report_aligns_panel_and_logs_each_observation(
     assert "is not fresh holdout evidence" in report
     with (output / "results.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(DictReader(stream))
-    expected = set((*major_swing_study.CANDIDATES, major_swing_study.CONTROL))
+    expected = {*CANDIDATES, CONTROL}
     for side in ("LONG", "SHORT"):
         for asset in panel:
             group = [
@@ -110,7 +111,7 @@ def test_major_swing_report_aligns_panel_and_logs_each_observation(
                 row["strategy"] for row in group if row["period"] == "Development"
             } == expected
             later = {row["strategy"] for row in group if row["period"] == "Later check"}
-            assert len(later) == 2 and major_swing_study.CONTROL in later
+            assert len(later) == 2 and CONTROL in later
     with connect(tmp_path / "runs.sqlite3") as db:
         assert db.execute("SELECT COUNT(*) FROM trials").fetchone() == (len(rows),)
         assert db.execute("SELECT COUNT(*) FROM holdouts").fetchone() == (0,)

@@ -191,12 +191,8 @@ def test_submission_requires_exact_clean_ci_type_proof(
         job = {"name": "security" if case == "wrong job" else "verify", "steps": [step]}
         return BytesIO(dumps({"jobs": [job]}).encode())
 
-    monkeypatch.setattr(
-        submission.subprocess, "call", lambda *a, **k: int(case == "dirty")
-    )
-    monkeypatch.setattr(
-        submission.subprocess, "check_output", lambda *a, **k: sha + "\n"
-    )
+    monkeypatch.setattr(subprocess, "call", lambda *a, **k: int(case == "dirty"))
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: sha + "\n")
     monkeypatch.setattr(submission, "urlopen", open_fixture)
     assert submission.type_gate(prefer_ci=True) is (case == "verified")
     if case == "dirty":
@@ -259,8 +255,8 @@ def test_scanner_lists_paths_and_reports_git_errors(
             return subprocess.CompletedProcess(args, 1, "")
         return subprocess.CompletedProcess(args, 0, "abc1234:retired.txt\n")
 
-    monkeypatch.setattr(secret_scan.subprocess, "check_output", output)
-    monkeypatch.setattr(secret_scan.subprocess, "run", grep)
+    monkeypatch.setattr(subprocess, "check_output", output)
+    monkeypatch.setattr(subprocess, "run", grep)
     assert secret_scan.main() == 1
     assert capsys.readouterr().out.splitlines() == [
         "Secret and protected-file scan: 3 findings",
@@ -269,7 +265,7 @@ def test_scanner_lists_paths_and_reports_git_errors(
         "Review: old.sqlite3",
     ]
     monkeypatch.setattr(
-        secret_scan.subprocess,
+        subprocess,
         "run",
         lambda *args, **kwargs: subprocess.CompletedProcess(args, 2),
     )
@@ -305,9 +301,7 @@ def test_commit_index_preserves_group_order(monkeypatch: pytest.MonkeyPatch) -> 
         "\x1eaaaaaaa\x1f2026-01-01\x1f[Test] first\n\ntests/test_a.py\n"
         "\x1ebbbbbbb\x1f2026-01-02\x1fsecond\n\ntests/test_b.py\n"
     )
-    monkeypatch.setattr(
-        commit_index.subprocess, "check_output", lambda *a, **k: git_log
-    )
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: git_log)
     document = commit_index.generate()
     assert [line for line in document.splitlines() if line.startswith("## ")] == [
         f"## {stage}" for stage in commit_index.STAGES
