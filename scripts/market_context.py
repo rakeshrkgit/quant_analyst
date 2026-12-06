@@ -255,6 +255,7 @@ def main() -> None:
     """Run the explicit refresh, import, brief or offline replay command."""
     parser = _parser()
     args = parser.parse_args()
+    report: dict[str, Any] | None
     try:
         if args.command == "replay":
             snapshot = json.loads(args.input.read_text(encoding="utf-8"))

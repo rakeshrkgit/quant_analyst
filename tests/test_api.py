@@ -170,7 +170,7 @@ def test_selected_symbol_requires_real_history(
 
     monkeypatch.setattr(YahooProvider, "fetch_range", fetch)
     app = create_app(tmp_path / "out", storage=tmp_path / "runs.sqlite3")
-    payload = {"idea": "EMA9 > EMA25", "asset": "reliance"}
+    payload: dict[str, object] = {"idea": "EMA9 > EMA25", "asset": "reliance"}
     status, body = run(_request(app, "/api/research", "POST", payload))
     report = loads(body)
     assert (status, report["asset"], report["synthetic"]) == (200, "RELIANCE.NS", False)
