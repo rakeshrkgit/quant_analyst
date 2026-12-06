@@ -10,6 +10,8 @@ Run `docker compose up --build` from the repository root. Open `http://localhost
 
 ## Hosted service
 
+The judge-facing [Pages demo](https://rakeshrkgit.github.io/quant_analyst/) serves the reports and walkthrough without a backend. The December 6 Render health check returned live mode. Use Compose for a reproducible synthetic app session.
+
 Select the submission branch in the existing Render service. Set `QUANT_WEB_DATA_MODE=synthetic` and `PYTHON_VERSION=3.13.17`, the build command `pip install -r requirements.txt`, the start command from [render.yaml](../render.yaml) and the health path `/healthz`. Deploy, then run `python scripts/smoke_live.py`. An unreachable deployment returns exit code 2 after retries, while a reachable service with an incorrect contract returns 1.
 
 ## Release publication

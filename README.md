@@ -6,9 +6,13 @@ title: AI Quant Research Analyst
 
 Backtests can look convincing after repeated tuning. Quant Analyst reserves a protected 30% holdout, records trials with a Bonferroni adjustment, compares against seeded random schedules, and reports uncertainty intervals.
 
-[Live app on Render](https://quant-analyst-eeym.onrender.com/) · [Synthetic demo on Pages](https://rakeshrkgit.github.io/quant_analyst/) · [Codex Evidence Pack](evidence_pack/final_submission.md)
+[Captioned demo and two-minute review](https://rakeshrkgit.github.io/quant_analyst/#review-title) · [Download source ZIP](https://codeload.github.com/rakeshrkgit/quant_analyst/zip/refs/heads/codex/main-build) · [Codex evidence pack](evidence_pack/final_submission.md)
+
+Start with the two public reports. The engineered fixture beats its development benchmark on 18 trades and has zero holdout trades. The EMA 9/25 case has 24 holdout trades and a −20.59% holdout CAGR. Both cases use synthetic data to illustrate how the validation works. [Compare the reports](https://rakeshrkgit.github.io/quant_analyst/#sample-title)
 
 Run `docker compose up --build` and open `http://localhost:8000` for the synthetic web app.
+
+The separate hosted app reported live mode during the December 6 check. Use the public reports or the offline app for the reproducible submission examples. [Hosted live app](https://quant-analyst-eeym.onrender.com/)
 
 | Stage | Evidence |
 |---|---|
@@ -22,8 +26,6 @@ Run `docker compose up --build` and open `http://localhost:8000` for the synthet
 | Ship and automate | [Automation](docs/AUTOMATION.md) and [release steps](docs/RELEASE_STEPS.md) |
 
 Codex was used in the build process. The product is deterministic, and optional LLM parsing was deferred by design.
-
-Demo video link pending recording. [Two-minute storyboard](docs/DEMO_SCRIPT.md)
 
 Research output only. Not investment advice.
 

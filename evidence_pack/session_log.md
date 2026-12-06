@@ -20,3 +20,7 @@ This run was performed by Codex under the user's scope freeze. The model identif
 | T9 self-score | not recorded | not recorded | Tie each claim to verifiable artifacts. Gap reason: runtime settings unavailable. |
 | T10 documentation | not recorded | not recorded | Mechanical links and editorial pass. Gap reason: runtime settings unavailable. |
 | T11 gate | not recorded | not recorded | Confirm mandatory failures propagate. Gap reason: runtime settings unavailable. |
+
+## December 6 judge-path review
+
+Codex inspected unauthenticated GitHub and Pages responses, checked Actions step outcomes, repaired the typed dashboard regression and retained unit evidence after a typing failure. It regenerated both synthetic reports in a fresh SQLite database, verified the app in headless Edge and captured the walkthrough from the rendered pages. Model and reasoning effort settings are not recorded. [Linux quality run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47658027484) · [Demo storyboard](../docs/DEMO_SCRIPT.md)

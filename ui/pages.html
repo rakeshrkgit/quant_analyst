@@ -10,11 +10,15 @@
   h1{font-size:clamp(30px,5.5vw,62px);max-width:760px;margin-bottom:12px}
   .intro p{max-width:620px}
   .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-  .sample{padding:20px}
+  .sample{padding:clamp(12px,3vw,24px);margin-bottom:16px}
   .sample h2{margin-bottom:8px}
   .sample table{width:100%;border-collapse:collapse;margin-top:14px}
   .sample th,.sample td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
   .notice{margin-top:12px;color:var(--caution)}
+  .evidence td,.evidence th{overflow-wrap:anywhere}
+  .review li+li{margin-top:8px}
+  .review video{display:block;width:min(100%,800px);height:auto;aspect-ratio:16/9;margin-top:12px;border-radius:8px;background:var(--bg)}
+  @media(max-width:480px){.sample th,.sample td{padding:6px 4px}}
 </style>
 </head>
 <body>
@@ -26,17 +30,17 @@
 </header>
 <main class="shell-content">
   <section class="surface intro" aria-labelledby="title">
-    <h1 id="title">Explore a quantitative strategy report</h1>
-    <p>See how the Research Desk evaluates a daily strategy against benchmarks, held-out data, and risk checks.</p>
+    <h1 id="title">Does the strategy hold up after testing?</h1>
+    <p>Compare two daily strategies on development trades, seeded benchmarks, and a protected chronological holdout. Both examples use synthetic prices.</p>
     <div class="links">
-      <a class="button" href="sample/report.html">Open interactive sample report</a>
-      <a class="button" href="https://github.com/rakeshrkgit/quant_analyst#readme">Set up the Research Desk</a>
+      <a class="button primary" href="#sample-title">Compare the results</a>
+      <a class="button" href="https://codeload.github.com/rakeshrkgit/quant_analyst/zip/refs/heads/codex/main-build">Download source ZIP</a>
     </div>
   </section>
   <section class="surface sample" aria-labelledby="sample-title">
-    <h2 id="sample-title">Looks great vs. survives scrutiny</h2>
-    <p>The engineered case wins its development benchmark despite sparse trades. The EMA comparison shows how a larger sample can still yield a negative holdout. Both use synthetic data.</p>
-    <table>
+    <h2 id="sample-title">Development results and protected holdout</h2>
+    <p>The engineered case beats its development benchmark on 18 trades and has zero holdout trades. The EMA case reaches the holdout with 24 trades and a negative return.</p>
+    <table class="evidence">
       <thead><tr><th scope="col">Evidence</th><th scope="col">Engineered overfit</th><th scope="col">EMA 9 and 25</th></tr></thead>
       <tbody>
         <tr><th scope="row">Development trades</th><td>18</td><td>52</td></tr>
@@ -47,9 +51,20 @@
         <tr><th scope="row">Reports</th><td><a href="overfit/report.html">HTML</a> · <a href="overfit/report.md">Markdown</a> · <a href="overfit/report.pdf">PDF</a></td><td><a href="sample/report.html">HTML</a> · <a href="sample/report.md">Markdown</a> · <a href="sample/report.pdf">PDF</a></td></tr>
       </tbody>
     </table>
-    <p class="notice">Live strategy runs and NSE tools require the FastAPI app.</p>
+    <p class="notice">Synthetic examples illustrate the validation workflow. Research output only. Not investment advice.</p>
+  </section>
+  <section class="surface sample review" aria-labelledby="review-title">
+    <h2 id="review-title">Two-minute review</h2>
+    <video controls playsinline preload="none" width="1280" height="720" aria-label="Captioned walkthrough">
+      <source src="competition-demo.webm" type="video/webm">
+    </video>
+    <p><a href="competition-demo.webm">Open the captioned walkthrough directly</a></p>
+    <ol>
+      <li>Open the engineered report and find <strong>Benchmark Comparison</strong> and <strong>Out-of-Sample Results</strong>. Check the development win against the zero-trade holdout. <a href="overfit/report.html">Engineered report</a></li>
+      <li>Open the EMA report and compare its CAGR interval under <strong>Performance Metrics</strong> with the final holdout. The development interval spans losses and gains. <a href="sample/report.html">EMA report</a></li>
+      <li>Review the holdout rules, build decisions, and test evidence. The release guide includes an offline run with Docker. <a href="https://github.com/rakeshrkgit/quant_analyst/blob/codex/main-build/evidence_pack/final_submission.md">Evidence pack</a> · <a href="https://github.com/rakeshrkgit/quant_analyst/blob/codex/main-build/docs/RELEASE_STEPS.md">Release guide</a> · <a href="https://github.com/rakeshrkgit/quant_analyst/actions/workflows/ci.yml">Quality checks</a></li>
+    </ol>
   </section>
 </main>
-<footer class="site-footer">Research output only. Not investment advice. NSE and Yahoo Finance data are for informational, noncommercial research where authorized.</footer>
 </body>
 </html>

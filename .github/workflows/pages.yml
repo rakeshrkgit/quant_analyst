@@ -28,16 +28,22 @@ jobs:
           mkdir -p _site/sample _site/overfit
           cp ui/pages.html _site/index.html
           cp ui/assets/shell.css _site/shell.css
+          cp evidence_pack/competition-demo.webm _site/competition-demo.webm
           QUANT_RESEARCH_DB="$RUNNER_TEMP/pages.sqlite3" python demo.py --offline --idea "EMA9 > EMA25" \
             --cache "$RUNNER_TEMP/empty-market-cache" --output "$RUNNER_TEMP/pages-reports"
           QUANT_RESEARCH_DB="$RUNNER_TEMP/pages.sqlite3" python demo.py --offline --bad \
             --cache "$RUNNER_TEMP/empty-market-cache" --output "$RUNNER_TEMP/pages-reports"
           cp "$RUNNER_TEMP/pages-reports/run-1/"report.* _site/sample/
           cp "$RUNNER_TEMP/pages-reports/demo-bad/run-1/"report.* _site/overfit/
-          grep -F '15/100' _site/sample/report.md
-          grep -F '100/100' _site/overfit/report.md
+          grep -F 'Benchmark verdict — Inconclusive. Overfit risk — 15/100.' _site/sample/report.md
+          grep -F 'Benchmark verdict — Outperforms. Overfit risk — 100/100.' _site/overfit/report.md
+          grep -F 'Research grade — Further validation warranted.' _site/sample/report.md
+          grep -F 'Research grade — insufficient evidence.' _site/overfit/report.md
+          grep -F '| Trade count | 52 |' _site/sample/report.md
+          grep -F '| Trade count | 18 |' _site/overfit/report.md
           grep -F '24 trades.' _site/sample/report.md
           grep -F '0 trades.' _site/overfit/report.md
+          grep -F 'CAGR: -20.59%.' _site/sample/report.md
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:

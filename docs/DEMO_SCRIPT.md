@@ -6,11 +6,9 @@ title: Two minute submission demo
 
 | Time | Screen and action | Narration |
 |---|---|---|
-| 0:00–0:15 | Open `https://rakeshrkgit.github.io/quant_analyst/` and scroll to the comparison. | “A convincing backtest can come from too few trades or repeated tuning. This project makes those failure modes visible.” |
-| 0:15–0:40 | Open the engineered overfit HTML. Show the benchmark, trade count, score and Out-of-Sample Results. | “This fixture outperforms its development benchmark, but has just 18 development trades. It scores 100 for overfit risk and produces zero holdout trades.” |
-| 0:40–1:05 | Return to the comparison. Open the EMA HTML and show its holdout. | “The EMA run has more observations and a lower score. Its negative holdout return still leaves further validation warranted.” |
-| 1:05–1:30 | Open `https://quant-analyst-eeym.onrender.com/` after confirming synthetic mode at `/healthz`. Show Research and the two rule tabs, run the default strategy, and show report downloads in a pre-opened tab. | “The deterministic engine turns rules into daily simulations with disclosed costs, benchmarks and a protected final partition.” |
-| 1:30–1:50 | Show the repository evidence pack and the latest Linux Actions run. | “Codex helped finish the build under the contributor rules. These are the stage artifacts, corrections and reproducibility checks. Historical model settings are marked where unavailable.” |
-| 1:50–2:00 | Return to the Pages comparison and show the synthetic disclosure. | “These examples are synthetic. Research output only. Not investment advice.” |
+| 0:00–0:15 | Open the published comparison. | Both examples use synthetic prices. The engineered case beats its development benchmark on 18 trades. The EMA 9/25 case has more trades and an inconclusive benchmark. |
+| 0:15–0:30 | Open the engineered case and review Benchmark Comparison and Out-of-Sample Results. | The benchmark uses 1,000 matched random schedules. The final holdout has zero trades and the evidence grade is insufficient. |
+| 0:30–0:46 | Open the EMA 9/25 case and review Performance Metrics and Out-of-Sample Results. | The 95% development CAGR interval ranges from −14.60% to +22.38%. The final holdout has 24 trades and −20.59% CAGR. |
+| 0:46–1:02 | Open Strategy Builder, select the RSI example, run research and inspect the downloadable report formats. | The local app runs on an isolated synthetic database. It exports Markdown, interactive HTML, and PDF. |
 
-**BLOCKED-HUMAN.** Record, upload and replace the README video placeholder once Pages and the hosted smoke check succeed.
+The walkthrough uses captured browser screens and on-screen captions. The same review can be followed directly from the two public reports and release guide. [Public walkthrough](https://rakeshrkgit.github.io/quant_analyst/#review-title)
