@@ -1,5 +1,5 @@
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -9,6 +9,72 @@ from research_engine.market_context import build_context
 from scripts import market_context
 
 SESSION = date(2026, 11, 26)
+
+
+def test_nifty_trend_uses_completed_closes() -> None:
+    closes = {
+        str(SESSION - timedelta(days=20 - offset)): 100 + offset for offset in range(21)
+    }
+    closes[str(SESSION)] = 114
+    prices = {
+        "kind": "prices",
+        "provider": "fixture",
+        "session": str(SESSION),
+        "observed_at": "2026-11-26T11:00:00Z",
+        "synthetic": False,
+        "symbol": "NIFTY",
+        "adjustment": "Adjusted",
+        "closes": closes,
+    }
+    report = build_context(
+        parse_import([prices, _options("2026-11-26T11:00:00Z")]),
+        datetime(2026, 11, 26, 12, tzinfo=timezone.utc),
+        include_options=False,
+    )
+    assert "options" not in report and "requested_expiry" not in report
+    assert [item["kind"] for item in report["inputs"]] == ["prices"]
+    data = report["nifty"]["data"]
+    assert data["five_session_return"] == pytest.approx(114 / 115 - 1)
+    assert data["twenty_session_return"] == pytest.approx(0.14)
+    assert data["drawdown_from_20_session_high"] == pytest.approx(114 / 119 - 1)
+
+
+def test_exchange_advance_share_uses_latest_visible_revision() -> None:
+    record = {
+        "kind": "exchange_breadth",
+        "provider": "fixture",
+        "session": str(SESSION),
+        "synthetic": False,
+        "unchanged": 10,
+        "total_stocks": 100,
+    }
+    observations = parse_import(
+        [
+            {
+                **record,
+                "observed_at": "2026-11-26T11:00:00Z",
+                "advances": 40,
+                "declines": 50,
+            },
+            {
+                **record,
+                "observed_at": "2026-11-26T10:00:00Z",
+                "advances": 20,
+                "declines": 70,
+            },
+            {
+                **record,
+                "observed_at": "2026-11-26T13:00:00Z",
+                "advances": 70,
+                "declines": 20,
+            },
+        ]
+    )
+    data = build_context(observations, datetime(2026, 11, 26, 12, tzinfo=timezone.utc))[
+        "exchange_breadth"
+    ]["data"]
+    assert data["advance_share"] == pytest.approx(0.4)
+    assert data["history"] == [{"session": str(SESSION), "advance_share": 0.4}]
 
 
 def _options(

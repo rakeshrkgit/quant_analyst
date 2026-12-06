@@ -100,11 +100,18 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
         as_of: datetime | None = None,
         expiry: date | None = None,
         synthetic: bool = False,
+        include_options: bool = True,
     ) -> dict[str, Any]:
         cutoff = as_of if as_of is not None else datetime.now(timezone.utc)
         try:
             inputs = ContextStore(storage).as_of(cutoff, synthetic=synthetic)
-            return build_context(inputs, cutoff, expiry, synthetic=synthetic)
+            return build_context(
+                inputs,
+                cutoff,
+                expiry,
+                synthetic=synthetic,
+                include_options=include_options,
+            )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 

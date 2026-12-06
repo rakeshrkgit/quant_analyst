@@ -137,7 +137,7 @@ Use the identifier returned by `note` when recording an outcome. Omit the brief'
 
 ### NIFTY Market Context Monitor
 
-The monitor shares the desk's SQLite journal. On Windows, run `powershell -NoProfile -File .\scripts\start_market_context.ps1` from the repository and open `/market-context` on the local FastAPI server. The launcher uses the verified local archive when present and honors an explicit `QUANT_RESEARCH_DB`. Select an as-of timestamp and expiry to inspect diagnostics and record a hypothesis for review.
+The monitor shares the desk's SQLite journal. On Windows, run `powershell -NoProfile -File .\scripts\start_market_context.ps1` from the repository and open `/market-context` on the local FastAPI server. The launcher uses the verified local archive when present and honors an explicit `QUANT_RESEARCH_DB`. Select an as-of timestamp to review adjusted NIFTY returns and drawdown, exchange and tracked-universe participation, and sector rotation. The chart window controls how much archived history appears. Use the journal to record a hypothesis for review.
 
 ```powershell
 $env:QUANT_RESEARCH_DB = "reports_output/market-context/archive.sqlite3"
@@ -161,13 +161,13 @@ with the same database. The NSE section requires an exact session match and an o
 
 Open **NSE Data Explorer** from the monitor or visit `/market-context/nse` on the local FastAPI server to query Bhavcopy and cash-market tools. The explorer uses the live tool schemas to build forms for historical prices, stock and index comparisons, valuations, corporate actions, market movers, breadth, quotes, and instrument lists. It shows provider dates and a separate retrieval timestamp, renders comparable dated close series when available, and lets you download the original result as JSON. Queries run on demand and stay separate from archived as-of briefs. The provider's cache administration functions are outside the research interface.
 
-To load a nearest-expiry NIFTY option chain, select the expiry on the [NSE Option Chain page](https://www.nseindia.in/option-chain) and use its CSV download. Keep the displayed timestamp and underlying value. Import the file into the same database as the monitor.
+For an offline options brief, use an authorized CSV from the NSE Option Chain page. Keep the displayed timestamp and underlying value. [NSE Option Chain](https://www.nseindia.in/option-chain)
 
 ```powershell
 & $python -m scripts.market_context --database reports_output/market-context/archive.sqlite3 import-option-csv option-chain.csv --expiry YYYY-MM-DD --observed-at "YYYY-MM-DDTHH:MM:SS+05:30" --spot UNDERLYING_VALUE
 ```
 
-Use the actual expiry, snapshot time, and NIFTY spot from the download. The export is treated as one NIFTY expiry. Rows missing open interest on either side are omitted, and unavailable IV and premiums stay blank. Load the monitor with an as-of time at or after the snapshot time.
+Use the actual expiry, snapshot time, and NIFTY spot from the download. The export is treated as one NIFTY expiry. Rows missing open interest on either side are omitted, and unavailable IV and premiums stay blank. Generate the CLI brief with an as-of time at or after the snapshot time.
 
 Import a JSON array following the [working fixture](examples/market_context.json). Supply data you are authorized to store and use.
 

@@ -331,7 +331,7 @@ def _breadth_alerts(
 
 def _alerts(report: dict[str, Any]) -> list[dict[str, Any]]:
     return [
-        *_options_alerts(report["options"]),
+        *(_options_alerts(report["options"]) if "options" in report else []),
         *_flow_alerts(report["flows"]["data"]),
         *_breadth_alerts(report["breadth"], report["nifty"]),
     ]
@@ -351,6 +351,17 @@ def _nifty_panel(index: Prices | None, day: date) -> dict[str, Any]:
         {
             "close": index.closes[dates[-1]],
             "daily_return": _return(index, dates[-2], dates[-1]),
+            "five_session_return": _return(index, dates[-6], dates[-1])
+            if len(dates) >= 6
+            else None,
+            "twenty_session_return": _return(index, dates[-21], dates[-1])
+            if len(dates) >= 21
+            else None,
+            "drawdown_from_20_session_high": index.closes[dates[-1]]
+            / max(index.closes[d] for d in dates[-20:])
+            - 1
+            if len(dates) >= 20
+            else None,
             "history": [{"session": str(d), "close": index.closes[d]} for d in dates],
             "adjustment": index.adjustment,
         }
@@ -361,17 +372,25 @@ def _nifty_panel(index: Prices | None, day: date) -> dict[str, Any]:
 
 
 def _exchange_panel(items: list[Observation], day: date) -> dict[str, Any]:
-    exchange = max(
-        (item for item in items if isinstance(item, ExchangeBreadth)),
-        key=lambda item: (item.session, utc_key(item.observed_at)),
-        default=None,
-    )
+    sessions: dict[date, ExchangeBreadth] = {}
+    for item in sorted(items, key=lambda item: utc_key(item.observed_at)):
+        if isinstance(item, ExchangeBreadth):
+            sessions[item.session] = item
+    exchange = sessions[max(sessions)] if sessions else None
     exchange_data = (
         {
             "advances": exchange.advances,
             "declines": exchange.declines,
             "unchanged": exchange.unchanged,
             "total_stocks": exchange.total_stocks,
+            "advance_share": exchange.advances / exchange.total_stocks,
+            "history": [
+                {
+                    "session": str(session),
+                    "advance_share": item.advances / item.total_stocks,
+                }
+                for session, item in sorted(sessions.items())
+            ],
             "ratio": exchange.advances / exchange.declines
             if exchange.declines
             else None,
@@ -382,12 +401,24 @@ def _exchange_panel(items: list[Observation], day: date) -> dict[str, Any]:
     return panel(exchange_data, exchange, day)
 
 
+def _options_context(
+    items: list[Observation], expiry: date | None, day: date
+) -> dict[str, Any]:
+    return {
+        "requested_expiry": str(expiry) if expiry else None,
+        "options": options_panel(
+            [item for item in items if isinstance(item, Options)], expiry, day
+        ),
+    }
+
+
 def build_context(
     observations: list[Observation],
     cutoff: datetime,
     expiry: date | None = None,
     *,
     synthetic: bool = False,
+    include_options: bool = True,
 ) -> dict[str, Any]:
     """Build a replayable brief from available observations with no future leakage."""
     as_of = utc_key(cutoff)
@@ -395,17 +426,15 @@ def build_context(
     items = [
         item
         for item in observations
-        if utc_key(item.observed_at) <= as_of and item.synthetic == synthetic
+        if utc_key(item.observed_at) <= as_of
+        and item.synthetic == synthetic
+        and (include_options or not isinstance(item, Options))
     ]
     prices = _latest_prices(items)
     report = {
         "as_of": as_of,
         "synthetic": synthetic,
-        "requested_expiry": str(expiry) if expiry else None,
         "nifty": _nifty_panel(prices.get("NIFTY"), day),
-        "options": options_panel(
-            [item for item in items if isinstance(item, Options)], expiry, day
-        ),
         "flows": _flows([item for item in items if isinstance(item, Flows)], day),
         "breadth": _breadth(
             [item for item in items if isinstance(item, Breadth)], prices, day
@@ -414,5 +443,7 @@ def build_context(
         "rotation": _rotation(prices, day),
         "inputs": [item.model_dump(mode="json") for item in items],
     }
+    if include_options:
+        report.update(_options_context(items, expiry, day))
     report["alerts"] = _alerts(report)
     return report

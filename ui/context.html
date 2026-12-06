@@ -19,15 +19,15 @@
   <div id="dashboard">
   <form id="filters">
     <label>As of (ISO date-time with offset)<input id="as-of" size="28" required></label>
-    <label>Option expiry<select id="expiry"><option value="">Nearest active</option></select></label>
     <label>Chart history<select id="window"><option value="7">1 week</option><option value="30" selected>1 month</option><option value="90">3 months</option></select></label>
     <label class="checkbox-field">Use synthetic observations<input type="checkbox" id="synthetic"></label>
     <button>Load brief</button>
   </form>
   <p id="status" role="status"></p><p id="banner" hidden>SYNTHETIC DATA - results are not evidence of real-market performance.</p>
   <section><h2>Research alerts</h2><ul id="alerts"></ul></section>
-  <section><h2>Historical observations</h2><p id="chart-status" role="status" hidden></p><div id="chart"></div></section>
   <div id="panels"></div>
+  <section><h2>NIFTY and market participation history</h2><p id="chart-status" role="status" hidden></p><div id="chart"></div></section>
+  <div id="rotation"></div>
   <form id="journal">
     <h2>Record a research hypothesis</h2>
     <label>Session<input name="session" type="date" required></label>
@@ -71,26 +71,19 @@
     append(target, "small", result.status + (s ? " · " + s.provider + " · " + s.session + " · " + s.observed_at : ""));
     return target;
   }
-  function renderOptions(result) {
-    const p = panel("Options positioning and volatility", result), d = result.data;
-    if (!d.expiry) return;
+  function renderNifty(parent) {
+    const p = panel("NIFTY 50 trend", brief.nifty, parent), n = brief.nifty.data;
+    if (!n) return;
     table(p, ["Measure", "Value"], [
-      ["Expiry", d.expiry], ["OI put/call ratio", d.pcr],
-      ["PCR change, 1 comparable observation", d.pcr_1], ["PCR change, 5 comparable observations", d.pcr_5],
-      ["PCR history percentile", d.pcr_percentile], ["ATM IV (%)", d.iv.atm_pct], ["Put–call ATM skew (pp)", d.skew_pp],
-      ["Max pain strike(s)", d.max_pain],
-      ["Near-spot OI share", d.near_spot_oi_fraction == null ? null : percent(d.near_spot_oi_fraction)],
-      ["Near-spot OI change", d.near_spot_oi_change == null ? null : percent(d.near_spot_oi_change)],
-      ["Largest call OI strike(s)", d.max_call_oi_strikes], ["Largest put OI strike(s)", d.max_put_oi_strikes]
-    ].filter(([, value]) => value != null && (!Array.isArray(value) || value.length)));
-    append(p, "p", "IV basis: " + d.iv_basis + ". OI and max pain are descriptive proxies.");
-    const term = d.term.filter(r => r.atm_pct != null || r.skew_pp != null);
-    if (term.length > 1) {
-      table(p, ["Expiry", "ATM IV (%)", "Skew (pp)"], term.map(r => [r.expiry,r.atm_pct ?? "—",r.skew_pp ?? "—"]));
-    }
+      ["Adjusted close", display(n.close)], ["Session return", percent(n.daily_return)],
+      ["5-session return", percent(n.five_session_return)],
+      ["20-session return", percent(n.twenty_session_return)],
+      ["20-session drawdown", percent(n.drawdown_from_20_session_high)]
+    ]);
+    append(p, "small", "Drawdown is measured from the highest adjusted close in the last 20 sessions.");
   }
   function render() {
-    el("panels").replaceChildren(); el("alerts").replaceChildren();
+    el("panels").replaceChildren(); el("alerts").replaceChildren(); el("rotation").replaceChildren();
     el("banner").hidden = !brief.synthetic;
     if (!brief.alerts.length) append(el("alerts"), "li", "No alert met its evidence threshold.");
     brief.alerts.forEach(a => append(el("alerts"), "li",
@@ -98,16 +91,17 @@
       a.provider + " · " + a.session + " · " + a.observed_at));
     const summaries = append(el("panels"), "div", "");
     summaries.className = "context-summaries";
-    const p = panel("NIFTY 50", brief.nifty, summaries), n = brief.nifty.data;
-    if (n) append(p, "p", display(n.close) + " · Session " + percent(n.daily_return) + " · " + n.adjustment);
-    const b = panel("Market breadth", brief.breadth, summaries), d = brief.breadth.data;
+    renderNifty(summaries);
+    const b = panel("Tracked-universe breadth", brief.breadth, summaries), d = brief.breadth.data;
     if (d) append(b, "p", d.universe + " · " + d.up + " up / " + d.down + " down / " + d.unchanged +
-      " unchanged · coverage " + d.covered + "/" + d.members + " · advance/decline ratio " + display(d.ratio));
+      " unchanged · coverage " + d.covered + "/" + d.members + " · advance share " + percent(d.advance_share));
     const x = panel("NSE exchange-wide breadth", brief.exchange_breadth, summaries), e = brief.exchange_breadth.data;
-    if (e) append(x, "p", e.advances + " up / " + e.declines + " down / " + e.unchanged +
-      " unchanged · " + e.total_stocks + " stocks · advance/decline ratio " + display(e.ratio));
-    renderOptions(brief.options);
-    const r = panel("Sector rotation vs NIFTY", brief.rotation);
+    if (e) table(x, ["Measure", "Value"], [
+      ["NSE advance share", percent(e.advance_share)], ["Advance/decline ratio", e.ratio],
+      ["Advances", e.advances], ["Declines", e.declines], ["Unchanged", e.unchanged],
+      ["Stocks reported", e.total_stocks]
+    ]);
+    const r = panel("Sector rotation vs NIFTY", brief.rotation, el("rotation"));
     if (brief.rotation.source) table(r, ["Sector", "Five sessions (rank)", "Completed week (rank)", "Status"],
       brief.rotation.data.sectors.map(s => [s.sector,[percent(s.five_sessions),display(s.five_sessions_rank)],
         [percent(s.completed_week),display(s.completed_week_rank)],s.status]));
@@ -118,8 +112,8 @@
     const cutoff = new Date(Date.parse(brief.as_of) - Number(el("window").value)*86400000).toISOString().slice(0, 10);
     const traces = [
       ["NIFTY close", brief.nifty.data?.history, "close", "y"],
-      ["Options PCR", brief.options.data.pcr_history, "pcr", "y2"],
-      ["Breadth advance share", brief.breadth.data?.history, "advance_share", "y2"]
+      ["NSE advance share", brief.exchange_breadth.data?.history, "advance_share", "y2"],
+      [brief.breadth.data?.universe + " advance share", brief.breadth.data?.history, "advance_share", "y2"]
     ].flatMap(([name, values, key, yaxis]) => {
       const rows = (values || []).filter(x => x.session >= cutoff && x[key] != null);
       return rows.length ? [{name, x:rows.map(r=>r.session), y:rows.map(r=>r[key]), yaxis, mode:"lines+markers"}] : [];
@@ -139,15 +133,16 @@
     Plotly.react(target, traces, {height:240, paper_bgcolor:surface, plot_bgcolor:surface,
       font:{color:style.getPropertyValue("--ink")}, margin:{l:58,r:52,t:12,b:60},
       legend:{orientation:"h",y:-.24},
-      yaxis:{title:{text:"NIFTY close"}}, yaxis2:{overlaying:"y",side:"right",title:{text:"PCR / advance share"}}},
+      yaxis:{title:{text:"NIFTY close"}},
+      yaxis2:{overlaying:"y",side:"right",title:{text:"Advance share"},range:[0,1],tickformat:".0%"}},
       {responsive:true,displaylogo:false});
   }
   async function load(event) {
     event?.preventDefault();
     const request = ++briefRequest;
-    const expiry = el("expiry").value;
-    const query = new URLSearchParams({as_of:el("as-of").value, synthetic:el("synthetic").checked});
-    if (expiry) query.set("expiry", expiry);
+    const query = new URLSearchParams({
+      as_of:el("as-of").value, synthetic:el("synthetic").checked, include_options:false
+    });
     el("status").textContent = "Loading observations…";
     try {
       const response = await fetch("/api/market-context?" + query);
@@ -157,11 +152,6 @@
       const next = await response.json();
       if (request !== briefRequest) return;
       brief = next;
-      el("expiry").replaceChildren(new Option("Nearest active", ""));
-      const expiries = new Set(brief.options.data.expiries);
-      if (expiry) expiries.add(expiry);
-      for (const value of [...expiries].sort()) el("expiry").add(new Option(value,value));
-      el("expiry").value = expiry;
       el("status").textContent = "As of " + brief.as_of + (brief.inputs.length
         ? "" : " · No archived observations for this cutoff and data mode.");
       render();
