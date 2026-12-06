@@ -47,6 +47,36 @@ def test_recorded_pulse_and_partial_watchlist(tmp_path: Path) -> None:
     asyncio.run(check())
 
 
+def test_major_indices_accepts_provider_empty_filter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = FIXTURE["get_index_snapshot"]
+    monkeypatch.setattr(
+        "research_engine.nse_data.tool_catalog", lambda server: [snapshot["contract"]]
+    )
+
+    def rpc(method: str, params: dict[str, Any], server: str) -> dict[str, Any]:
+        assert params["arguments"] == {"date": "2026-11-27", "filter": ""}
+        return {"content": [{"type": "text", "text": json.dumps(snapshot["response"])}]}
+
+    monkeypatch.setattr("research_engine.nse_data._rpc", rpc)
+
+    async def check() -> None:
+        client = NSEClient(tmp_path / "indices.sqlite3")
+        pending = pulse.widgets(client, "2026-11-27")
+        for name, request in pending.items():
+            if name != "indices":
+                request.close()
+        widget = await pending["indices"]
+        assert widget.as_of == "2026-11-27"
+        assert {row["Index"].casefold() for row in widget.rows} == {
+            "nifty 50",
+            "nifty next 50",
+        }
+
+    asyncio.run(check())
+
+
 def test_watchlist_retains_delayed_quote_when_bulk_fails(tmp_path: Path) -> None:
     class CashOnly(RecordedClient):
         async def call(

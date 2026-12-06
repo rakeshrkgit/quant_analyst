@@ -152,7 +152,9 @@ def _valid_argument(kind: str | None, value: object) -> bool:
     return kind == "array" and _valid_symbols(value)
 
 
-def _check_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> None:
+def _check_arguments(
+    name: str, schema: dict[str, Any], arguments: dict[str, Any]
+) -> None:
     properties = schema.get("properties", {})
     required = set(schema.get("required", ()))
     if arguments.keys() - properties.keys() or required - arguments.keys():
@@ -161,6 +163,9 @@ def _check_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> None:
         kind = properties[key].get("type")
         if not _valid_argument(kind, value):
             raise ValueError(f"Invalid {kind} argument for {key}")
+        # NSE documents the empty snapshot filter as selecting all indices.
+        if (name, key, value) == ("get_index_snapshot", "filter", ""):
+            continue
         if key in required and isinstance(value, str) and not value.strip():
             raise ValueError(f"Required string argument for {key} must not be blank")
 
@@ -172,7 +177,7 @@ def run_tool(server: Server, name: str, arguments: dict[str, Any]) -> dict[str, 
     tool = next((item for item in tool_catalog(server) if item["name"] == name), None)
     if tool is None:
         raise ValueError("NSE does not currently list this tool")
-    _check_arguments(tool["inputSchema"], arguments)
+    _check_arguments(name, tool["inputSchema"], arguments)
     reply = _rpc("tools/call", {"name": name, "arguments": arguments}, server)
     if reply.get("isError"):
         raise ValueError(
