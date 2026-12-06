@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- UAT corrections — all five reported defects reproduced before the changes and passed after the changes in the Edge and Firefox regression suite. NSE boundary tests cover empty and Unicode-whitespace required strings and retained optional input behavior.
+
 - Structural follow-up — the audit found zero length, cyclomatic and cognitive violations across 914 Python functions in 129 files. The highest scores were 49 physical lines, 9 cyclomatic and 14 estimated cognitive. JavaScript has zero findings under the same limits. The Edge dashboard and Builder regressions passed. At `5652125`, all Linux jobs passed, with zero mypy errors, 290 tests passed, 20 opt-in skips and 90.82% combined coverage. The deterministic offline Markdown report matched the pre-refactor output byte for byte. [Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47650187626)
 
 - First source audit refactor — at `366726c`, all 138 measured source files were below 500 lines. The Python inventory still had 33 function-length, 81 cyclomatic and 68 cognitive findings. Strict Linux mypy passed. Windows Application Control blocks local mypy. [Historical Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47633418753)

@@ -6,6 +6,8 @@ title: Engineering decisions
 
 ## Verification hardening
 
+- Close the five confirmed UAT defects through the existing routes. Preserve optional NSE argument behavior and intentional later journal submissions. Use delayed fixture responses to exercise request ordering and repeated gestures without live providers.
+
 - Continue the Python audit in subsystem batches using the same physical-line and AST measurements. Prioritize oversized functions with distinct stages, and preserve report ordering, transactional boundaries, causal signal inputs, and existing validation errors.
 
 - Preserve classic script execution order and private state while simplifying browser functions. Use a strict lexical block in each script and extract cohesive rendering or event operations. Retest the Builder and dashboards through their normal browser routes.

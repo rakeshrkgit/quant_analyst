@@ -154,15 +154,15 @@ def _valid_argument(kind: str | None, value: object) -> bool:
 
 def _check_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> None:
     properties = schema.get("properties", {})
-    if (
-        arguments.keys() - properties.keys()
-        or set(schema.get("required", ())) - arguments.keys()
-    ):
+    required = set(schema.get("required", ()))
+    if arguments.keys() - properties.keys() or required - arguments.keys():
         raise ValueError("Provide the fields listed for this tool")
     for key, value in arguments.items():
         kind = properties[key].get("type")
         if not _valid_argument(kind, value):
             raise ValueError(f"Invalid {kind} argument for {key}")
+        if key in required and isinstance(value, str) and not value.strip():
+            raise ValueError(f"Required string argument for {key} must not be blank")
 
 
 def run_tool(server: Server, name: str, arguments: dict[str, Any]) -> dict[str, Any]:

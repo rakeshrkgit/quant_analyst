@@ -4,6 +4,12 @@ title: Research analyst tasks
 ---
 # Tasks
 
+- [x] When brief responses arrive out of order, Market Context shall display the latest submitted cutoff.
+- [x] While a hypothesis submission is pending, the journal shall prevent a repeated gesture from creating another entry.
+- [x] When the Watchlist is sorted, the active column header shall expose its current sort direction.
+- [x] When a required NSE string field is blank after trimming, the Explorer and its API shall reject the request before calling the provider.
+- [x] When Market Context moves between empty and populated history, the chart and empty-state message shall be mutually exclusive.
+
 - [x] When the source quality audit runs, it shall enumerate file, function-length, cyclomatic and cognitive complexity violations against the requested limits. The first refactor shall bring every measured source file below 500 physical lines.
 - [x] When the JavaScript source audit runs, every function shall have fewer than 50 physical lines, cyclomatic complexity below 10, and cognitive complexity below 15. The three metrics have zero findings. Keep the dashboard and Builder browser regressions passing.
 - [x] When the Python source audit runs, every function shall have fewer than 50 physical lines, cyclomatic complexity below 10, and cognitive complexity below 15. The audit found zero violations across 914 functions. Exact-code Linux verification passed with 90.82% combined coverage. [Verification run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47650187626)

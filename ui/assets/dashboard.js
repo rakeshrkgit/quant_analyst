@@ -106,7 +106,7 @@
 
   function drawTable(parent, rows, sortable) {
     const keys=[...new Set(rows.flatMap(Object.keys))];
-    let sort="", direction=1;
+    let sort="", direction=1, sortedHeader;
     const wrap=add(parent,"div",null,"dash-table-wrap"), table=add(wrap,"table",null,"dash-table");
     wrap.tabIndex=0; wrap.setAttribute("role","region"); wrap.setAttribute("aria-label","NSE data table");
     const head=table.createTHead().insertRow(), body=table.createTBody();
@@ -130,7 +130,14 @@
     for(const key of keys) {
       const th=add(head,"th");th.scope="col";
       const label=key.replaceAll("_"," ").replace(/^./, letter=>letter.toUpperCase());
-      if(sortable) action(th,label,()=>{direction=sort===key?-direction:1;sort=key;redraw();});
+      if(sortable) action(th,label,()=>{
+        direction=sort===key?-direction:1;
+        sort=key;
+        sortedHeader?.removeAttribute("aria-sort");
+        th.setAttribute("aria-sort",direction===1?"ascending":"descending");
+        sortedHeader=th;
+        redraw();
+      });
       else th.textContent=label;
     }
     if(filter)filter.oninput=redraw;

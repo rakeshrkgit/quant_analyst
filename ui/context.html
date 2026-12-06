@@ -26,7 +26,7 @@
   </form>
   <p id="status" role="status"></p><p id="banner" hidden>SYNTHETIC DATA - results are not evidence of real-market performance.</p>
   <section><h2>Research alerts</h2><ul id="alerts"></ul></section>
-  <section><h2>Historical observations</h2><div id="chart"></div></section>
+  <section><h2>Historical observations</h2><p id="chart-status" role="status" hidden></p><div id="chart"></div></section>
   <div id="panels"></div>
   <form id="journal">
     <h2>Record a research hypothesis</h2>
@@ -53,6 +53,7 @@
   const display = value => value == null ? "Unavailable" : Array.isArray(value) ? value.join(", ") || "Unavailable"
     : typeof value === "number" ? Number(value.toFixed(4)).toString() : value;
   let brief;
+  let briefRequest = 0;
   function append(parent, tag, value) {
     const node = document.createElement(tag); node.textContent = value; parent.append(node); return node;
   }
@@ -124,10 +125,15 @@
       return rows.length ? [{name, x:rows.map(r=>r.session), y:rows.map(r=>r[key]), yaxis, mode:"lines+markers"}] : [];
     });
     const target = el("chart");
+    const status = el("chart-status");
     if (!traces.length || !window.Plotly) {
       if (window.Plotly) Plotly.purge(target);
-      target.textContent = traces.length ? "Chart library unavailable." : "No observations in this window."; return;
+      status.textContent = traces.length ? "Chart library unavailable." : "No observations in this window.";
+      status.hidden = false;
+      return;
     }
+    status.hidden = true;
+    status.textContent = "";
     const style = getComputedStyle(document.documentElement);
     const surface = style.getPropertyValue("--surface");
     Plotly.react(target, traces, {height:240, paper_bgcolor:surface, plot_bgcolor:surface,
@@ -138,6 +144,7 @@
   }
   async function load(event) {
     event?.preventDefault();
+    const request = ++briefRequest;
     const expiry = el("expiry").value;
     const query = new URLSearchParams({as_of:el("as-of").value, synthetic:el("synthetic").checked});
     if (expiry) query.set("expiry", expiry);
@@ -147,7 +154,9 @@
       if (!response.ok) throw new Error(response.status === 422
         ? "Use an ISO as-of timestamp with a timezone offset."
         : "The market context endpoint returned HTTP " + response.status + ".");
-      brief = await response.json();
+      const next = await response.json();
+      if (request !== briefRequest) return;
+      brief = next;
       el("expiry").replaceChildren(new Option("Nearest active", ""));
       const expiries = new Set(brief.options.data.expiries);
       if (expiry) expiries.add(expiry);
@@ -157,6 +166,7 @@
         ? "" : " · No archived observations for this cutoff and data mode.");
       render();
     } catch (error) {
+      if (request !== briefRequest) return;
       el("status").textContent = error instanceof TypeError
         ? "Could not reach the local server. Start it and reload this page." : error.message;
     }
@@ -165,16 +175,28 @@
   el("filters").addEventListener("submit", load);
   el("window").addEventListener("change", chart);
   new MutationObserver(chart).observe(document.documentElement, {attributeFilter:["data-theme"]});
-  el("journal").addEventListener("submit", async event => {
+  const journal = el("journal");
+  const record = journal.querySelector("button");
+  record.addEventListener("click", event => {
+    if (event.detail > 1) event.preventDefault();
+  });
+  journal.addEventListener("submit", async event => {
     event.preventDefault();
+    if (record.disabled) return;
+    record.disabled = true;
     const result = el("journal-status");
+    result.textContent = "Recording hypothesis…";
     try {
       const response = await fetch("/api/market-context/hypotheses", {method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the hypothesis fields.");
       result.textContent = "Recorded hypothesis #" + data.id + " for review " + data.due;
-    } catch (error) { result.textContent = error.message; }
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      record.disabled = false;
+    }
   });
   const script = document.createElement("script");
   script.src = "/market-context/plotly.js";

@@ -124,6 +124,9 @@ def test_explorer_runs_only_documented_allowlisted_market_tools(
 
 _ARGUMENT_CASES = [
     ({}, None),
+    ({"symbol": ""}, "Required string argument for symbol"),
+    ({"symbol": " \t\u2003 "}, "Required string argument for symbol"),
+    ({"optional": " "}, None),
     ({"days": True}, "Invalid integer argument for days"),
     ({"days": -1}, "Invalid integer argument for days"),
     ({"days": 501}, "Invalid integer argument for days"),
@@ -159,7 +162,9 @@ def test_explorer_enforces_type_and_size_bounds_before_rpc(
                 "symbol": {"type": "string"},
                 "symbols": {"type": "array"},
                 "days": {"type": "integer"},
+                "optional": {"type": "string"},
             },
+            "required": ["symbol"],
         },
     }
     monkeypatch.setattr(nse_data, "tool_catalog", lambda server: (schema,))

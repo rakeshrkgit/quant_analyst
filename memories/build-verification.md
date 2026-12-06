@@ -39,3 +39,5 @@ Distinguish the branch-enabled total from branch-only coverage. Measure the fina
 Run a structural audit across the working tree, including new source modules, before staging. Preserve the order of indicator registration, route registration, and managed fill phases when splitting files. Use the existing offline regression suite to verify those contracts together.
 
 When extracting an execution phase, keep entry, marked equity, and settlement in session order. Preserve the original relationship between a pending signal and the next open. Check the catalog stop-first fixture and the protected holdout tests before accepting a structural refactor.
+
+Control response order with browser route interception when testing asynchronous forms. Verify failed submissions restore the control, and verify keyboard sort state on the active table header when the user changes columns.

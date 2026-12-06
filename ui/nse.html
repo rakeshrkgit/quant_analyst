@@ -63,6 +63,11 @@
       const input = add(label, "input");
       input.name = key; input.dataset.kind = schema.type;
       input.type = schema.type === "integer" ? "number" : "text";
+      if (schema.type === "string" && tool.inputSchema.required?.includes(key)) {
+        input.required = true;
+        input.pattern = ".*\\S.*";
+        input.title = "Enter at least one non-whitespace character.";
+      }
       input.maxLength = 250;
       input.value = defaults[key] ?? "";
       if (key === "indexName" && tool.name === "nse_get_market_movers") input.value = "NIFTY";
