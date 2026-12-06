@@ -50,6 +50,39 @@ def _literal_or_slot(operand: Operand, slots: dict[str, int]) -> str:
     return f"values[{slots[operand]}]" if isinstance(operand, str) else repr(operand)
 
 
+def _signal_operands(rule: Comparison) -> tuple[Operand, ...]:
+    operands = (rule.left, rule.right)
+    if rule.operator.startswith("crosses"):
+        return (*operands, _previous(rule.left), _previous(rule.right))
+    return operands
+
+
+def _render_side(
+    side: tuple[tuple[Comparison, ...], ...], slots: dict[str, int]
+) -> str:
+    return " or ".join(
+        "(" + " and ".join(_expression(rule, slots) for rule in rules) + ")"
+        for rules in side
+    )
+
+
+def _operand_names(
+    groups: tuple[tuple[tuple[Comparison, ...], ...], ...],
+) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            {
+                item
+                for side in groups
+                for rules in side
+                for rule in rules
+                for item in _signal_operands(rule)
+                if isinstance(item, str)
+            }
+        )
+    )
+
+
 def _template(strategy: Strategy) -> tuple[str, tuple[str, ...]]:
     outcome = validate(strategy)
     if not outcome.valid:
@@ -60,30 +93,9 @@ def _template(strategy: Strategy) -> tuple[str, tuple[str, ...]]:
         )
         for side in ("entry", "exit")
     )
-    names = tuple(
-        sorted(
-            {
-                item
-                for side in groups
-                for rules in side
-                for rule in rules
-                for item in (
-                    (rule.left, rule.right, _previous(rule.left), _previous(rule.right))
-                    if rule.operator.startswith("crosses")
-                    else (rule.left, rule.right)
-                )
-                if isinstance(item, str)
-            }
-        )
-    )
+    names = _operand_names(groups)
     slots = {name: index for index, name in enumerate(names)}
-    entry, exit_ = (
-        " or ".join(
-            "(" + " and ".join(_expression(rule, slots) for rule in rules) + ")"
-            for rules in side
-        )
-        for side in groups
-    )
+    entry, exit_ = (_render_side(side, slots) for side in groups)
     return f"def compare(values):\n    return ({entry}, {exit_})\n", names
 
 

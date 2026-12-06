@@ -6,6 +6,8 @@ title: Engineering decisions
 
 ## Verification hardening
 
+- Continue the Python audit in subsystem batches using the same physical-line and AST measurements. Prioritize oversized functions with distinct stages, and preserve report ordering, transactional boundaries, causal signal inputs, and existing validation errors.
+
 - Preserve classic script execution order and private state while simplifying browser functions. Use a strict lexical block in each script and extract cohesive rendering or event operations. Retest the Builder and dashboards through their normal browser routes.
 
 - Apply the requested length limits to physical source lines, including function decorators. Audit tracked Python functions, including tests, with the existing cyclomatic metric and report a separately defined Python AST cognitive score. Check tracked Python, JavaScript, CSS and HTML file lengths. Start with file boundaries that already have distinct consumers before changing quantitative control flow.

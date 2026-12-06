@@ -100,6 +100,32 @@ def _natural_condition(part: str) -> str:
     return part
 
 
+def _strategy_type(verb: str, option: str | None) -> StrategyType:
+    kind: StrategyType = "SHORT_EQUITY" if verb == "short" else "LONG_EQUITY"
+    if option:
+        if verb == "short":
+            raise ValueError("Only long options are supported")
+        kind = "OPTIONS_PUT" if option.startswith("put") else "OPTIONS_CALL"
+    return kind
+
+
+def _parse_sides(
+    conditions: str, kind: StrategyType
+) -> tuple[
+    tuple[str, ...], tuple[str, ...], list[tuple[str, ...]], list[tuple[str, ...]]
+]:
+    sides = re.split(r"\s*;?\s*exit when\s*:?\s*", conditions, maxsplit=1)
+    entries, *entry_alternatives = map(_conditions, sides[0].split(" or "))
+    exit_alternatives: list[tuple[str, ...]] = []
+    if len(sides) == 2:
+        exits, *exit_alternatives = map(_conditions, sides[1].split(" or "))
+    elif kind == "OPTIONS_PUT" and EXIT in entries:
+        exits = (ENTRY,)
+    else:
+        raise ValueError("Specify an exit with 'exit when'")
+    return entries, exits, entry_alternatives, exit_alternatives
+
+
 def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
     """Extract asset and direction, then construct DSL from supported idea syntax."""
     text = idea.lower().strip()
@@ -123,20 +149,10 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
         raise ValueError(
             f"The idea names {asset.upper()}, but the scrip field selects {asset_override}"
         )
-    kind: StrategyType = "SHORT_EQUITY" if verb == "short" else "LONG_EQUITY"
-    if option:
-        if verb == "short":
-            raise ValueError("Only long options are supported")
-        kind = "OPTIONS_PUT" if option.startswith("put") else "OPTIONS_CALL"
-    sides = re.split(r"\s*;?\s*exit when\s*:?\s*", conditions, maxsplit=1)
-    entries, *entry_alternatives = map(_conditions, sides[0].split(" or "))
-    exit_alternatives: list[tuple[str, ...]] = []
-    if len(sides) == 2:
-        exits, *exit_alternatives = map(_conditions, sides[1].split(" or "))
-    elif kind == "OPTIONS_PUT" and EXIT in entries:
-        exits = (ENTRY,)
-    else:
-        raise ValueError("Specify an exit with 'exit when'")
+    kind = _strategy_type(verb, option)
+    entries, exits, entry_alternatives, exit_alternatives = _parse_sides(
+        conditions, kind
+    )
     return Strategy(
         asset=asset.upper(),
         strategy_type=kind,
@@ -144,6 +160,21 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
         exit_conditions=exits,
         entry_alternatives=tuple(entry_alternatives),
         exit_alternatives=tuple(exit_alternatives),
+    )
+
+
+def _unknown_operand(text: str, base: str) -> ValueError:
+    choices = [
+        token.format(
+            id=item.id, period=item.parameters[0].default if item.parameters else 1
+        )
+        for item in REGISTRY.values()
+        for token in item.lines.values()
+    ]
+    suggestion = get_close_matches(base, choices, n=1, cutoff=0.65)
+    return ValueError(
+        f"Found unknown operand: {text}"
+        + (f". Did you mean {suggestion[0]}?" if suggestion else "")
     )
 
 
@@ -162,17 +193,21 @@ def _operand(text: str) -> Operand:
         value = float(text)
         if isfinite(value):
             return value
-    choices = [
-        token.format(
-            id=item.id, period=item.parameters[0].default if item.parameters else 1
-        )
-        for item in REGISTRY.values()
-        for token in item.lines.values()
-    ]
-    suggestion = get_close_matches(base, choices, n=1, cutoff=0.65)
-    raise ValueError(
-        f"Found unknown operand: {text}"
-        + (f". Did you mean {suggestion[0]}?" if suggestion else "")
+    raise _unknown_operand(text, base)
+
+
+def _phrase_comparison(name: str, operation: str, count: str) -> Comparison:
+    kind = {
+        "rising for": "rising",
+        "falling for": "falling",
+        "highest in": "high",
+        "lowest in": "low",
+    }[operation]
+    transformed = _operand(f"{name}__{kind}_{count}")
+    return (
+        Comparison(transformed, "==", 1.0)
+        if kind in {"rising", "falling"}
+        else Comparison(_operand(name), "==", transformed)
     )
 
 
@@ -183,19 +218,7 @@ def parse_comparison(condition: str) -> Comparison:
         condition.lower(),
     )
     if phrase:
-        name, operation, count = phrase.groups()
-        kind = {
-            "rising for": "rising",
-            "falling for": "falling",
-            "highest in": "high",
-            "lowest in": "low",
-        }[operation]
-        transformed = _operand(f"{name}__{kind}_{count}")
-        return (
-            Comparison(transformed, "==", 1.0)
-            if kind in {"rising", "falling"}
-            else Comparison(_operand(name), "==", transformed)
-        )
+        return _phrase_comparison(*phrase.groups())
     operators = "|".join(
         re.escape(value) for value in sorted(OPERATORS, key=len, reverse=True)
     )
@@ -258,8 +281,7 @@ def _contradictory(rules: list[Comparison]) -> bool:
     return False
 
 
-def validate(strategy: Strategy) -> Validation:
-    """Reject missing rules, invalid operands and impossible conjunctions."""
+def _validate_settings(strategy: Strategy) -> Validation:
     if strategy.risk is not None and strategy.strategy_type.startswith("OPTIONS_"):
         return Validation(
             False, "Risk management is available for long and short equity strategies"
@@ -273,20 +295,37 @@ def validate(strategy: Strategy) -> Validation:
             False,
             "The regime entry filter is available for long and short equity strategies",
         )
+    return Validation(True)
+
+
+def _validate_branches(
+    groups: tuple[tuple[str, ...], ...], label: str, operands: set[str]
+) -> Validation:
+    for group in groups:
+        outcome = _validate_group(group, label)
+        if not outcome.valid:
+            return outcome
+        for condition in group:
+            rule = parse_comparison(condition)
+            operands.update(
+                item for item in (rule.left, rule.right) if isinstance(item, str)
+            )
+    return Validation(True)
+
+
+def validate(strategy: Strategy) -> Validation:
+    """Reject missing rules, invalid operands and impossible conjunctions."""
+    settings = _validate_settings(strategy)
+    if not settings.valid:
+        return settings
     operands: set[str] = set()
     for label in ("entry", "exit"):
         groups = strategy.branches(label)
         if sum(map(len, groups)) > 48:
             return Validation(False, f"Too many {label} conditions")
-        for group in groups:
-            outcome = _validate_group(group, label)
-            if not outcome.valid:
-                return outcome
-            for condition in group:
-                rule = parse_comparison(condition)
-                operands.update(
-                    item for item in (rule.left, rule.right) if isinstance(item, str)
-                )
+        outcome = _validate_branches(groups, label, operands)
+        if not outcome.valid:
+            return outcome
     if len(operands) > 24:
         return Validation(
             False, "Use at most 24 distinct indicator outputs or transforms"

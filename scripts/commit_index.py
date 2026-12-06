@@ -18,25 +18,43 @@ STAGES = (
 )
 
 
+def _is_ui_path(path: str) -> bool:
+    return path.startswith("ui/") or path == "demo.py"
+
+
+def _is_evidence_audit(subject: str, paths: list[str]) -> bool:
+    return (
+        any(path.startswith("evidence_pack/") for path in paths) and "audit" in subject
+    )
+
+
+def _infer_stage(subject: str, paths: list[str]) -> str:
+    if subject.startswith("fix"):
+        return "Debug"
+    if any(path.startswith(".github/") for path in paths):
+        return "Set Up" if "bootstrap" in subject else "Automate"
+    if _is_evidence_audit(subject, paths):
+        return "Review"
+    if any(map(_is_ui_path, paths)):
+        return "Ship"
+    return _infer_remaining(paths)
+
+
+def _infer_remaining(paths: list[str]) -> str:
+    if paths and all(path.startswith("tests/") for path in paths):
+        return "Test"
+    if paths and all(path.endswith(".md") for path in paths):
+        return "Plan" if "ROADMAP.md" in paths else "Understand"
+    return "Build"
+
+
 def stage(subject: str, paths: list[str]) -> tuple[str, bool]:
     """Honor stage tags and classify older commits using their paths and subjects."""
     tag = re.match(r"^\[([^\]]+)\]", subject)
     for name in STAGES:
         if tag and tag[1].casefold() == name.casefold():
             return name, False
-    if subject.startswith("fix"):
-        return "Debug", True
-    if any(path.startswith(".github/") for path in paths):
-        return "Set Up" if "bootstrap" in subject else "Automate", True
-    if any(path.startswith("evidence_pack/") for path in paths) and "audit" in subject:
-        return "Review", True
-    if any(path.startswith("ui/") or path == "demo.py" for path in paths):
-        return "Ship", True
-    if paths and all(path.startswith("tests/") for path in paths):
-        return "Test", True
-    if paths and all(path.endswith(".md") for path in paths):
-        return ("Plan" if "ROADMAP.md" in paths else "Understand"), True
-    return "Build", True
+    return _infer_stage(subject, paths), True
 
 
 def generate() -> str:

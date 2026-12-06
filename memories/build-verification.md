@@ -37,3 +37,5 @@ Validate workflow expressions with actionlint before pushing. GitHub Actions eva
 Distinguish the branch-enabled total from branch-only coverage. Measure the final suite from a fresh coverage data path. Test study reports with deterministic market fixtures and a fresh SQLite ledger so replay and withheld-release assertions remain independent of prior research.
 
 Run a structural audit across the working tree, including new source modules, before staging. Preserve the order of indicator registration, route registration, and managed fill phases when splitting files. Use the existing offline regression suite to verify those contracts together.
+
+When extracting an execution phase, keep entry, marked equity, and settlement in session order. Preserve the original relationship between a pending signal and the next open. Check the catalog stop-first fixture and the protected holdout tests before accepting a structural refactor.

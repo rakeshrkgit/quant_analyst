@@ -7,13 +7,48 @@ from statistics import fmean
 from typing import Any
 
 from research_engine.mcp_client import MCPFailure, NSEClient
-from research_engine.services.dashboard import Row, Widget, Widgets, list_widget, table
+from research_engine.services.dashboard import (
+    Cell,
+    Row,
+    Widget,
+    Widgets,
+    list_widget,
+    table,
+)
 
 
 def months_before(day: date, months: int) -> date:
     """Subtract calendar months, clamping at month end."""
     year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
     return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
+
+
+def _store_chunk(
+    records: dict[str, dict[str, Any]],
+    chunk: list[dict[str, Any]],
+    start: date,
+    end: date,
+) -> None:
+    for row in chunk:
+        day = str(row["date"])
+        if str(start) <= day <= str(end):
+            records.setdefault(day, row)
+
+
+def _history_cursor(
+    payload: dict[str, Any], cursor: date, start: date, tool: str
+) -> date | None:
+    chunk = payload["data"]
+    if not chunk or min(row["date"] for row in chunk) <= str(start):
+        return None
+    earliest = date.fromisoformat(min(row["date"] for row in chunk))
+    next_date = str(payload.get("next_end_date") or earliest - timedelta(days=1))
+    following = min(date.fromisoformat(next_date), earliest - timedelta(days=1))
+    if following >= cursor:
+        raise MCPFailure(tool, "The history cursor did not advance")
+    if following < start - timedelta(days=7):
+        return None
+    return following
 
 
 async def history(
@@ -35,20 +70,11 @@ async def history(
         )
         payload = reply.data
         chunk = payload["data"]
-        for row in chunk:
-            day = str(row["date"])
-            if str(start) <= day <= str(end):
-                records.setdefault(day, row)
-        if not chunk or min(row["date"] for row in chunk) <= str(start):
+        _store_chunk(records, chunk, start, end)
+        following = _history_cursor(payload, cursor, start, tool)
+        if following is None:
             break
-        earliest = date.fromisoformat(min(row["date"] for row in chunk))
-        next_date = str(payload.get("next_end_date") or earliest - timedelta(days=1))
-        following = min(date.fromisoformat(next_date), earliest - timedelta(days=1))
-        if following >= cursor:
-            raise MCPFailure(tool, "The history cursor did not advance")
         cursor = following
-        if cursor < start - timedelta(days=7):
-            break
     else:
         raise MCPFailure(tool, "NSE history did not reach the selected range")
     return table(
@@ -95,6 +121,15 @@ async def candles(client: NSEClient, symbol: str, end: date, months: int) -> Wid
     )
 
 
+def _align_series(
+    left: list[Row], right: list[Row], symbol: str, index: str
+) -> tuple[list[Row], list[Row], set[Cell]]:
+    common = {row["date"] for row in left} & {row["date"] for row in right}
+    stock = series([row for row in left if row["date"] in common], symbol)
+    benchmark = series([row for row in right if row["date"] in common], index)
+    return stock, benchmark, common
+
+
 async def relative(
     client: NSEClient,
     symbol: str,
@@ -125,9 +160,7 @@ async def relative(
             date=str(end),
         ),
     )
-    common = {row["date"] for row in left} & {row["date"] for row in right}
-    stock = series([row for row in left if row["date"] in common], symbol)
-    benchmark = series([row for row in right if row["date"] in common], index)
+    stock, benchmark, common = _align_series(left, right, symbol, index)
     rows = stock + benchmark
     detail = summary.data.get("outperformance_pct_points")
     note = "Aligned NSE closing prices rebased to 100."
@@ -145,17 +178,20 @@ async def relative(
     )
 
 
+def _simple_returns(rows: list[Row]) -> list[float] | None:
+    prices = [float(str(row["Value"])) for row in rows]
+    if any(value <= 0 for value in prices):
+        return None
+    return [b / a - 1 for a, b in zip(prices, prices[1:])]
+
+
 def daily_alpha(stock: list[Row], index: list[Row]) -> float | None:
     """Return the percentage intercept of aligned daily simple returns."""
     if len(stock) != len(index) or len(stock) < 3:
         return None
-    returns = []
-    for series_rows in (stock, index):
-        prices = [float(str(row["Value"])) for row in series_rows]
-        if any(value <= 0 for value in prices):
-            return None
-        returns.append([b / a - 1 for a, b in zip(prices, prices[1:])])
-    left, right = returns
+    left, right = _simple_returns(stock), _simple_returns(index)
+    if left is None or right is None:
+        return None
     mean_x, mean_y = fmean(right), fmean(left)
     variance = sum((x - mean_x) ** 2 for x in right)
     if variance == 0:

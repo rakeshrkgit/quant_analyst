@@ -21,6 +21,23 @@ def swing_setups(bars: Sequence[Bar], right: int) -> list[int]:
     return confirmed
 
 
+def _crossing(
+    previous: tuple[float, float] | None,
+    a: float,
+    b: float,
+    armed: int,
+    unrestricted: bool,
+) -> Cross:
+    if previous is None:
+        return 0, None
+    old = previous[0] - previous[1]
+    new = a - b
+    side = int(old <= 0 < new) - int(old >= 0 > new)
+    if side and (unrestricted or side == armed):
+        return side, previous[0] - old / (new - old) * (a - previous[0])
+    return 0, None
+
+
 def crossings(
     fast: Sequence[float | None],
     slow: Sequence[float | None],
@@ -41,14 +58,10 @@ def crossings(
         if a is None or b is None:
             previous = None
         else:
-            if previous is not None:
-                old = previous[0] - previous[1]
-                new = a - b
-                side = int(old <= 0 < new) - int(old >= 0 > new)
-                if side and (unrestricted or side == armed):
-                    signal = (side, previous[0] - old / (new - old) * (a - previous[0]))
-                    armed = 0
-            previous = (a, b)
+            signal = _crossing(previous, a, b, armed, unrestricted)
+            if signal[0]:
+                armed = 0
+            previous = a, b
         signals.append(signal)
     return signals
 

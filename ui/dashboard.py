@@ -1,7 +1,7 @@
 """Local routes for the four NSE dashboard views."""
 
 import re
-from datetime import datetime, time
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Literal
 
@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from research_engine.context_data import IST
 from research_engine.mcp_client import MCPFailure, NSEClient
 from research_engine.services import deep_dive, pulse, rotation, watchlist
-from research_engine.services.dashboard import Widget, list_widget
+from research_engine.services.dashboard import Widget, Widgets, list_widget
 
 Page = Literal["pulse", "watchlist", "research", "rotation"]
 
@@ -28,11 +28,46 @@ def symbols(value: str) -> list[str]:
     return items
 
 
-def routes(database: Path) -> APIRouter:
-    """Provide typed, independently retryable widgets."""
-    router = APIRouter()
-    client = NSEClient(database.with_name("nse-dashboard-cache.sqlite3"))
+def _dashboard_views(
+    client: NSEClient,
+    day: date,
+    page: Page,
+    widget: str,
+    selected: list[str],
+    months: int,
+    left: str,
+    right: str,
+) -> Widgets | Widget:
+    if page == "watchlist":
+        if widget != "quotes":
+            raise HTTPException(404, "Unknown dashboard widget")
+        if not selected:
+            return Widget(rows=[], as_of=str(day))
+        return {"quotes": watchlist.quotes(client, selected)}
+    if page == "research":
+        if len(selected) != 1:
+            raise HTTPException(422, "Select one NSE symbol")
+        return deep_dive.widgets(client, selected[0], day, months)
+    if page == "rotation":
+        return rotation.widgets(client, day, left, right)
+    return pulse.widgets(client, str(day))
 
+
+async def _fetch_widget(views: Widgets, widget: str) -> Widget:
+    call = views.pop(widget, None)
+    for unused in views.values():
+        unused.close()
+    if call is None:
+        raise HTTPException(404, "Unknown dashboard widget")
+    try:
+        return await call
+    except (MCPFailure, KeyError, TypeError, ValueError) as error:
+        raise HTTPException(
+            502, f"NSE {widget} data is unavailable: {error}"
+        ) from error
+
+
+def _mount_dashboard_pages(router: APIRouter, client: NSEClient) -> None:
     @router.get("/nse-dashboard", include_in_schema=False)
     @router.get("/nse-dashboard/{page}", include_in_schema=False)
     def page_file(page: Page = "pulse") -> FileResponse:
@@ -67,6 +102,8 @@ def routes(database: Path) -> APIRouter:
         except MCPFailure as error:
             raise HTTPException(502, str(error)) from error
 
+
+def _mount_widgets(router: APIRouter, client: NSEClient) -> None:
     @router.get("/api/nse-dashboard/{page}/{widget}")
     async def widget_data(
         page: Page,
@@ -80,30 +117,18 @@ def routes(database: Path) -> APIRouter:
         if months not in {1, 3, 6, 12, 36}:
             raise HTTPException(422, "Choose a supported history range")
         selected = symbols(tickers)
-        if page == "watchlist":
-            if widget != "quotes":
-                raise HTTPException(404, "Unknown dashboard widget")
-            if not selected:
-                return Widget(rows=[], as_of=str(day))
-            views = {"quotes": watchlist.quotes(client, selected)}
-        elif page == "research":
-            if len(selected) != 1:
-                raise HTTPException(422, "Select one NSE symbol")
-            views = deep_dive.widgets(client, selected[0], day, months)
-        elif page == "rotation":
-            views = rotation.widgets(client, day, left, right)
-        else:
-            views = pulse.widgets(client, str(day))
-        call = views.pop(widget, None)
-        for unused in views.values():
-            unused.close()
-        if call is None:
-            raise HTTPException(404, "Unknown dashboard widget")
-        try:
-            return await call
-        except (MCPFailure, KeyError, TypeError, ValueError) as error:
-            raise HTTPException(
-                502, f"NSE {widget} data is unavailable: {error}"
-            ) from error
+        views = _dashboard_views(
+            client, day, page, widget, selected, months, left, right
+        )
+        if isinstance(views, Widget):
+            return views
+        return await _fetch_widget(views, widget)
 
+
+def routes(database: Path) -> APIRouter:
+    """Provide typed, independently retryable widgets."""
+    router = APIRouter()
+    client = NSEClient(database.with_name("nse-dashboard-cache.sqlite3"))
+    _mount_dashboard_pages(router, client)
+    _mount_widgets(router, client)
     return router

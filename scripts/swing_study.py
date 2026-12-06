@@ -102,6 +102,19 @@ _METHOD = (
 )
 
 
+def _limitations(tested: Holdout, control: Holdout, asset: str) -> list[str]:
+    lines: list[str] = []
+    if tested.contaminated or control.contaminated:
+        lines.append(
+            "OOS CONTAMINATED — the ledger withheld a changed holdout request."
+        )
+    if asset == "NIFTY":
+        lines.append(
+            "NIFTY 50 index levels are a research proxy. An ETF or futures contract adds tracking, basis and execution effects."
+        )
+    return lines
+
+
 def _write(
     market: MarketData,
     output: Path,
@@ -145,14 +158,7 @@ def _write(
         "These are descriptive results for one underlying. Short borrow costs and availability "
         "are unmodeled. The interpolated signal level does not establish an executable price.",
     ]
-    if tested.contaminated or control.contaminated:
-        lines.append(
-            "OOS CONTAMINATED — the ledger withheld a changed holdout request."
-        )
-    if market.asset == "NIFTY":
-        lines.append(
-            "NIFTY 50 index levels are a research proxy. An ETF or futures contract adds tracking, basis and execution effects."
-        )
+    lines.extend(_limitations(tested, control, market.asset))
     report = output / "report.md"
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     _write_signals(output / "development-signals.csv", market, end, selected)

@@ -43,12 +43,7 @@ def remote(target: str) -> tuple[str, str]:
         return target, "unreachable"
 
 
-def main() -> int:
-    """Check submitted README and docs, marking unavailable networks explicitly."""
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--online", action="store_true")
-    args = parser.parse_args()
-    sources = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
+def _scan_links(sources: list[Path]) -> tuple[list[str], set[str]]:
     broken, hosted = [], set()
     for source in sources:
         for target in LINK.findall(source.read_text(encoding="utf-8")):
@@ -56,6 +51,17 @@ def main() -> int:
                 hosted.add(target)
             elif not check_local(source, target):
                 broken.append(f"{source.relative_to(ROOT)} → {target}")
+
+    return broken, hosted
+
+
+def main() -> int:
+    """Check submitted README and docs, marking unavailable networks explicitly."""
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--online", action="store_true")
+    args = parser.parse_args()
+    sources = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
+    broken, hosted = _scan_links(sources)
     print(f"Local links: {len(broken)} broken across {len(sources)} files")
     for item in broken:
         print(item)

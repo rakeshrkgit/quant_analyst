@@ -130,6 +130,11 @@ class Daily:
             ),
             "mean": lambda x: sum(x) / len(x),
             "zscore": lambda x, n: (x - x.rolling(n).mean()) / x.rolling(n).std(ddof=0),
+            **self._channel_functions(price),
+        }
+
+    def _channel_functions(self, price: Any) -> dict[str, Callable[..., Any]]:
+        return {
             "CMF": self.cmf,
             "WILLR": self.willr,
             "MACD": self.macd,
@@ -271,24 +276,34 @@ class Daily:
             return self.fields["close"] * float("nan")
         raise Unsupported(f"Unimplemented input: {name}")
 
+    def _call_primitive(self, name: str, node: ast.Call, side: int) -> Any:
+        function = self.functions.get(name)
+        if function is None:
+            raise Unsupported(f"Unimplemented trigger primitive: {name}")
+        keywords = {
+            item.arg: self._eval(item.value, side)
+            for item in node.keywords
+            if item.arg is not None
+        }
+        if len(keywords) != len(node.keywords):
+            raise Unsupported("Keyword unpacking is outside the catalog grammar")
+        return function(*(self._eval(arg, side) for arg in node.args), **keywords)
+
     def _call(self, node: ast.Call, side: int) -> Any:
         if isinstance(node.func, ast.Name):
-            function = self.functions.get(node.func.id)
-            if function is None:
-                raise Unsupported(f"Unimplemented trigger primitive: {node.func.id}")
-            keywords = {
-                item.arg: self._eval(item.value, side)
-                for item in node.keywords
-                if item.arg is not None
-            }
-            if len(keywords) != len(node.keywords):
-                raise Unsupported("Keyword unpacking is outside the catalog grammar")
-            return function(*(self._eval(arg, side) for arg in node.args), **keywords)
+            return self._call_primitive(node.func.id, node, side)
         if isinstance(node.func, ast.Attribute) and not node.keywords:
             value = self._eval(node.func.value, side)
             member = value.get(node.func.attr) if isinstance(value, dict) else None
             if node.func.attr in {"band", "opposite_band"} and callable(member):
                 return member(*(self._eval(arg, side) for arg in node.args))
+        raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
+
+    def _compare_expression(self, node: ast.Compare, side: int) -> Any:
+        if len(node.ops) == 1 and type(node.ops[0]) in _COMPARE:
+            return _COMPARE[type(node.ops[0])](
+                self._eval(node.left, side), self._eval(node.comparators[0], side)
+            )
         raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
 
     def _expression_value(self, node: ast.expr, side: int) -> Any:
@@ -298,37 +313,38 @@ class Daily:
             return _BINARY[type(node.op)](
                 self._eval(node.left, side), self._eval(node.right, side)
             )
-        if (
-            isinstance(node, ast.Compare)
-            and len(node.ops) == 1
-            and type(node.ops[0]) in _COMPARE
-        ):
-            return _COMPARE[type(node.ops[0])](
-                self._eval(node.left, side), self._eval(node.comparators[0], side)
-            )
+        if isinstance(node, ast.Compare):
+            return self._compare_expression(node, side)
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
             return and_series([self._eval(item, side) for item in node.values])
         raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
+
+    def _attribute_value(self, node: ast.Attribute, side: int) -> Any:
+        value = self._eval(node.value, side)
+        if (
+            isinstance(value, dict)
+            and node.attr in value
+            and not callable(value[node.attr])
+        ):
+            return value[node.attr]
+        raise Unsupported(f"Unimplemented expression: {ast.unparse(node)}")
+
+    def _sequence_expression(self, node: ast.List | ast.Tuple, side: int) -> Any:
+        if isinstance(node, ast.List):
+            return [self._eval(item, side) for item in node.elts]
+        return tuple(self._eval(item, side) for item in node.elts)
 
     def _eval(self, node: ast.expr, side: int) -> Any:
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
             return node.value
         if isinstance(node, ast.Name):
             return self._input(node.id, side)
-        if isinstance(node, ast.List):
-            return [self._eval(item, side) for item in node.elts]
-        if isinstance(node, ast.Tuple):
-            return tuple(self._eval(item, side) for item in node.elts)
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return self._sequence_expression(node, side)
         if isinstance(node, ast.Call):
             return self._call(node, side)
         if isinstance(node, ast.Attribute):
-            value = self._eval(node.value, side)
-            if (
-                isinstance(value, dict)
-                and node.attr in value
-                and not callable(value[node.attr])
-            ):
-                return value[node.attr]
+            return self._attribute_value(node, side)
         return self._expression_value(node, side)
 
 

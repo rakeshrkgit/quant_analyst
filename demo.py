@@ -1,6 +1,6 @@
 """Run one fully reproducible quantitative research analysis and export it."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from datetime import date
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from dsl.rules import parse_idea
 from examples.fixtures import engineered_market, load_fixtures
 from reports.content import NOTICE
 from reports.export import ReportPaths
-from research_engine.market_data import SYNTHETIC_BANNER, YahooProvider
+from research_engine.market_data import SYNTHETIC_BANNER, MarketData, YahooProvider
 from research_engine.pipeline import Research
 from research_engine.service import (
     DEFAULT_CACHE,
@@ -79,16 +79,16 @@ def _print_result(result: Research, paths: ReportPaths) -> None:
         print(path.resolve())
 
 
-def main() -> None:
-    """Run the default strategy or the engineered evidence-sparsity fixture."""
-    parser = _parser()
-    args = parser.parse_args()
+def _validate_options(parser: ArgumentParser, args: Namespace) -> None:
     if args.years and (args.offline or args.bad):
         parser.error(
             "--years requires online market data and cannot be combined with --offline or --bad"
         )
     if args.end_date and not args.years:
         parser.error("--end-date requires --years")
+
+
+def _demo_inputs(args: Namespace) -> tuple[str, Path, Path | None, MarketData | None]:
     market = None
     idea = args.idea
     output = args.output
@@ -101,12 +101,25 @@ def main() -> None:
         output = output / "demo-bad"
         path = research_storage()
         storage = path.with_name(path.stem + "-demo-bad.sqlite3")
+    return idea, output, storage, market
+
+
+def _fetch_history(idea: str, years: int, end_date: date | None) -> MarketData:
+    end = end_date or date.today()
+    day = 28 if end.month == 2 and end.day == 29 else end.day
+    start = date(end.year - years, end.month, day)
+    return YahooProvider().fetch_range(parse_idea(idea).asset, start, end)
+
+
+def main() -> None:
+    """Run the default strategy or the engineered evidence-sparsity fixture."""
+    parser = _parser()
+    args = parser.parse_args()
+    _validate_options(parser, args)
+    idea, output, storage, market = _demo_inputs(args)
     try:
         if args.years:
-            end = args.end_date or date.today()
-            day = 28 if end.month == 2 and end.day == 29 else end.day
-            start = date(end.year - args.years, end.month, day)
-            market = YahooProvider().fetch_range(parse_idea(idea).asset, start, end)
+            market = _fetch_history(idea, args.years, args.end_date)
         result, paths = research_and_export(
             idea,
             output,

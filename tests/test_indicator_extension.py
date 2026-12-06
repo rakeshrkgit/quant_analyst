@@ -110,6 +110,12 @@ def test_flat_and_zero_volume_hand_calculated_fixtures() -> None:
         assert indicator_values(token, flat)[-1] is None, token
     for token in ("rsi14", "mfi_14", "stoch_k_14", "stochrsi_d_14"):
         assert indicator_values(token, flat)[-1] == 50, token
+    assert indicator_values("ichimoku_senkou_b_52", flat).index(100.0) == 77
+    assert indicator_values("bollinger_middle_20", flat)[:19] == [None] * 19
+
+
+def test_oscillators_remain_within_their_domains() -> None:
+    """Check bounded oscillator values on deterministic varying prices."""
     for token in (
         "rsi14",
         "adx_adx_14",
@@ -128,8 +134,6 @@ def test_flat_and_zero_volume_hand_calculated_fixtures() -> None:
         for value in indicator_values("willr_14", BASE)
         if value is not None
     )
-    assert indicator_values("ichimoku_senkou_b_52", flat).index(100.0) == 77
-    assert indicator_values("bollinger_middle_20", flat)[:19] == [None] * 19
 
 
 def test_causal_operators_and_warmup() -> None:

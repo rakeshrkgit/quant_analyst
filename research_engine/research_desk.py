@@ -43,18 +43,23 @@ class DeskBrief:
     adjustments: tuple[str, ...]
 
 
-def _pulse(asset: str, bars: Sequence[Bar], benchmark_return: float) -> StockPulse:
-    closes = [bar.close for bar in bars]
-    changes = [b / a - 1 for a, b in zip(closes, closes[1:])]
-    history = changes[-21:-1]
-    deviation = stdev(history)
-    z = (changes[-1] - fmean(history)) / deviation if deviation else None
+def _volume_multiple(bars: Sequence[Bar]) -> float | None:
     sizes = [bar.volume for bar in bars[-21:-1] if bar.volume > 0]
     multiple = (
         bars[-1].volume / median(sizes)
         if len(sizes) >= 10 and bars[-1].volume > 0
         else None
     )
+    return multiple
+
+
+def _pulse(asset: str, bars: Sequence[Bar], benchmark_return: float) -> StockPulse:
+    closes = [bar.close for bar in bars]
+    changes = [b / a - 1 for a, b in zip(closes, closes[1:])]
+    history = changes[-21:-1]
+    deviation = stdev(history)
+    z = (changes[-1] - fmean(history)) / deviation if deviation else None
+    multiple = _volume_multiple(bars)
     flags = []
     if z is not None and abs(z) >= 2:
         flags.append("large move")
@@ -74,38 +79,35 @@ def _pulse(asset: str, bars: Sequence[Bar], benchmark_return: float) -> StockPul
     )
 
 
-def scan(
-    benchmark: MarketData,
-    markets: Sequence[MarketData],
-    *,
-    cutoff: date | None = None,
-) -> DeskBrief:
-    """Rank stocks against a benchmark using the latest common trading session."""
+def _validate_cutoff(session: date, cutoff: date | None) -> None:
+    if cutoff is not None and not cutoff - timedelta(days=7) <= session < cutoff:
+        raise ValueError(
+            f"Latest session {session} is stale or outside the exclusive cutoff {cutoff}"
+        )
+
+
+def _valid_panel(
+    benchmark: MarketData, markets: Sequence[MarketData], cutoff: date | None
+) -> None:
     if (
         not markets
         or len({benchmark.asset, *(market.asset for market in markets)})
         != len(markets) + 1
     ):
         raise ValueError("The desk requires a nonempty universe of distinct assets")
-    panel = [benchmark, *markets]
     if any(market.synthetic != benchmark.synthetic for market in markets):
         raise ValueError("Keep real and synthetic diagnostics in separate briefs")
     if any(market.dates[-1] != benchmark.dates[-1] for market in markets):
         raise ValueError("All histories must share the latest session")
-    if (
-        cutoff is not None
-        and not cutoff - timedelta(days=7) <= benchmark.dates[-1] < cutoff
-    ):
-        raise ValueError(
-            f"Latest session {benchmark.dates[-1]} is stale or outside the exclusive cutoff {cutoff}"
-        )
-    lookups = [dict(zip(market.dates, market.bars, strict=True)) for market in panel]
-    dates = sorted(set.intersection(*(set(lookup) for lookup in lookups)))[-51:]
-    if len(dates) < 51:
-        raise ValueError(
-            "The desk requires 51 common sessions for SMA50 and return comparisons"
-        )
-    index = [lookups[0][day].close for day in dates]
+    _validate_cutoff(benchmark.dates[-1], cutoff)
+
+
+def _rank_stocks(
+    markets: Sequence[MarketData],
+    lookups: list[dict[date, Bar]],
+    dates: list[date],
+    index: list[float],
+) -> tuple[StockPulse, ...]:
     base = index[-1] / index[-21] - 1
     stocks = tuple(
         sorted(
@@ -116,6 +118,33 @@ def scan(
             key=lambda value: (-value.relative_20, value.asset),
         )
     )
+    return stocks
+
+
+def _aligned_sessions(
+    panel: list[MarketData],
+) -> tuple[list[date], list[dict[date, Bar]]]:
+    lookups = [dict(zip(market.dates, market.bars, strict=True)) for market in panel]
+    dates = sorted(set.intersection(*(set(lookup) for lookup in lookups)))[-51:]
+    if len(dates) < 51:
+        raise ValueError(
+            "The desk requires 51 common sessions for SMA50 and return comparisons"
+        )
+    return dates, lookups
+
+
+def scan(
+    benchmark: MarketData,
+    markets: Sequence[MarketData],
+    *,
+    cutoff: date | None = None,
+) -> DeskBrief:
+    """Rank stocks against a benchmark using the latest common trading session."""
+    _valid_panel(benchmark, markets, cutoff)
+    panel = [benchmark, *markets]
+    dates, lookups = _aligned_sessions(panel)
+    index = [lookups[0][day].close for day in dates]
+    stocks = _rank_stocks(markets, lookups, dates, index)
     return DeskBrief(
         dates[-1],
         benchmark.asset,

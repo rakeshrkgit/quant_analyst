@@ -88,6 +88,20 @@ def _stress(
     return tuple(periods)
 
 
+def _volatility_regimes(bars: Sequence[Bar]) -> list[str]:
+    return [
+        "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
+        for index, vol in enumerate(realized_volatility(bars)[:-1])
+    ]
+
+
+def _occupied_regimes(result: Result, trend: Sequence[str]) -> int:
+    occupied_regimes = {
+        trend[trade.entry_bar - 1] for trade in result.trades if trade.entry_bar > 0
+    } - {"Warm-up"}
+    return len(occupied_regimes)
+
+
 def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> Risk:
     """Measure strategy outcomes in lagged market regimes and observed stress periods."""
     if len(result.equity) != len(bars) or len(bars) != len(dates) or len(bars) < 2:
@@ -96,13 +110,7 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
     trades = [trade.net_return for trade in result.trades]
     gains = sorted((value for value in trades if value > 0), reverse=True)
     trend = market_regimes(bars)[1:]
-    vol_regime = [
-        "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
-        for index, vol in enumerate(realized_volatility(bars)[:-1])
-    ]
-    occupied_regimes = {
-        trend[trade.entry_bar - 1] for trade in result.trades if trade.entry_bar > 0
-    } - {"Warm-up"}
+    vol_regime = _volatility_regimes(bars)
     return Risk(
         sum(gains[:3]) / sum(gains) if gains else None,
         worst_streak(trades),
@@ -111,7 +119,7 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
         _conditional(returns, trend),
         _conditional(returns, vol_regime),
         _conditional(returns, [f"{day.year // 10 * 10}s" for day in dates[1:]]),
-        len(occupied_regimes),
+        _occupied_regimes(result, trend),
     )
 
 

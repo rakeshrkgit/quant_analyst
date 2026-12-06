@@ -6,6 +6,8 @@ from importlib import import_module
 from math import isfinite
 from typing import Any
 
+from research_engine.trend_bands import supertrend as supertrend
+
 pd = import_module("pandas")
 
 
@@ -18,6 +20,17 @@ class Pivot:
     side: int
 
 
+def _strict_pivot(
+    high: list[float], low: list[float], i: int, left: int, right: int
+) -> Pivot | None:
+    neighbors = (*range(i - left, i), *range(i + 1, i + right + 1))
+    top = all(high[i] > high[j] for j in neighbors)
+    bottom = all(low[i] < low[j] for j in neighbors)
+    if top == bottom:
+        return None
+    return Pivot(i, high[i], 1) if top else Pivot(i, low[i], -1)
+
+
 def confirmed_pivots(
     high: list[float], low: list[float], left: int, right: int
 ) -> list[Pivot | None]:
@@ -26,12 +39,34 @@ def confirmed_pivots(
         raise ValueError("Pivot windows must be positive")
     events: list[Pivot | None] = [None] * len(high)
     for i in range(left, len(high) - right):
-        neighbors = (*range(i - left, i), *range(i + 1, i + right + 1))
-        top = all(high[i] > high[j] for j in neighbors)
-        bottom = all(low[i] < low[j] for j in neighbors)
-        if top != bottom:
-            events[i + right] = Pivot(i, high[i] if top else low[i], 1 if top else -1)
+        events[i + right] = _strict_pivot(high, low, i, left, right)
     return events
+
+
+def _active_pivots(
+    recent: list[Pivot], pivot: Pivot | None, i: int, window: int, side: int
+) -> list[Pivot]:
+    active = [p for p in recent if i - p.index <= window]
+    if pivot and pivot.side == side:
+        active.append(pivot)
+    return active
+
+
+def _cluster_price(recent: list[Pivot]) -> float:
+    latest = recent[-1].price if recent else 0
+    peers = [p.price for p in recent if abs(p.price / latest - 1) <= 0.01]
+    return sum(peers) / len(peers) if len(peers) >= 2 else float("nan")
+
+
+def _append_alternating(
+    recent: list[Pivot], pivot: Pivot, count: int
+) -> list[Pivot] | None:
+    if not recent or recent[-1].side != pivot.side:
+        return [*recent, pivot][-count:]
+    if (pivot.price - recent[-1].price) * pivot.side <= 0:
+        return None
+    recent[-1] = pivot
+    return recent
 
 
 class Patterns:
@@ -106,12 +141,8 @@ class Patterns:
         recent: list[Pivot] = []
         values = []
         for i, pivot in enumerate(self.events(right, right)):
-            recent = [p for p in recent if i - p.index <= window]
-            if pivot and pivot.side == side:
-                recent.append(pivot)
-            latest = recent[-1].price if recent else 0
-            peers = [p.price for p in recent if abs(p.price / latest - 1) <= 0.01]
-            values.append(sum(peers) / len(peers) if len(peers) >= 2 else float("nan"))
+            recent = _active_pivots(recent, pivot, i, window, side)
+            values.append(_cluster_price(recent))
         return pd.Series(values, dtype=float)
 
     def sweep(self, level: Any, side: int) -> Any:
@@ -231,6 +262,13 @@ class Patterns:
         price = self.high if side == 1 else self.low
         return (price / edge - 1).abs() <= tolerance
 
+    @staticmethod
+    def _shape_series(snapshots: list[dict[str, float]]) -> dict[str, Any]:
+        return {
+            name: pd.Series([item.get(name, float("nan")) for item in snapshots])
+            for name in {key for item in snapshots for key in item}
+        }
+
     def shapes(
         self, count: int, shape: Callable[[list[Pivot]], dict[str, float] | None]
     ) -> Any:
@@ -241,24 +279,17 @@ class Patterns:
         for pivot in self.events(3, 3):
             event = False
             if pivot:
-                if recent and recent[-1].side == pivot.side:
-                    if (pivot.price - recent[-1].price) * pivot.side <= 0:
-                        snapshots.append(active)
-                        events.append(False)
-                        continue
-                    recent[-1] = pivot
-                else:
-                    recent = [*recent, pivot][-count:]
+                updated = _append_alternating(recent, pivot, count)
+                if updated is None:
+                    snapshots.append(active)
+                    events.append(False)
+                    continue
+                recent = updated
                 active = (shape(recent) or {}) if len(recent) == count else {}
                 event = bool(active)
             snapshots.append(active)
             events.append(event)
-        self.context.update(
-            {
-                name: pd.Series([item.get(name, float("nan")) for item in snapshots])
-                for name in {key for item in snapshots for key in item}
-            }
-        )
+        self.context.update(self._shape_series(snapshots))
         return pd.Series(events, dtype=bool), pd.Series(
             [bool(item) for item in snapshots], dtype=bool
         )
@@ -425,6 +456,22 @@ def robust_zscore(values: Any, window: int) -> Any:
     return (values - median) / (1.4826 * mad.replace(0, float("nan")))
 
 
+def _swing_step(
+    phase: int, peak: float, signed: float, prior: float, threshold: float
+) -> tuple[int, float, bool]:
+    if not isfinite(signed):
+        return 0, peak, False
+    if signed <= threshold:
+        return 1, peak, False
+    if phase == 1:
+        return 2, signed, False
+    if phase == 2:
+        return 3 if signed < prior else 2, max(peak, signed), False
+    if phase == 3 and signed > peak:
+        return 0, peak, True
+    return phase, peak, False
+
+
 def failure_swing(values: Any, threshold: float, side: int) -> Any:
     """Detect an oscillator's extreme, rebound, shallower pullback, and rebound break."""
     phase = 0
@@ -432,42 +479,7 @@ def failure_swing(values: Any, threshold: float, side: int) -> Any:
     flags = []
     for value in values:
         signed = value * side
-        flag = False
-        if not isfinite(signed) or signed <= threshold * side:
-            phase = 0 if not isfinite(signed) else 1
-        elif phase == 1:
-            peak, phase = signed, 2
-        elif phase == 2:
-            peak = max(peak, signed)
-            if signed < prior:
-                phase = 3
-        elif phase == 3 and signed > peak:
-            flag, phase = True, 0
+        phase, peak, flag = _swing_step(phase, peak, signed, prior, threshold * side)
         flags.append(flag)
         prior = signed
     return pd.Series(flags, dtype=bool)
-
-
-def supertrend(
-    close: list[float], upper: list[float], lower: list[float]
-) -> tuple[list[float], list[int]]:
-    """Trail final bands and flip only after a closing price crosses a band."""
-    levels, sides = [], []
-    direction = 0
-    top = bottom = previous = float("nan")
-    for price, high, low in zip(close, upper, lower, strict=True):
-        if isfinite(high) and isfinite(low):
-            top = high if direction == 0 or high < top or previous > top else top
-            bottom = (
-                low if direction == 0 or low > bottom or previous < bottom else bottom
-            )
-            if direction == 0:
-                direction = -1
-            elif direction < 0 and price > top:
-                direction = 1
-            elif direction > 0 and price < bottom:
-                direction = -1
-        levels.append(bottom if direction == 1 else top)
-        sides.append(direction)
-        previous = price
-    return levels, sides

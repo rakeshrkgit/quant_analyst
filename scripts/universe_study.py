@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
+from sqlite3 import Connection
 from statistics import median
 
 from backtest.engine import execute_reversals
@@ -17,7 +18,7 @@ from research_engine.indicators import Bar, indicator_values
 from research_engine.market_data import SYNTHETIC_BANNER, MarketData, YahooProvider
 from research_engine.service import DEFAULT_OUTPUT, research_storage
 from research_engine.swing import swing_crossings
-from validation.ledger import init_ledger, record_trial, reveal_holdout
+from validation.ledger import Holdout, init_ledger, record_trial, reveal_holdout
 from validation.windows import split_index
 
 UNIVERSE = (
@@ -47,25 +48,17 @@ class Row:
     status: str = ""
 
 
-def directions(bars: Sequence[Bar], rule: str) -> list[int]:
-    """Generate next-open signals from fixed daily rules."""
-    if rule in ("Swing r=5", "EMA crossover"):
-        return [
-            side
-            for side, _ in swing_crossings(bars, 5 if rule == "Swing r=5" else None)
-        ]
-    if rule == "Buy and hold":
-        return [1] + [0] * (len(bars) - 1) if bars else []
-    if rule == "Donchian 55":
-        highs = indicator_values("donchian_upper_55", bars)
-        lows = indicator_values("donchian_lower_55", bars)
-        return [
-            int(upper is not None and bar.close > upper)
-            - int(lower is not None and bar.close < lower)
-            for bar, upper, lower in zip(bars, highs, lows, strict=True)
-        ]
-    if rule != "RSI 14 reversal":
-        raise ValueError(f"Unknown study rule: {rule}")
+def _donchian_directions(bars: Sequence[Bar]) -> list[int]:
+    highs = indicator_values("donchian_upper_55", bars)
+    lows = indicator_values("donchian_lower_55", bars)
+    return [
+        int(upper is not None and bar.close > upper)
+        - int(lower is not None and bar.close < lower)
+        for bar, upper, lower in zip(bars, highs, lows, strict=True)
+    ]
+
+
+def _rsi_directions(bars: Sequence[Bar]) -> list[int]:
     rsi = indicator_values("rsi14", bars)
     return (
         [0]
@@ -78,6 +71,22 @@ def directions(bars: Sequence[Bar], rule: str) -> list[int]:
         if bars
         else []
     )
+
+
+def directions(bars: Sequence[Bar], rule: str) -> list[int]:
+    """Generate next-open signals from fixed daily rules."""
+    if rule in ("Swing r=5", "EMA crossover"):
+        return [
+            side
+            for side, _ in swing_crossings(bars, 5 if rule == "Swing r=5" else None)
+        ]
+    if rule == "Buy and hold":
+        return [1] + [0] * (len(bars) - 1) if bars else []
+    if rule == "Donchian 55":
+        return _donchian_directions(bars)
+    if rule != "RSI 14 reversal":
+        raise ValueError(f"Unknown study rule: {rule}")
+    return _rsi_directions(bars)
 
 
 def _common(markets: Sequence[MarketData]) -> list[MarketData]:
@@ -107,6 +116,53 @@ def _evaluate(market: MarketData, start: int, end: int, rule: str) -> Metrics:
     return execute_reversals(bars[start:], signals).metrics
 
 
+def _development_rows(
+    db: Connection, aligned: list[MarketData], end: int, identity: str, base: str
+) -> tuple[list[Row], str]:
+    rows: list[Row] = []
+    development: dict[str, list[float]] = {rule: [] for rule in CANDIDATES}
+    for rule in (*CANDIDATES, *CONTROLS):
+        record_trial(db, f"{base}:screen", f"{identity}:{rule}")
+        for market in aligned:
+            metrics = _evaluate(market, 0, end, rule)
+            rows.append(Row("Development", market.asset, rule, metrics))
+            if rule in development:
+                development[rule].append(metrics.sharpe)
+    selected = max(CANDIDATES, key=lambda rule: median(development[rule]))
+    return rows, selected
+
+
+def _release_status(holdout: Holdout) -> str:
+    if holdout.contaminated:
+        return "Withheld"
+    return "Replayed stored holdout" if holdout.reused else "First release"
+
+
+def _holdout_rows(
+    db: Connection,
+    aligned: list[MarketData],
+    end: int,
+    identity: str,
+    base: str,
+    selected: str,
+) -> list[Row]:
+    rows: list[Row] = []
+    for rule in (selected, *CONTROLS):
+        family = "selected" if rule == selected else rule
+        for market in aligned:
+            trial = record_trial(
+                db, f"{base}:{family}:{market.asset}", f"{identity}:{rule}"
+            )
+            holdout = reveal_holdout(
+                db,
+                trial,
+                lambda: _evaluate(market, end, len(market.dates), rule),
+            )
+            status = _release_status(holdout)
+            rows.append(Row("Holdout", market.asset, rule, holdout.metrics, status))
+    return rows
+
+
 def study(markets: Sequence[MarketData], output: Path, storage: Path) -> Path:
     """Select one candidate by median development Sharpe and release its holdout."""
     if not markets or len({market.asset for market in markets}) != len(markets):
@@ -116,49 +172,30 @@ def study(markets: Sequence[MarketData], output: Path, storage: Path) -> Path:
     identity = sha256(repr(aligned).encode()).hexdigest()
     universe = ",".join(sorted(market.asset for market in aligned))
     base = f"universe-screen-v1:{universe}"
-    rows = []
-    development: dict[str, list[float]] = {rule: [] for rule in CANDIDATES}
     with connect(storage) as db:
         init_ledger(db)
-        for rule in (*CANDIDATES, *CONTROLS):
-            record_trial(db, f"{base}:screen", f"{identity}:{rule}")
-            for market in aligned:
-                metrics = _evaluate(market, 0, end, rule)
-                rows.append(Row("Development", market.asset, rule, metrics))
-                if rule in development:
-                    development[rule].append(metrics.sharpe)
-        selected = max(CANDIDATES, key=lambda rule: median(development[rule]))
-        for rule in (selected, *CONTROLS):
-            family = "selected" if rule == selected else rule
-            for market in aligned:
-                trial = record_trial(
-                    db, f"{base}:{family}:{market.asset}", f"{identity}:{rule}"
-                )
-                holdout = reveal_holdout(
-                    db,
-                    trial,
-                    lambda: _evaluate(market, end, len(market.dates), rule),
-                )
-                status = (
-                    "Withheld"
-                    if holdout.contaminated
-                    else "Replayed stored holdout"
-                    if holdout.reused
-                    else "First release"
-                )
-                rows.append(Row("Holdout", market.asset, rule, holdout.metrics, status))
+        rows, selected = _development_rows(db, aligned, end, identity, base)
+        rows.extend(_holdout_rows(db, aligned, end, identity, base, selected))
     return _write(output, aligned, end, selected, rows)
 
 
-def _write(
-    output: Path,
-    markets: Sequence[MarketData],
-    end: int,
-    selected: str,
-    rows: list[Row],
-) -> Path:
-    output.mkdir(parents=True, exist_ok=True)
-    dates = markets[0].dates
+def _summary_row(rows: list[Row], period: str, rule: str) -> str:
+    values = [
+        row.metrics
+        for row in rows
+        if row.period == period and row.rule == rule and row.metrics is not None
+    ]
+    if values:
+        return (
+            f"| {period} | {rule} | {len(values)} | "
+            f"{median(m.cagr for m in values):.2%} | "
+            f"{median(m.sharpe for m in values):.3f} | "
+            f"{median(m.max_drawdown for m in values):.2%} |"
+        )
+    return f"| {period} | {rule} | 0 | Withheld | — | — |"
+
+
+def _summary_table(rows: list[Row], selected: str) -> list[str]:
     table = [
         "| Period | Rule | Stocks | Median CAGR | Median Sharpe | Median drawdown |",
         "|---|---|---:|---:|---:|---:|",
@@ -169,20 +206,12 @@ def _write(
             if period == "Development"
             else (selected, *CONTROLS)
         ):
-            values = [
-                row.metrics
-                for row in rows
-                if row.period == period and row.rule == rule and row.metrics is not None
-            ]
-            if values:
-                table.append(
-                    f"| {period} | {rule} | {len(values)} | "
-                    f"{median(m.cagr for m in values):.2%} | "
-                    f"{median(m.sharpe for m in values):.3f} | "
-                    f"{median(m.max_drawdown for m in values):.2%} |"
-                )
-            else:
-                table.append(f"| {period} | {rule} | 0 | Withheld | — | — |")
+            table.append(_summary_row(rows, period, rule))
+
+    return table
+
+
+def _write_results(output: Path, rows: list[Row]) -> None:
     with (output / "results.csv").open("w", newline="", encoding="utf-8") as file:
         csv = writer(file)
         csv.writerow(
@@ -205,6 +234,19 @@ def _write(
                 else (m.cagr, m.sharpe, m.max_drawdown, m.trade_count)
             )
             csv.writerow((row.period, row.asset, row.rule, *values_row, row.status))
+
+
+def _write(
+    output: Path,
+    markets: Sequence[MarketData],
+    end: int,
+    selected: str,
+    rows: list[Row],
+) -> Path:
+    output.mkdir(parents=True, exist_ok=True)
+    dates = markets[0].dates
+    table = _summary_table(rows, selected)
+    _write_results(output, rows)
     statuses = ", ".join(sorted({row.status for row in rows if row.status}))
     lines = [
         "---",

@@ -30,6 +30,24 @@ SECTORS = {
 }
 
 
+def _signed_streak(values: list[float]) -> int:
+    signs = tuple((value > 0) - (value < 0) for value in values)
+    length = 0
+    for sign in reversed(signs):
+        if sign != signs[-1] or sign == 0:
+            break
+        length += 1
+    return length * signs[-1]
+
+
+def _flow_movement(history: list[Flows], data: dict[str, Any]) -> None:
+    for field in ("fii", "dii"):
+        values = [getattr(item, field) for item in history]
+        streak = _signed_streak(values)
+        data[field + "_5"] = sum(values[-5:]) if len(values) >= 5 else None
+        data[field + "_streak"] = streak
+
+
 def _flows(items: list[Flows], day: date) -> dict[str, Any]:
     if not items:
         return panel([], None, day)
@@ -47,16 +65,7 @@ def _flows(items: list[Flows], day: date) -> dict[str, Any]:
         )
         current = history[-1]
         data = current.model_dump(mode="json")
-        for field in ("fii", "dii"):
-            values = [getattr(item, field) for item in history]
-            signs = tuple((value > 0) - (value < 0) for value in values)
-            length = 0
-            for sign in reversed(signs):
-                if sign != signs[-1] or sign == 0:
-                    break
-                length += 1
-            data[field + "_5"] = sum(values[-5:]) if len(values) >= 5 else None
-            data[field + "_streak"] = length * signs[-1]
+        _flow_movement(history, data)
         groups.append(panel(data, current, day, insufficient=len(history) < 5))
     return panel(groups, latest, day)
 
@@ -174,6 +183,18 @@ def _rotation_periods(index: Prices, day: date) -> PeriodBounds:
     }
 
 
+def _sector_status(
+    series: Prices | None, day: date, row: dict[str, Any], periods: PeriodBounds
+) -> str:
+    if series is None:
+        return "missing"
+    if (day - series.session).days > 7:
+        return "stale"
+    if any(row[key] is None for key in periods):
+        return "insufficient history"
+    return "available"
+
+
 def _sector_row(
     name: str,
     symbol: str,
@@ -191,17 +212,7 @@ def _sector_row(
         row[key] = (
             difference(_return(series, *pair), _return(index, *pair)) if pair else None
         )
-    row["status"] = (
-        "missing"
-        if series is None
-        else (
-            "stale"
-            if (day - series.session).days > 7
-            else "insufficient history"
-            if any(row[key] is None for key in periods)
-            else "available"
-        )
-    )
+    row["status"] = _sector_status(series, day, row, periods)
     return row
 
 

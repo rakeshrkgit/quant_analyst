@@ -36,15 +36,21 @@ async def _enrich(client: NSEClient, row: Row) -> tuple[Row, list[str]]:
             "Quote time (IST)": cash.get("latestTimestamp"),
             "From 52W high %": _distance(close, high),
             "From 52W low %": _distance(close, low),
-            "52W position %": max(0, min(100, 100 * (close - low) / (high - low)))
-            if close is not None and high is not None and low is not None and high > low
-            else None,
+            "52W position %": _range_position(close, high, low),
             "50 DMA": _above(close, sma50),
             "200 DMA": _above(close, sma200),
             "Volume spike": volume["last_vs_avg_pct"] >= 100 if volume else None,
         },
         errors,
     )
+
+
+def _range_position(
+    close: float | None, high: float | None, low: float | None
+) -> float | None:
+    if close is None or high is None or low is None or high <= low:
+        return None
+    return max(0, min(100, 100 * (close - low) / (high - low)))
 
 
 def _distance(close: float | None, limit: float | None) -> float | None:
@@ -57,16 +63,9 @@ def _above(close: object, average: object) -> str | None:
     return "Above" if close > average else "Below" if close < average else "At"
 
 
-async def quotes(client: NSEClient, symbols: list[str]) -> Widget:
-    """Join completed Bhavcopy quotes to independent per-symbol diagnostics."""
-    try:
-        result = await client.call("get_bulk_quote", symbols=symbols)
-        errors: list[str] = []
-    except MCPFailure as error:
-        result = None
-        errors = [f"Completed-session quotes: {error}"]
+def _quote_rows(result: Observation | None, symbols: list[str]) -> list[Row]:
     lookup = {row["symbol"]: row for row in result.data["quotes"]} if result else {}
-    rows = [
+    return [
         {
             "symbol": symbol,
             **{
@@ -76,6 +75,17 @@ async def quotes(client: NSEClient, symbols: list[str]) -> Widget:
         }
         for symbol in symbols
     ]
+
+
+async def quotes(client: NSEClient, symbols: list[str]) -> Widget:
+    """Join completed Bhavcopy quotes to independent per-symbol diagnostics."""
+    try:
+        result = await client.call("get_bulk_quote", symbols=symbols)
+        errors: list[str] = []
+    except MCPFailure as error:
+        result = None
+        errors = [f"Completed-session quotes: {error}"]
+    rows = _quote_rows(result, symbols)
     enriched = await gather(*(_enrich(client, row) for row in rows))
     return Widget(
         rows=[row for row, _ in enriched],

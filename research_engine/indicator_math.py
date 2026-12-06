@@ -203,6 +203,37 @@ def supertrend(frame: Any, n: int) -> dict[str, Any]:
     return {"line": levels, "direction": [side if side else None for side in sides]}
 
 
+def _new_sar_extreme(high: float, low: float, extreme: float, rising: bool) -> bool:
+    return high > extreme if rising else low < extreme
+
+
+def _sar_step(
+    highs: Any,
+    lows: Any,
+    i: int,
+    level: float,
+    extreme: float,
+    acceleration: float,
+    rising: bool,
+) -> tuple[float, float, float, bool]:
+    projected = level + acceleration * (extreme - level)
+    clamp = lows if rising else highs
+    level = (
+        min(projected, *clamp[i - 2 : i])
+        if rising
+        else max(projected, *clamp[i - 2 : i])
+    )
+    reversed_ = lows[i] < level if rising else highs[i] > level
+    if reversed_:
+        level, rising, acceleration = extreme, not rising, 0.02
+        extreme = highs[i] if rising else lows[i]
+        return level, extreme, acceleration, rising
+    if _new_sar_extreme(highs[i], lows[i], extreme, rising):
+        extreme = highs[i] if rising else lows[i]
+        acceleration = min(0.20, acceleration + 0.02)
+    return level, extreme, acceleration, rising
+
+
 def sar(frame: Any, n: int) -> Any:
     """Use a 0.02 acceleration step capped at 0.20 and two-bar clamps."""
     highs, lows = frame.high.to_numpy(), frame.low.to_numpy()
@@ -215,20 +246,9 @@ def sar(frame: Any, n: int) -> Any:
     acceleration = 0.02
     result[1] = level
     for i in range(2, len(frame)):
-        projected = level + acceleration * (extreme - level)
-        clamp = lows if rising else highs
-        level = (
-            min(projected, *clamp[i - 2 : i])
-            if rising
-            else max(projected, *clamp[i - 2 : i])
+        level, extreme, acceleration, rising = _sar_step(
+            highs, lows, i, level, extreme, acceleration, rising
         )
-        reversed_ = lows[i] < level if rising else highs[i] > level
-        if reversed_:
-            level, rising, acceleration = extreme, not rising, 0.02
-            extreme = highs[i] if rising else lows[i]
-        elif highs[i] > extreme if rising else lows[i] < extreme:
-            extreme = highs[i] if rising else lows[i]
-            acceleration = min(0.20, acceleration + 0.02)
         result[i] = level
     return pd.Series(result)
 

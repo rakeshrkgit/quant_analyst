@@ -4,7 +4,7 @@ title: Build state
 ---
 # Build State
 
-- Structural follow-up — JavaScript reached zero findings under all three function limits. The Edge dashboard and Builder regressions passed. Python has 25 function-length findings, 66 cyclomatic findings, and 61 cognitive-score findings. The remaining Python work is tracked in TASKS.md.
+- Structural follow-up — the audit found zero length, cyclomatic and cognitive violations across 914 Python functions in 129 files. The highest scores were 49 physical lines, 9 cyclomatic and 14 estimated cognitive. JavaScript has zero findings under the same limits. The Edge dashboard and Builder regressions passed.
 
 - Source quality audit — all 138 measured Python, JavaScript, CSS and HTML files are below 500 lines. The remaining Python violation counts are 33 for function length, 81 for cyclomatic complexity, and 68 for the AST-based cognitive estimate. The JavaScript inventory found 4, 7, and 3 respectively. Exact-code Linux CI at `366726c` passed with 0 mypy errors, 289 tests passed, 20 opt-in skips, and 90.50% combined coverage. Windows Application Control blocks local mypy. [Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47633418753)
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from math import exp, isfinite
 
-from backtest.engine import Result, prepare_execution
+from backtest.engine import Result, Trade, prepare_execution
 from backtest.statistics import summarize
 from codegen.signals import Signal
 from dsl.rules import Parameters, Strategy
@@ -47,6 +47,18 @@ class StudyResult:
     spanning: int
 
 
+def _chandelier_close(
+    active: bool, bar: Bar, atr: float, side: int, extreme: float, stop: float
+) -> tuple[float, float, bool]:
+    if not active:
+        return extreme, stop, False
+    extreme = max(extreme, bar.high if side == 1 else -bar.low)
+    if not isfinite(atr):
+        return extreme, stop, False
+    stop = max(stop, extreme - 3 * atr)
+    return extreme, stop, side * bar.close <= stop
+
+
 def chandelier(
     bars: Sequence[Bar], entries: Sequence[bool], atr: Sequence[float], side: int
 ) -> list[Signal]:
@@ -61,12 +73,9 @@ def chandelier(
         elif not active and pending[0]:
             active = True
             extreme = stop = float("-inf")
-        leave = False
-        if active:
-            extreme = max(extreme, bar.high if side == 1 else -bar.low)
-            if isfinite(atr[i]):
-                stop = max(stop, extreme - 3 * atr[i])
-                leave = side * bar.close <= stop
+        extreme, stop, leave = _chandelier_close(
+            active, bar, atr[i], side, extreme, stop
+        )
         pending = (entries[i] and isfinite(atr[i]), leave)
         flags.append(pending)
     return flags
@@ -133,6 +142,32 @@ def _flags(
     )
 
 
+def _gain_giveback(
+    bars: Sequence[Bar],
+    trades: Sequence[Trade],
+    side: int,
+    bps: float,
+    allocation: float,
+) -> float | None:
+    excursion = giveback = 0.0
+    for trade in trades:
+        entry, exit_ = fills(
+            bars, trade, side, friction=bps / 10000, long_allocation=allocation
+        )
+        observed = bars[trade.entry_bar : trade.exit_bar]
+        mfe = max(
+            (
+                (bar.high - entry) if side == 1 else (entry - bar.low)
+                for bar in observed
+            ),
+            default=0,
+        )
+        if mfe > 0:
+            excursion += mfe / entry
+            giveback += max(0.0, mfe - side * (exit_ - entry)) / entry
+    return giveback / excursion if excursion else None
+
+
 def evaluate(
     daily: Daily,
     rule: tuple[str, str],
@@ -157,22 +192,7 @@ def evaluate(
     timing = score_swings(
         bars, labels, raw.trades, side, friction=bps / 10000, long_allocation=allocation
     )
-    excursion = giveback = 0.0
-    for trade in raw.trades:
-        entry, exit_ = fills(
-            bars, trade, side, friction=bps / 10000, long_allocation=allocation
-        )
-        observed = bars[trade.entry_bar : trade.exit_bar]
-        mfe = max(
-            (
-                (bar.high - entry) if side == 1 else (entry - bar.low)
-                for bar in observed
-            ),
-            default=0,
-        )
-        if mfe > 0:
-            excursion += mfe / entry
-            giveback += max(0.0, mfe - side * (exit_ - entry)) / entry
+    giveback = _gain_giveback(bars, raw.trades, side, bps, allocation)
     spanning = sum(
         any(t.entry_bar < leg.start and t.exit_bar > leg.end for t in raw.trades)
         for leg in labels
@@ -184,6 +204,4 @@ def evaluate(
     exposure = (
         allocation * sum(t.exit_bar - t.entry_bar for t in raw.trades) / (len(bars) - 1)
     )
-    return StudyResult(
-        result, timing, exposure, giveback / excursion if excursion else None, spanning
-    )
+    return StudyResult(result, timing, exposure, giveback, spanning)

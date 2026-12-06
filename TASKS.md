@@ -6,7 +6,7 @@ title: Research analyst tasks
 
 - [x] When the source quality audit runs, it shall enumerate file, function-length, cyclomatic and cognitive complexity violations against the requested limits. The first refactor shall bring every measured source file below 500 physical lines.
 - [x] When the JavaScript source audit runs, every function shall have fewer than 50 physical lines, cyclomatic complexity below 10, and cognitive complexity below 15. The three metrics have zero findings. Keep the dashboard and Builder browser regressions passing.
-- [ ] When the Python source audit runs, every function shall have fewer than 50 physical lines, cyclomatic complexity below 10, and cognitive complexity below 15. The latest counts are 25, 66, and 61, respectively. The offline suite shall exceed 80% combined coverage.
+- [x] When the Python source audit runs, every function shall have fewer than 50 physical lines, cyclomatic complexity below 10, and cognitive complexity below 15. The audit found zero violations across 914 functions.
 
 - [x] When the offline suite runs with branch measurement enabled, it shall exercise research report generation, holdout replay, and release verification failures using deterministic fixtures and reach at least 90% combined coverage. Windows verification passed with 280 tests, 20 opt-in skips, and 90.38% combined coverage.
 

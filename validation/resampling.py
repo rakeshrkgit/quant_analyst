@@ -90,6 +90,14 @@ def _record_sample(samples: dict[str, list[float]], metrics: Metrics) -> None:
             values.append(float(value))
 
 
+def _sample_blocks(selected: list[tuple[list[float], float]], idle: int) -> Metrics:
+    cash_and_trades = [
+        *chain.from_iterable(block for block, _ in selected),
+        *repeat(0.0, idle),
+    ]
+    return summarize(_equity(cash_and_trades), [value for _, value in selected])
+
+
 def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]:
     """Resample completed trade blocks, including daily returns and idle cash sessions."""
     if draws < 1:
@@ -106,11 +114,7 @@ def bootstrap(result: Result, *, draws: int = 500) -> dict[str, Interval | None]
     rng = Random(result.seed)
     for _ in range(draws):
         selected = rng.choices(blocks, k=len(blocks))
-        cash_and_trades = [
-            *chain.from_iterable(block for block, _ in selected),
-            *repeat(0.0, idle),
-        ]
-        metrics = summarize(_equity(cash_and_trades), [value for _, value in selected])
+        metrics = _sample_blocks(selected, idle)
         _record_sample(samples, metrics)
     return {name: confidence_interval(values) for name, values in samples.items()}
 

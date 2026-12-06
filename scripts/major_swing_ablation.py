@@ -57,15 +57,33 @@ def _stock_metrics(rows: list[Row]) -> dict[str, tuple[float, float, float, int]
     }
 
 
-def _gates(base: list[Row], control: list[Row], stress: list[Row]) -> tuple[str, ...]:
-    current, comparator = _stock_metrics(base), _stock_metrics(control)
-    top = max(current, key=lambda asset: current[asset][0])
-    a, b = list(current.values()), list(comparator.values())
-    wins = sum(
+def _winning_folds(base: list[Row], control: list[Row]) -> int:
+    return sum(
         median(r.result.result.metrics.sharpe for r in base if r.fold == fold)
         > median(r.result.result.metrics.sharpe for r in control if r.fold == fold)
         for fold in sorted({r.fold for r in base})
     )
+
+
+def _without_best_has_higher_sharpe(
+    candidate: dict[str, tuple[float, float, float, int]],
+    comparator: dict[str, tuple[float, float, float, int]],
+    top: str,
+) -> bool:
+    return median(
+        values[1] for asset, values in candidate.items() if asset != top
+    ) > median(values[1] for asset, values in comparator.items() if asset != top)
+
+
+def _positive_stress(rows: list[Row]) -> bool:
+    return median(value[0] for value in _stock_metrics(rows).values()) > 0
+
+
+def _gates(base: list[Row], control: list[Row], stress: list[Row]) -> tuple[str, ...]:
+    current, comparator = _stock_metrics(base), _stock_metrics(control)
+    top = max(current, key=lambda asset: current[asset][0])
+    a, b = list(current.values()), list(comparator.values())
+    wins = _winning_folds(base, control)
     checks = (
         (
             median(v[0] for v in a) > max(0, median(v[0] for v in b)),
@@ -75,13 +93,9 @@ def _gates(base: list[Row], control: list[Row], stress: list[Row]) -> tuple[str,
         (median(v[2] for v in a) <= median(v[2] for v in b) + 0.02, "drawdown limit"),
         (median(v[3] for v in a) >= 30, "30 trades"),
         (wins >= 2, "two winning folds"),
+        (_positive_stress(stress), "positive stressed CAGR"),
         (
-            median(v[0] for v in _stock_metrics(stress).values()) > 0,
-            "positive stressed CAGR",
-        ),
-        (
-            median(v[1] for asset, v in current.items() if asset != top)
-            > median(v[1] for asset, v in comparator.items() if asset != top),
+            _without_best_has_higher_sharpe(current, comparator, top),
             "remove best stock",
         ),
     )
@@ -140,25 +154,39 @@ def _select(
     return chosen, gates
 
 
+def _giveback_text(group: list[Row]) -> str:
+    gives = [r.result.giveback for r in group if r.result.giveback is not None]
+    return f"{fmean(gives):.1%}" if gives else "—"
+
+
+def _capture_text(group: list[Row]) -> str:
+    total = sum(row.result.timing.swings for row in group)
+    hits = sum(row.result.timing.both for row in group)
+    spanning = sum(row.result.spanning for row in group)
+    return f"{hits}/{total} | {spanning}"
+
+
+def _table_row(rows: list[Row], side: int, rule: tuple[str, str], case: str) -> str:
+    group = [r for r in rows if (r.side, r.rule, r.case) == (side, rule, case)]
+    stats = list(_stock_metrics(group).values())
+    give = _giveback_text(group)
+    capture = _capture_text(group)
+    label = "Long" if side == 1 else "Short"
+    return (
+        f"| {label} | {' / '.join(rule)} | {case} | {median(v[0] for v in stats):.2%} | "
+        f"{median(v[1] for v in stats):.3f} | {median(v[2] for v in stats):.2%} | "
+        f"{median(r.result.exposure for r in group):.1%} | {give} | "
+        f"{capture} |"
+    )
+
+
 def _table(rows: list[Row]) -> list[str]:
     lines = [
         "| Side | Entry / exit | Cost | CAGR | Sharpe | Drawdown | Exposure | Giveback | Both ends | Spanned |",
         "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for side, rule, case in dict.fromkeys((r.side, r.rule, r.case) for r in rows):
-        group = [r for r in rows if (r.side, r.rule, r.case) == (side, rule, case)]
-        stats = list(_stock_metrics(group).values())
-        gives = [r.result.giveback for r in group if r.result.giveback is not None]
-        give = f"{fmean(gives):.1%}" if gives else "—"
-        n = sum(r.result.timing.swings for r in group)
-        hits = sum(r.result.timing.both for r in group)
-        label = "Long" if side == 1 else "Short"
-        lines.append(
-            f"| {label} | {' / '.join(rule)} | {case} | {median(v[0] for v in stats):.2%} | "
-            f"{median(v[1] for v in stats):.3f} | {median(v[2] for v in stats):.2%} | "
-            f"{median(r.result.exposure for r in group):.1%} | {give} | "
-            f"{hits}/{n} | {sum(r.result.spanning for r in group)} |"
-        )
+        lines.append(_table_row(rows, side, rule, case))
     return lines
 
 
@@ -212,6 +240,99 @@ def _csv(output: Path, rows: list[Row]) -> None:
             )
 
 
+_Selection = tuple[tuple[str, str], dict[tuple[str, str], tuple[str, ...]]]
+
+
+def _record_rows(storage: Path, panel: list[MarketData], rows: list[Row]) -> None:
+    snapshot = sha256(repr(panel).encode()).hexdigest()
+    with connect(storage) as db:
+        init_ledger(db)
+        with db:
+            db.executemany(
+                "INSERT INTO trials (lineage, variant) VALUES (?, ?)",
+                [
+                    (
+                        f"swing-ablation-v2:{r.asset}:{r.side}",
+                        f"{snapshot}:{r.fold}:{r.rule}:{r.case}",
+                    )
+                    for r in rows
+                ],
+            )
+
+
+def _gate_summary(long: _Selection, short: _Selection) -> list[str]:
+    summary: list[str] = []
+    for label, chosen, gates in (
+        ("Long", *long),
+        ("Short", *short),
+    ):
+        summary.append(
+            f"### {label}: {' / '.join(chosen)} ({'diagnostic only' if gates[chosen] else 'passed'})"
+        )
+        summary += [
+            f"- {' / '.join(rule)}: {', '.join(failed) if failed else 'Passed all gates'}"
+            for rule, failed in gates.items()
+        ]
+    return summary
+
+
+_STUDY_FOOTER = (
+    "Short financing is hypothetical. Borrow availability is unknown. The current-name sample has survivorship bias.",
+    "",
+    "Reproduce: python -m scripts.major_swing_ablation --end-date 2026-11-28",
+    "",
+    "[Per-stock and per-window results](results.csv)",
+)
+
+
+def _write_report(
+    output: Path,
+    panel: list[MarketData],
+    development: list[Row],
+    later: list[Row],
+    long: _Selection,
+    short: _Selection,
+) -> Path:
+    dates = panel[0].dates
+    path = output / "report.md"
+    summary = [
+        "---",
+        "type: Research Report",
+        "title: Major swing ablation",
+        "---",
+        "# Major Swing Ablation",
+        "",
+        NOTICE,
+        "",
+        f"{panel[0].provider}, {len(panel)} stocks, {dates[0]} through {dates[-1]}.",
+        *([SYNTHETIC_BANNER] if any(market.synthetic for market in panel) else []),
+        "The period from March 2021 was previously examined. There is no unused evaluation period in this run.",
+        "The protocol and selection gates are in docs/major-swing-v2.md.",
+        "Drawdown, CAGR and Sharpe are medians across stocks of within-stock fold medians.",
+        "Giveback weights trades by their favorable excursion within each stock-window, then averages those ratios. "
+        "It can exceed 100% when favorable trades turn negative. "
+        "Exposure is average allocated exposure. Spanned swings are distinct from same-trade endpoint hits.",
+        "",
+        "## Development ablation",
+        "",
+        *_table(development),
+        "",
+        "## Acceptance gates",
+        "",
+    ]
+    summary.extend(_gate_summary(long, short))
+    summary += [
+        "",
+        "## Historical stress check",
+        "",
+        *_table(later),
+        "",
+        *_STUDY_FOOTER,
+    ]
+    path.write_text("\n".join(summary) + "\n", encoding="utf-8")
+    return path
+
+
 def study(markets: list[MarketData], output: Path, storage: Path) -> Path:
     """Run chronological fixed-rule comparisons and preserve all trials."""
     panel = _common(markets)
@@ -251,71 +372,10 @@ def study(markets: list[MarketData], output: Path, storage: Path) -> Path:
     )
     output.mkdir(parents=True, exist_ok=True)
     _csv(output, development + later)
-    snapshot = sha256(repr(panel).encode()).hexdigest()
-    with connect(storage) as db:
-        init_ledger(db)
-        with db:
-            db.executemany(
-                "INSERT INTO trials (lineage, variant) VALUES (?, ?)",
-                [
-                    (
-                        f"swing-ablation-v2:{r.asset}:{r.side}",
-                        f"{snapshot}:{r.fold}:{r.rule}:{r.case}",
-                    )
-                    for r in development + later
-                ],
-            )
-    path = output / "report.md"
-    summary = [
-        "---",
-        "type: Research Report",
-        "title: Major swing ablation",
-        "---",
-        "# Major Swing Ablation",
-        "",
-        NOTICE,
-        "",
-        f"{panel[0].provider}, {len(panel)} stocks, {dates[0]} through {dates[-1]}.",
-        *([SYNTHETIC_BANNER] if any(market.synthetic for market in panel) else []),
-        "The period from March 2021 was previously examined. There is no unused evaluation period in this run.",
-        "The protocol and selection gates are in docs/major-swing-v2.md.",
-        "Drawdown, CAGR and Sharpe are medians across stocks of within-stock fold medians.",
-        "Giveback weights trades by their favorable excursion within each stock-window, then averages those ratios. "
-        "It can exceed 100% when favorable trades turn negative. "
-        "Exposure is average allocated exposure. Spanned swings are distinct from same-trade endpoint hits.",
-        "",
-        "## Development ablation",
-        "",
-        *_table(development),
-        "",
-        "## Acceptance gates",
-        "",
-    ]
-    for label, chosen, gates in (
-        ("Long", long, long_gates),
-        ("Short", short, short_gates),
-    ):
-        summary.append(
-            f"### {label}: {' / '.join(chosen)} ({'diagnostic only' if gates[chosen] else 'passed'})"
-        )
-        summary += [
-            f"- {' / '.join(rule)}: {', '.join(failed) if failed else 'Passed all gates'}"
-            for rule, failed in gates.items()
-        ]
-    summary += [
-        "",
-        "## Historical stress check",
-        "",
-        *_table(later),
-        "",
-        "Short financing is hypothetical. Borrow availability is unknown. The current-name sample has survivorship bias.",
-        "",
-        "Reproduce: python -m scripts.major_swing_ablation --end-date 2026-11-28",
-        "",
-        "[Per-stock and per-window results](results.csv)",
-    ]
-    path.write_text("\n".join(summary) + "\n", encoding="utf-8")
-    return path
+    _record_rows(storage, panel, development + later)
+    return _write_report(
+        output, panel, development, later, (long, long_gates), (short, short_gates)
+    )
 
 
 def main() -> None:

@@ -78,6 +78,16 @@ def test_swing_report_replays_and_withholds_changed_history(
         assert db.execute("SELECT COUNT(*) FROM holdouts").fetchone() == (2,)
 
 
+def _assert_study_phases(rows: list[dict[str, str]], side: str, asset: str) -> None:
+    expected = {*CANDIDATES, CONTROL}
+    group = [row for row in rows if row["side"] == side and row["asset"] == asset]
+    assert {
+        row["strategy"] for row in group if row["period"] == "Development"
+    } == expected
+    later = {row["strategy"] for row in group if row["period"] == "Later check"}
+    assert len(later) == 2 and CONTROL in later
+
+
 def test_major_swing_report_aligns_panel_and_logs_each_observation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -101,17 +111,9 @@ def test_major_swing_report_aligns_panel_and_logs_each_observation(
     assert "is not fresh holdout evidence" in report
     with (output / "results.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(DictReader(stream))
-    expected = {*CANDIDATES, CONTROL}
     for side in ("LONG", "SHORT"):
         for asset in panel:
-            group = [
-                row for row in rows if row["side"] == side and row["asset"] == asset
-            ]
-            assert {
-                row["strategy"] for row in group if row["period"] == "Development"
-            } == expected
-            later = {row["strategy"] for row in group if row["period"] == "Later check"}
-            assert len(later) == 2 and CONTROL in later
+            _assert_study_phases(rows, side, asset)
     with connect(tmp_path / "runs.sqlite3") as db:
         assert db.execute("SELECT COUNT(*) FROM trials").fetchone() == (len(rows),)
         assert db.execute("SELECT COUNT(*) FROM holdouts").fetchone() == (0,)

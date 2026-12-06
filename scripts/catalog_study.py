@@ -136,28 +136,53 @@ def _write_csv(output: Path, outcomes: Sequence[Outcome]) -> None:
             )
 
 
+def _rank_row(
+    identifier: str, group: list[Outcome]
+) -> tuple[float, str, str, float, float, int] | None:
+    metrics = [item.metrics for item in group if item.metrics is not None]
+    if len(metrics) != len(UNIVERSE) or median(m.trade_count for m in metrics) < 30:
+        return None
+    return (
+        median(m.sharpe for m in metrics),
+        identifier,
+        group[0].rule["strategy_name"],
+        median(m.cagr for m in metrics),
+        median(m.max_drawdown for m in metrics),
+        sum(m.cagr > 0 for m in metrics),
+    )
+
+
 def _rank(
     outcomes: Sequence[Outcome],
 ) -> list[tuple[float, str, str, float, float, int]]:
     by_id: dict[str, list[Outcome]] = defaultdict(list)
     for item in outcomes:
         by_id[item.rule["strategy_id"]].append(item)
-    ranked = []
-    for identifier, group in by_id.items():
-        metrics = [item.metrics for item in group if item.metrics is not None]
-        if len(metrics) != len(UNIVERSE) or median(m.trade_count for m in metrics) < 30:
-            continue
-        ranked.append(
-            (
-                median(m.sharpe for m in metrics),
-                identifier,
-                group[0].rule["strategy_name"],
-                median(m.cagr for m in metrics),
-                median(m.max_drawdown for m in metrics),
-                sum(m.cagr > 0 for m in metrics),
-            )
-        )
+    ranked = [
+        row
+        for identifier, group in by_id.items()
+        if (row := _rank_row(identifier, group)) is not None
+    ]
     return sorted(ranked, reverse=True)
+
+
+_EXECUTION_NOTES = (
+    "## Execution Assumptions",
+    "",
+    "Next-open entries and scheduled exits. Daily bracket checks use the opening price after gaps "
+    "and assume stop first if both prices touch. Fees and slippage total 10 bps per fill. "
+    "Long exposure is 100%, short exposure is 50%, and the adjusted-price tick proxy is INR 0.05.",
+    "Completed weekly bars inform the higher-timeframe profile. Positions are independent by stock. "
+    "These medians are not portfolio returns. The selected universe has survivorship bias. "
+    "Short borrow costs are unmodeled. Development ranks are exploratory after searching this catalog.",
+    "Daily pivots use the prior session. Pullback reclaim requires a preceding favorable close "
+    "before the adverse excursion. VWAP bands use daily volume-weighted typical prices.",
+    "Chart patterns use strict confirmed price pivots. Where the catalog omits a pivot window, "
+    "the primary pattern uses three bars on either side. Harmonic and Elliott rules are "
+    "mechanical tests of catalog ratios and confirmed swing sequences.",
+    "",
+    "[All per-stock outcomes](results.csv)",
+)
 
 
 def _report(
@@ -204,21 +229,7 @@ def _report(
         "",
         *(f"- {reason}: {count:,} pairs" for reason, count in reasons.most_common()),
         "",
-        "## Execution Assumptions",
-        "",
-        "Next-open entries and scheduled exits. Daily bracket checks use the opening price after gaps "
-        "and assume stop first if both prices touch. Fees and slippage total 10 bps per fill. "
-        "Long exposure is 100%, short exposure is 50%, and the adjusted-price tick proxy is INR 0.05.",
-        "Completed weekly bars inform the higher-timeframe profile. Positions are independent by stock. "
-        "These medians are not portfolio returns. The selected universe has survivorship bias. "
-        "Short borrow costs are unmodeled. Development ranks are exploratory after searching this catalog.",
-        "Daily pivots use the prior session. Pullback reclaim requires a preceding favorable close "
-        "before the adverse excursion. VWAP bands use daily volume-weighted typical prices.",
-        "Chart patterns use strict confirmed price pivots. Where the catalog omits a pivot window, "
-        "the primary pattern uses three bars on either side. Harmonic and Elliott rules are "
-        "mechanical tests of catalog ratios and confirmed swing sequences.",
-        "",
-        "[All per-stock outcomes](results.csv)",
+        *_EXECUTION_NOTES,
     ]
     path = output / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -239,8 +250,7 @@ def _panel(end: date, offline: bool) -> list[MarketData]:
     )
 
 
-def main() -> None:
-    """Load a common daily panel and account for every catalog pair."""
+def _parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, default=CATALOG)
     parser.add_argument(
@@ -252,6 +262,13 @@ def main() -> None:
         action="store_true",
         help="Audit execution on labeled synthetic prices.",
     )
+
+    return parser
+
+
+def main() -> None:
+    """Load a common daily panel and account for every catalog pair."""
+    parser = _parser()
     args = parser.parse_args()
     with args.catalog.open(encoding="utf-8", newline="") as handle:
         rows = list(DictReader(handle))

@@ -15,19 +15,55 @@ import pytest
 from scripts import check_links, commit_index, indicator_docs, secret_scan, smoke_live
 from scripts import submission_check as submission
 
+_SMOKE_CASES = [
+    ("healthy", 0, 0),
+    ("cold start", 0, 1),
+    ("timeout", 2, 1),
+    ("unreachable", 2, 1),
+    ("not found", 1, 0),
+    ("live health", 1, 0),
+    ("bad JSON", 1, 0),
+    ("no downloads", 1, 0),
+]
+
+
+def _assert_synthetic_request(request: Request) -> None:
+    assert request.get_method() == "POST"
+    assert request.get_header("Content-type") == "application/json"
+    assert isinstance(request.data, bytes)
+    assert loads(request.data) == {
+        "idea": "EMA50 > EMA200",
+        "asset": "NIFTY",
+        "seed": 42,
+    }
+
+
+def _simulate_connection(request: Request, case: str, attempts: int) -> None:
+    if case == "timeout":
+        raise TimeoutError
+    if case == "unreachable":
+        raise URLError("offline fixture")
+    if case == "not found" or (case == "cold start" and attempts == 1):
+        code = 404 if case == "not found" else 503
+        raise HTTPError(request.full_url, code, "fixture", Message(), None)
+
+
+def _deployment_reply(request: Request, path: str, case: str) -> BytesIO:
+    if path == "/healthz":
+        if case == "bad JSON":
+            return BytesIO(b"<!doctype html>")
+        mode = "live" if case == "live health" else "synthetic"
+        return BytesIO(dumps({"status": "ok", "data_mode": mode}).encode())
+    if path == "/api/research":
+        _assert_synthetic_request(request)
+        downloads = {} if case == "no downloads" else {"html": "/report"}
+        return BytesIO(dumps({"synthetic": True, "downloads": downloads}).encode())
+    return BytesIO(b"fixture page")
+
 
 @pytest.mark.parametrize(
     ("case", "status", "retries"),
-    [
-        ("healthy", 0, 0),
-        ("cold start", 0, 1),
-        ("timeout", 2, 1),
-        ("unreachable", 2, 1),
-        ("not found", 1, 0),
-        ("live health", 1, 0),
-        ("bad JSON", 1, 0),
-        ("no downloads", 1, 0),
-    ],
+    _SMOKE_CASES,
 )
 def test_deployment_smoke_contract(
     case: str, status: int, retries: int, monkeypatch: pytest.MonkeyPatch
@@ -41,30 +77,8 @@ def test_deployment_smoke_contract(
         path = request.full_url.removeprefix(base)
         calls.append(path)
         assert timeout == 3
-        if case == "timeout":
-            raise TimeoutError
-        if case == "unreachable":
-            raise URLError("offline fixture")
-        if case == "not found" or (case == "cold start" and len(calls) == 1):
-            code = 404 if case == "not found" else 503
-            raise HTTPError(request.full_url, code, "fixture", Message(), None)
-        if path == "/healthz":
-            if case == "bad JSON":
-                return BytesIO(b"<!doctype html>")
-            mode = "live" if case == "live health" else "synthetic"
-            return BytesIO(dumps({"status": "ok", "data_mode": mode}).encode())
-        if path == "/api/research":
-            assert request.get_method() == "POST"
-            assert request.get_header("Content-type") == "application/json"
-            assert isinstance(request.data, bytes)
-            assert loads(request.data) == {
-                "idea": "EMA50 > EMA200",
-                "asset": "NIFTY",
-                "seed": 42,
-            }
-            downloads = {} if case == "no downloads" else {"html": "/report"}
-            return BytesIO(dumps({"synthetic": True, "downloads": downloads}).encode())
-        return BytesIO(b"fixture page")
+        _simulate_connection(request, case, len(calls))
+        return _deployment_reply(request, path, case)
 
     monkeypatch.setattr(smoke_live, "urlopen", open_fixture)
     monkeypatch.setattr(smoke_live, "sleep", sleeps.append)
@@ -148,17 +162,20 @@ def test_submission_coverage_uses_isolated_data_and_restores_environment(
     assert os.environ.get("COVERAGE_FILE") == initial
 
 
+_CI_CASES = [
+    "verified",
+    "wrong SHA",
+    "run failed",
+    "wrong job",
+    "step failed",
+    "dirty",
+    "network",
+]
+
+
 @pytest.mark.parametrize(
     "case",
-    [
-        "verified",
-        "wrong SHA",
-        "run failed",
-        "wrong job",
-        "step failed",
-        "dirty",
-        "network",
-    ],
+    _CI_CASES,
 )
 def test_submission_requires_exact_clean_ci_type_proof(
     case: str, monkeypatch: pytest.MonkeyPatch

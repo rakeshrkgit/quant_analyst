@@ -275,13 +275,16 @@ class Risk(RiskModel):
             return "The fixed target must be above the fixed stop for longs and below it for shorts."
         if stop and stop.kind == "percent" and stop.value == 100 and not short:
             return "A long position needs a stop above zero. Set the stop below 100%."
-        if short and any(
-            target.kind == "percent" and target.value == 100 for target in self.targets
-        ):
+        if short and self._has_unreachable_target():
             return (
                 "A short position needs a target above zero. Set the target below 100%."
             )
         return ""
+
+    def _has_unreachable_target(self) -> bool:
+        return any(
+            target.kind == "percent" and target.value == 100 for target in self.targets
+        )
 
     def _fixed_target_wrong_side(self, short: bool) -> bool:
         stop = self.stop

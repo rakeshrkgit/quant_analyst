@@ -86,6 +86,18 @@ def _label(side: int) -> str:
     return "LONG" if side == 1 else "SHORT"
 
 
+def _summary_row(phase: str, side: int, rule: str, group: list[Observation]) -> str:
+    m = [row.metrics for row in group]
+    c = _sum(group)
+    n = max(1, c.swings)
+    return (
+        f"| {phase} | {_label(side)} | {rule} | {c.swings} | {c.entries / n:.1%} | "
+        f"{c.exits / n:.1%} | {c.both}/{c.swings} ({c.both / n:.1%}) | {c.capture / n:.1%} | "
+        f"{sum(x.trade_count for x in m)} | {median(x.cagr for x in m):.2%} | "
+        f"{median(x.sharpe for x in m):.3f} | {median(x.max_drawdown for x in m):.2%} |"
+    )
+
+
 def _table(rows: list[Observation]) -> list[str]:
     lines = [
         "| Period | Side | Rule | Swings | Entry near start | Exit near end | Both, same trade | "
@@ -99,15 +111,7 @@ def _table(rows: list[Observation]) -> list[str]:
             for row in rows
             if (row.phase, row.side, row.rule) == (phase, side, rule)
         ]
-        m = [row.metrics for row in group]
-        c = _sum(group)
-        n = max(1, c.swings)
-        lines.append(
-            f"| {phase} | {_label(side)} | {rule} | {c.swings} | {c.entries / n:.1%} | "
-            f"{c.exits / n:.1%} | {c.both}/{c.swings} ({c.both / n:.1%}) | {c.capture / n:.1%} | "
-            f"{sum(x.trade_count for x in m)} | {median(x.cagr for x in m):.2%} | "
-            f"{median(x.sharpe for x in m):.3f} | {median(x.max_drawdown for x in m):.2%} |"
-        )
+        lines.append(_summary_row(phase, side, rule, group))
     return lines
 
 
@@ -152,6 +156,28 @@ def _write_results(path: Path, rows: list[Observation]) -> None:
             )
 
 
+_MEASUREMENT_NOTES = (
+    "## Rules and measurement",
+    "",
+    "- Confirmed pivot reclaim. Confirm a 3-left/3-right pivot and break the prior candle's opposite edge "
+    "within 10 sessions. Exit on the opposite pivot confirmation.",
+    "- RSI stretch recovery. Cross out of RSI14 oversold/overbought. Exit when RSI fades from the opposite extreme.",
+    "- Failed breakout reversal. Sweep a prior 20-session extreme and close back across it. Exit on an opposite sweep.",
+    "- All candidates also exit on a close beyond a prior 10-session adverse extreme. The EMA9/25 control exits at the opposite crossover.",
+    "- Major legs are labeled from adjusted closes with a 1.10 high-to-low ratio and only counted after "
+    "a reversal of the same ratio. Labels never feed trading decisions.",
+    "- A near-end fill must be within 25% of the realized swing's price range from the endpoint. Entry must occur "
+    "on the leg and exit can be up to five sessions after the end. Both hits require the same trade.",
+    "- Mean capture measures the best single trade's favorable price fraction within each leg, capped at 100%. "
+    "Uncaptured legs count zero. This timing measure is gross. CAGR and drawdown include friction.",
+    "- Use next-open fills, 5 bps fees and 5 bps slippage each fill. Long uses 100% exposure and short uses 50%. "
+    "Daily borrow costs and short availability are unmodeled. This present-day sample has survivorship bias.",
+    "- Counts are pooled across stocks. CAGR, Sharpe and drawdown are medians of independent stock backtests.",
+    "",
+    "[Per-stock results](results.csv)",
+)
+
+
 def _write(
     output: Path,
     markets: list[MarketData],
@@ -180,28 +206,30 @@ def _write(
         "",
         *_table(rows),
         "",
-        "## Rules and measurement",
-        "",
-        "- Confirmed pivot reclaim. Confirm a 3-left/3-right pivot and break the prior candle's opposite edge "
-        "within 10 sessions. Exit on the opposite pivot confirmation.",
-        "- RSI stretch recovery. Cross out of RSI14 oversold/overbought. Exit when RSI fades from the opposite extreme.",
-        "- Failed breakout reversal. Sweep a prior 20-session extreme and close back across it. Exit on an opposite sweep.",
-        "- All candidates also exit on a close beyond a prior 10-session adverse extreme. The EMA9/25 control exits at the opposite crossover.",
-        "- Major legs are labeled from adjusted closes with a 1.10 high-to-low ratio and only counted after "
-        "a reversal of the same ratio. Labels never feed trading decisions.",
-        "- A near-end fill must be within 25% of the realized swing's price range from the endpoint. Entry must occur "
-        "on the leg and exit can be up to five sessions after the end. Both hits require the same trade.",
-        "- Mean capture measures the best single trade's favorable price fraction within each leg, capped at 100%. "
-        "Uncaptured legs count zero. This timing measure is gross. CAGR and drawdown include friction.",
-        "- Use next-open fills, 5 bps fees and 5 bps slippage each fill. Long uses 100% exposure and short uses 50%. "
-        "Daily borrow costs and short availability are unmodeled. This present-day sample has survivorship bias.",
-        "- Counts are pooled across stocks. CAGR, Sharpe and drawdown are medians of independent stock backtests.",
-        "",
-        "[Per-stock results](results.csv)",
+        *_MEASUREMENT_NOTES,
     ]
     path = output / "report.md"
     path.write_text("\n".join(content) + "\n", encoding="utf-8")
     return path
+
+
+def _record_study(
+    storage: Path, panel: list[MarketData], rows: list[Observation]
+) -> None:
+    snapshot = sha256(repr(panel).encode()).hexdigest()
+    with connect(storage) as db:
+        init_ledger(db)
+        with db:
+            db.executemany(
+                "INSERT INTO trials (lineage, variant) VALUES (?, ?)",
+                [
+                    (
+                        f"major-swing-v1:{row.asset}:{row.side}:{row.phase}",
+                        f"{snapshot}:{row.rule}",
+                    )
+                    for row in rows
+                ],
+            )
 
 
 def study(markets: Sequence[MarketData], output: Path, storage: Path) -> Path:
@@ -222,20 +250,7 @@ def study(markets: Sequence[MarketData], output: Path, storage: Path) -> Path:
         for rule in (chosen[side], CONTROL)
         for daily in models
     )
-    snapshot = sha256(repr(panel).encode()).hexdigest()
-    with connect(storage) as db:
-        init_ledger(db)
-        with db:
-            db.executemany(
-                "INSERT INTO trials (lineage, variant) VALUES (?, ?)",
-                [
-                    (
-                        f"major-swing-v1:{row.asset}:{row.side}:{row.phase}",
-                        f"{snapshot}:{row.rule}",
-                    )
-                    for row in rows
-                ],
-            )
+    _record_study(storage, panel, rows)
     return _write(output, panel, end, chosen, rows)
 
 

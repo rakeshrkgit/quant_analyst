@@ -13,7 +13,7 @@ from examples.fixtures import (
     load_fixtures,
 )
 from reports.content import NOTICE
-from research_engine.market_data import synthetic_market
+from research_engine.market_data import MarketData, synthetic_market
 from research_engine.pipeline import Research
 from research_engine.service import (
     DEFAULT_OUTPUT,
@@ -59,6 +59,15 @@ def _status(result: Research) -> str:
     return "accepted"
 
 
+def _fixture_market(key: str, asset: str, sample: Sample) -> MarketData:
+    engineered = key in {"sparse-outlier", "collapse", "contaminated"}
+    return (
+        engineered_market(sample.end, sample.seed, collapse=key == "collapse")
+        if engineered
+        else synthetic_market(asset, sample.end, 420, sample.seed)
+    )
+
+
 def _evaluate(fixture: Fixture, root: Path, sample: Sample) -> Outcome:
     if fixture.key == "lookahead":
         return Outcome(
@@ -68,12 +77,7 @@ def _evaluate(fixture: Fixture, root: Path, sample: Sample) -> Outcome:
     strategy = parse_idea(fixture.idea)
     if fixture.dsl is not None and strategy != fixture.dsl:
         raise ValueError(f"DSL mismatch in fixture {fixture.key}")
-    engineered = fixture.key in {"sparse-outlier", "collapse", "contaminated"}
-    market = (
-        engineered_market(sample.end, sample.seed, collapse=fixture.key == "collapse")
-        if engineered
-        else synthetic_market(strategy.asset, sample.end, 420, sample.seed)
-    )
+    market = _fixture_market(fixture.key, strategy.asset, sample)
     try:
         result, paths = research_and_export(
             fixture.idea,

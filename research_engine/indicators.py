@@ -94,6 +94,16 @@ def _true_ranges(bars: Sequence[Bar]) -> list[float]:
     ]
 
 
+def _changes(average: Values) -> Values:
+    return [
+        None,
+        *(
+            current - prior if current is not None and prior is not None else None
+            for prior, current in zip(average, average[1:])
+        ),
+    ]
+
+
 def _moving(name: str, period: int, slope: bool, bars: Sequence[Bar]) -> Values:
     closes = [bar.close for bar in bars]
     if name == "rsi":
@@ -107,13 +117,7 @@ def _moving(name: str, period: int, slope: bool, bars: Sequence[Bar]) -> Values:
     )
     if not slope or not average:
         return average
-    return [
-        None,
-        *(
-            current - prior if current is not None and prior is not None else None
-            for prior, current in zip(average, average[1:])
-        ),
-    ]
+    return _changes(average)
 
 
 def legacy_values(name: str, bars: Sequence[Bar]) -> Values:
@@ -133,38 +137,52 @@ def legacy_values(name: str, bars: Sequence[Bar]) -> Values:
     raise ValueError(f"Unknown daily indicator: {name}")
 
 
+def _indicator_reference(
+    name: str,
+) -> tuple[str, str, int | None, str | None, int | None]:
+    from dsl.registry import REGISTRY, operand_parts, resolve_indicator
+
+    base, change, length = operand_parts(name)
+    canonical = f"{base}14" if base in {"rsi", "atr"} else base
+    reference = resolve_indicator(canonical)
+    if reference is None:
+        raise ValueError(f"Unknown daily indicator: {name}")
+    identifier, line, period = reference
+    item = REGISTRY[identifier]
+    if (
+        period is not None
+        and not item.parameters[0].min <= period <= item.parameters[0].max
+    ):
+        raise ValueError(f"Invalid indicator window in {name}")
+    return identifier, line, period, change, length
+
+
+def _indicator_frame(bars: Sequence[Bar]) -> Any:
+    pandas = import_module("pandas")
+    return pandas.DataFrame(
+        {
+            field: [getattr(bar, field) for bar in bars]
+            for field in ("open", "high", "low", "close", "volume")
+        },
+        dtype=float,
+    )
+
+
 def indicator_columns(names: Sequence[str], bars: Sequence[Bar]) -> dict[str, Values]:
     """Compute each requested indicator family and parameter set once per signal pass."""
-    from dsl.registry import REGISTRY, operand_parts, resolve_indicator
+    from dsl.registry import REGISTRY
     from research_engine.indicator_math import clean, transform
 
     context: dict[str, Any] = {"bars": bars}
     cache: dict[tuple[str, int | None], dict[str, Any]] = {}
     output = {}
     for name in names:
-        base, change, length = operand_parts(name)
-        canonical = f"{base}14" if base in {"rsi", "atr"} else base
-        reference = resolve_indicator(canonical)
-        if reference is None:
-            raise ValueError(f"Unknown daily indicator: {name}")
-        identifier, line, period = reference
+        identifier, line, period, change, length = _indicator_reference(name)
         item = REGISTRY[identifier]
-        if (
-            period is not None
-            and not item.parameters[0].min <= period <= item.parameters[0].max
-        ):
-            raise ValueError(f"Invalid indicator window in {name}")
         key = identifier, period
         if key not in cache:
             if not item.legacy and "frame" not in context:
-                pandas = import_module("pandas")
-                context["frame"] = pandas.DataFrame(
-                    {
-                        field: [getattr(bar, field) for bar in bars]
-                        for field in ("open", "high", "low", "close", "volume")
-                    },
-                    dtype=float,
-                )
+                context["frame"] = _indicator_frame(bars)
             cache[key] = item.compute(context, period or 1)
         values = cache[key][line]
         if change is not None and length is not None:

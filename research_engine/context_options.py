@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any
 
-from research_engine.context_data import Options, utc_key
+from research_engine.context_data import Options, Strike, utc_key
 from research_engine.context_panels import difference, history_by_session, panel, stamp
 
 
@@ -53,28 +53,32 @@ def _position(price_change: float | None, oi_change: int | None) -> str | None:
     )
 
 
+def _strike_changes(result: dict[str, Any], old: Strike | None) -> None:
+    for side in ("call", "put"):
+        oi = result[side + "_oi"] - getattr(old, side + "_oi") if old else None
+        premium = result[side + "_price"]
+        old_premium = getattr(old, side + "_price") if old else None
+        delta = (
+            premium - old_premium
+            if premium is not None and old_premium is not None
+            else None
+        )
+        result.update(
+            {
+                side + "_oi_change": oi,
+                side + "_premium_change": delta,
+                side + "_position": _position(delta, oi),
+            }
+        )
+
+
 def _strike_table(chain: Options, previous: Options | None) -> list[dict[str, Any]]:
     earlier = {row.strike: row for row in previous.strikes} if previous else {}
     output = []
     for row in sorted(chain.strikes, key=lambda item: item.strike):
         old = earlier.get(row.strike)
         result = row.model_dump()
-        for side in ("call", "put"):
-            oi = result[side + "_oi"] - getattr(old, side + "_oi") if old else None
-            premium = result[side + "_price"]
-            old_premium = getattr(old, side + "_price") if old else None
-            delta = (
-                premium - old_premium
-                if premium is not None and old_premium is not None
-                else None
-            )
-            result.update(
-                {
-                    side + "_oi_change": oi,
-                    side + "_premium_change": delta,
-                    side + "_position": _position(delta, oi),
-                }
-            )
+        _strike_changes(result, old)
         output.append(result)
     return output
 

@@ -39,6 +39,20 @@ def _columns(rows: Iterator[list[str]]) -> tuple[int, dict[str, int], dict[str, 
     return index, calls, puts
 
 
+def _option_values(
+    row: list[str], calls: dict[str, int], puts: dict[str, int]
+) -> dict[str, Decimal | None]:
+    try:
+        values = {
+            f"{side}_{label}": _number(row[columns[name]])
+            for side, columns in (("call", calls), ("put", puts))
+            for name, label in (("OI", "oi"), ("IV", "iv"), ("LTP", "price"))
+        }
+    except IndexError as error:
+        raise ValueError("A strike row is missing option columns") from error
+    return values
+
+
 def _strikes(
     rows: Iterator[list[str]], index: int, calls: dict[str, int], puts: dict[str, int]
 ) -> list[Strike]:
@@ -51,14 +65,7 @@ def _strikes(
             "TOTALS",
         }:
             continue
-        try:
-            values = {
-                f"{side}_{label}": _number(row[columns[name]])
-                for side, columns in (("call", calls), ("put", puts))
-                for name, label in (("OI", "oi"), ("IV", "iv"), ("LTP", "price"))
-            }
-        except IndexError as error:
-            raise ValueError("A strike row is missing option columns") from error
+        values = _option_values(row, calls, puts)
         if values["call_oi"] is None or values["put_oi"] is None:
             continue
         strikes.append(Strike.model_validate({"strike": _number(row[index]), **values}))

@@ -171,63 +171,102 @@ def prepare_execution(
     return PreparedExecution(tuple(bars), kind, friction, volatilities, long_allocation)
 
 
+def _close_trade(
+    market: PreparedExecution,
+    position: _Position,
+    mark: float,
+    index: int,
+    trades: list[Trade],
+) -> float:
+    cash = _value(
+        position,
+        mark,
+        market.friction,
+        market.kind == "SHORT_EQUITY",
+        closing=True,
+        long_allocation=market.long_allocation,
+    )
+    trades.append(Trade(position.bar, index, cash / position.starting_equity - 1))
+    return cash
+
+
+def _settle_session(
+    market: PreparedExecution,
+    pos: _Position | None,
+    bar: Bar,
+    index: int,
+    cash: float,
+    volatility: float,
+    trades: list[Trade],
+    terminal: bool,
+) -> tuple[float, _Position | None]:
+    if pos is not None:
+        mark = _mark(pos, bar.close, index, volatility)
+        cash = _value(
+            pos,
+            mark,
+            market.friction,
+            market.kind == "SHORT_EQUITY",
+            closing=False,
+            long_allocation=market.long_allocation,
+        )
+        if cash == 0 or _expired(pos, index) or terminal:
+            cash = _close_trade(market, pos, mark, index, trades)
+            pos = None
+    return cash, pos
+
+
+def _next_open(
+    market: PreparedExecution,
+    pos: _Position | None,
+    bar: Bar,
+    index: int,
+    cash: float,
+    volatility: float,
+    enter: bool,
+    leave: bool,
+    trades: list[Trade],
+) -> tuple[float, _Position | None]:
+    if pos is None and enter and cash > 0:
+        pos = _open(bar, index, cash, volatility, market.kind)
+    elif pos is not None and leave:
+        mark = _mark(pos, bar.open, index, volatility)
+        cash = _close_trade(market, pos, mark, index, trades)
+        pos = None
+    return cash, pos
+
+
 def _execute(
     market: PreparedExecution,
     flags: Sequence[Signal],
     seed: int,
     liquidate_at_end: bool,
 ) -> Result:
-    bars, kind, friction = market.bars, market.kind, market.friction
+    bars = market.bars
     if len(flags) != len(bars):
         raise ValueError("Prices and signals must align across at least two bars")
-    short = kind == "SHORT_EQUITY"
     trades: list[Trade] = []
     equity = [1.0]
     pos: _Position | None = None
+    terminal_index = len(bars) - 1 if liquidate_at_end else -1
     for index, ((enter, leave), bar) in enumerate(
         zip(flags[:-1], bars[1:], strict=True), start=1
     ):
         cash = equity[-1]
         volatility = market.volatilities[index - 1]
-        if pos is None and enter and cash > 0:
-            pos = _open(bar, index, cash, volatility, kind)
-        elif pos is not None and leave:
-            mark = _mark(pos, bar.open, index, volatility)
-            cash = _value(
-                pos,
-                mark,
-                friction,
-                short,
-                closing=True,
-                long_allocation=market.long_allocation,
-            )
-            trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
-            pos = None
-        if pos is not None:
-            mark = _mark(pos, bar.close, index, volatility)
-            cash = _value(
-                pos,
-                mark,
-                friction,
-                short,
-                closing=False,
-                long_allocation=market.long_allocation,
-            )
-            if (
-                cash == 0
-                or _expired(pos, index)
-                or (liquidate_at_end and index == len(bars) - 1)
-            ):
-                cash = _value(
-                    pos,
-                    mark,
-                    friction,
-                    short,
-                    closing=True,
-                    long_allocation=market.long_allocation,
-                )
-                trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
-                pos = None
+        cash, pos = _next_open(
+            market, pos, bar, index, cash, volatility, enter, leave, trades
+        )
+        cash, pos = _settle_session(
+            market,
+            pos,
+            bar,
+            index,
+            cash,
+            volatility,
+            trades,
+            index == terminal_index,
+        )
         equity.append(cash)
     return Result(
         tuple(equity),
@@ -269,6 +308,44 @@ def run_backtest(strategy: Strategy, bars: Sequence[Bar], seed: int = 42) -> Res
     return execute(bars, signals(compile_strategy(strategy), bars), strategy, seed)
 
 
+def _reverse_open(
+    pos: _Position | None,
+    side: int,
+    signal: int,
+    opened: float,
+    index: int,
+    cash: float,
+    friction: float,
+    trades: list[Trade],
+) -> tuple[float, _Position | None, int]:
+    if signal and signal != side:
+        if pos is not None:
+            cash = _value(pos, opened, friction, side < 0, closing=True)
+            trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
+        pos = _Position(index, opened, cash, None) if cash > 0 else None
+        side = signal if pos else 0
+    return cash, pos, side
+
+
+def _mark_reversal(
+    pos: _Position | None,
+    side: int,
+    close: float,
+    index: int,
+    cash: float,
+    friction: float,
+    trades: list[Trade],
+    terminal: bool,
+) -> tuple[float, _Position | None, int]:
+    if pos is not None:
+        cash = _value(pos, close, friction, side < 0, closing=False)
+        if cash == 0 or terminal:
+            cash = _value(pos, close, friction, side < 0, closing=True)
+            trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
+            pos, side = None, 0
+    return cash, pos, side
+
+
 def execute_reversals(
     bars: Sequence[Bar],
     directions: Sequence[int],
@@ -289,18 +366,12 @@ def execute_reversals(
         zip(directions[:-1], bars[1:], strict=True), start=1
     ):
         cash = equity[-1]
-        if signal and signal != side:
-            if pos is not None:
-                cash = _value(pos, bar.open, friction, side < 0, closing=True)
-                trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
-            pos = _Position(index, bar.open, cash, None) if cash > 0 else None
-            side = signal if pos else 0
-        if pos is not None:
-            cash = _value(pos, bar.close, friction, side < 0, closing=False)
-            if cash == 0 or index == len(bars) - 1:
-                cash = _value(pos, bar.close, friction, side < 0, closing=True)
-                trades.append(Trade(pos.bar, index, cash / pos.starting_equity - 1))
-                pos, side = None, 0
+        cash, pos, side = _reverse_open(
+            pos, side, signal, bar.open, index, cash, friction, trades
+        )
+        cash, pos, side = _mark_reversal(
+            pos, side, bar.close, index, cash, friction, trades, index == len(bars) - 1
+        )
         equity.append(cash)
     return Result(
         tuple(equity),

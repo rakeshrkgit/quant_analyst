@@ -2,11 +2,18 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import fields
 from statistics import fmean, stdev
 
+from backtest.engine import Trade
 from backtest.options import OPTION_ALLOCATION, OPTION_EXPIRY_SESSIONS, RISK_FREE_RATE
 from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns, drawdowns
+from dsl.rules import Strategy
+from reports.model import Chart as Chart
+from reports.model import Section as Section
+from reports.model import interval as _interval
+from reports.model import number as _number
+from reports.validation_content import validation_sections
 from research_engine.market_data import SYNTHETIC_BANNER
 from research_engine.pipeline import Research
 from research_engine.regimes import TREND_DESCRIPTION
@@ -25,41 +32,6 @@ _PERCENT = {
     "max_drawdown",
     "average_trade",
 }
-
-
-@dataclass(frozen=True)
-class Chart:
-    """Data and axis format shared by HTML and PDF charts."""
-
-    x: tuple[str | int, ...]
-    paths: tuple[tuple[float, ...], ...]
-    y_axis: str
-    percent: bool = False
-    histogram: bool = False
-
-
-@dataclass(frozen=True)
-class Section:
-    """One report section with text, an optional table and an optional chart."""
-
-    title: str
-    text: tuple[str, ...] = ()
-    table: tuple[tuple[str, ...], ...] = ()
-    chart: Chart | None = None
-
-
-def _number(value: float | None, *, percent: bool = False) -> str:
-    if value is None:
-        return "Unavailable"
-    return f"{value:.2%}" if percent else f"{value:.4g}"
-
-
-def _interval(value: Interval | None, *, percent: bool = False) -> str:
-    return (
-        f"{_number(value.low, percent=percent)} to {_number(value.high, percent=percent)}"
-        if value is not None
-        else "Unavailable"
-    )
 
 
 def _metrics(metrics: Metrics, intervals: dict[str, Interval | None]) -> Section:
@@ -153,81 +125,6 @@ def _benchmark(result: Research) -> Section:
     )
 
 
-def _validation(result: Research) -> tuple[Section, ...]:
-    days = result.market.dates
-    walks = tuple(
-        (
-            str(days[row.train_start]),
-            str(days[row.test_start - 1]),
-            str(days[row.test_start]),
-            str(days[row.test_end - 1]),
-            _number(row.metrics.cagr, percent=True),
-            _number(row.metrics.sharpe),
-        )
-        for row in result.walk
-    )
-    oos = result.holdout.metrics
-    holdout: tuple[str, ...]
-    if result.holdout.contaminated:
-        holdout = (OOS_CONTAMINATED, "Final holdout metrics were withheld.")
-    elif oos is None:
-        holdout = ("Final holdout metrics are unavailable.",)
-    else:
-        holdout = (
-            f"{days[result.development_end]} to {days[-1]} · {oos.trade_count} trades.",
-            f"CAGR: {_number(oos.cagr, percent=True)}. Sharpe: {_number(oos.sharpe)}.",
-            "Replayed stored holdout."
-            if result.holdout.reused
-            else "First protected holdout release.",
-        )
-    mc = result.monte_carlo
-    paths = mc.curves[:80]
-    unit = "sessions" if result.strategy.risk else "trades"
-    sample = (
-        "five-session portfolio blocks and independently sampled lots"
-        if result.strategy.risk
-        else "completed trade blocks"
-    )
-    return (
-        Section(
-            "Walk-Forward Results",
-            () if walks else ("Insufficient history for a complete rolling window.",),
-            (
-                (
-                    "Train start",
-                    "Train end",
-                    "Test start",
-                    "Test end",
-                    "Test CAGR",
-                    "Test Sharpe",
-                ),
-                *walks,
-            )
-            if walks
-            else (),
-        ),
-        Section("Out-of-Sample Results", holdout),
-        Section(
-            "Monte Carlo Results",
-            (
-                f"Permuted paths by {unit}: {len(mc.curves):,}. 95% maximum drawdown interval: "
-                f"{_interval(mc.drawdown, percent=True)}.",
-                f"95% losing-streak interval: {_interval(mc.losing_streak)} {unit}.",
-            ),
-            chart=Chart(tuple(range(len(paths[0]))), paths, "Growth of one unit")
-            if paths
-            else None,
-        ),
-        Section(
-            "Bootstrap Results",
-            (
-                f"Performance Metrics shows 95% equal-tail intervals from resampled {sample}.",
-                "Sparse trades and dependence limit the precision of these intervals.",
-            ),
-        ),
-    )
-
-
 def _risk(result: Research) -> Section:
     risk = result.risk
     lines = [
@@ -273,15 +170,27 @@ def _risk(result: Research) -> Section:
     return Section("Risk Analysis", tuple(lines), tuple(table))
 
 
+def _exit_breakdown(trades: Sequence[Trade]) -> tuple[tuple[str, ...], ...]:
+    pnl: dict[str, list[float]] = defaultdict(list)
+    for trade in trades:
+        for fill in trade.fills:
+            pnl[fill.reason].append(fill.pnl)
+    return tuple(
+        (
+            reason,
+            str(len(values)),
+            _number(sum(item > 0 for item in values) / len(values), percent=True),
+            _number(fmean(values)),
+        )
+        for reason, values in sorted(pnl.items())
+    )
+
+
 def _management(result: Research) -> tuple[Section, ...]:
     settings = result.strategy.risk
     if settings is None:
         return ()
     trades = result.development.trades
-    pnl: dict[str, list[float]] = defaultdict(list)
-    for trade in trades:
-        for fill in trade.fills:
-            pnl[fill.reason].append(fill.pnl)
     multiples = [trade.r_multiple for trade in trades if trade.r_multiple is not None]
     held = [
         trade.exit_bar
@@ -304,20 +213,14 @@ def _management(result: Research) -> tuple[Section, ...]:
             f"Daily OHLC ambiguity affected {result.development.ambiguous_bars} lot-bar events. "
             f"Priority: {settings.execution.ambiguity}."
         )
-    breakdown = tuple(
-        (
-            reason,
-            str(len(values)),
-            _number(sum(item > 0 for item in values) / len(values), percent=True),
-            _number(fmean(values)),
-        )
-        for reason, values in sorted(pnl.items())
-    )
     return (
         Section(
             "Risk and Exit Management",
             tuple(notes),
-            (("Exit reason", "Orders", "Win rate", "Avg P&L (INR)"), *breakdown),
+            (
+                ("Exit reason", "Orders", "Win rate", "Avg P&L (INR)"),
+                *_exit_breakdown(trades),
+            ),
         ),
         _managed_comparison(result),
         _managed_orders(result),
@@ -386,25 +289,13 @@ def _managed_orders(result: Research) -> Section:
     )
 
 
-def sections(result: Research) -> tuple[Section, ...]:
-    """Build the full section list shared by all export paths."""
-    strategy, market = result.strategy, result.market
-    modeled = strategy.strategy_type.startswith("OPTIONS_")
-    banners = tuple(
-        text
-        for applies, text in (
-            (market.synthetic, SYNTHETIC_BANNER),
-            (modeled, MODELED_BANNER),
-            (result.holdout.contaminated, OOS_CONTAMINATED),
-        )
-        if applies
-    )
+def _limitations(result: Research, modeled: bool) -> Section:
     limits = [
         "Daily bars omit intraday execution and liquidity constraints. Short borrow availability and fees are unmodeled.",
         "Comparisons use development data and model assumptions. Repeated hypothesis search makes unadjusted results optimistic.",
         "Selection uses development data. Final holdout results are released once for each lineage.",
     ]
-    if market.current_constituents:
+    if result.market.current_constituents:
         limits.append(
             "Survivorship bias applies because the sample uses current index constituents."
         )
@@ -414,6 +305,10 @@ def sections(result: Research) -> tuple[Section, ...]:
             f"{RISK_FREE_RATE:.0%} rate, zero dividends, trailing realized volatility, "
             f"and {OPTION_ALLOCATION:.0%} maximum premium allocation per position."
         )
+    return Section("Limitations", tuple(limits))
+
+
+def _trading_rules(strategy: Strategy) -> Section:
     execution = (
         strategy.risk.summary()
         if strategy.risk
@@ -422,6 +317,31 @@ def sections(result: Research) -> tuple[Section, ...]:
             f"Slippage {strategy.parameters.slippage_bps:g} bps per fill. "
             "One unlevered long or one 50% notional collateralized short. Terminal liquidation at the close."
         )
+    )
+    return Section(
+        "Trading Rules",
+        (
+            "Entry — "
+            + " OR ".join(
+                " AND ".join(branch) for branch in strategy.branches("entry")
+            ),
+            "Exit — "
+            + " OR ".join(" AND ".join(branch) for branch in strategy.branches("exit")),
+            execution,
+        ),
+    )
+
+
+def _overview(result: Research, modeled: bool) -> tuple[Section, ...]:
+    strategy, market = result.strategy, result.market
+    banners = tuple(
+        text
+        for applies, text in (
+            (market.synthetic, SYNTHETIC_BANNER),
+            (modeled, MODELED_BANNER),
+            (result.holdout.contaminated, OOS_CONTAMINATED),
+        )
+        if applies
     )
     return (
         Section(
@@ -436,20 +356,7 @@ def sections(result: Research) -> tuple[Section, ...]:
             "Strategy Description",
             (result.idea, f"{strategy.asset} · {strategy.strategy_type}."),
         ),
-        Section(
-            "Trading Rules",
-            (
-                "Entry — "
-                + " OR ".join(
-                    " AND ".join(branch) for branch in strategy.branches("entry")
-                ),
-                "Exit — "
-                + " OR ".join(
-                    " AND ".join(branch) for branch in strategy.branches("exit")
-                ),
-                execution,
-            ),
-        ),
+        _trading_rules(strategy),
         Section(
             "Data Sources",
             (
@@ -458,12 +365,20 @@ def sections(result: Research) -> tuple[Section, ...]:
                 f"Development ends {market.dates[result.development_end - 1]}. Remaining sessions form final holdout.",
             ),
         ),
+    )
+
+
+def sections(result: Research) -> tuple[Section, ...]:
+    """Build the full section list shared by all export paths."""
+    modeled = result.strategy.strategy_type.startswith("OPTIONS_")
+    return (
+        *_overview(result, modeled),
         _metrics(result.development.metrics, result.intervals),
         _benchmark(result),
         *_management(result),
         *_portfolio_charts(result),
         _risk(result),
-        *_validation(result),
+        *validation_sections(result),
         Section(
             "Overfitting Assessment",
             (
@@ -484,5 +399,5 @@ def sections(result: Research) -> tuple[Section, ...]:
                 "Use these findings to inform further research and independent validation.",
             ),
         ),
-        Section("Limitations", tuple(limits)),
+        _limitations(result, modeled),
     )

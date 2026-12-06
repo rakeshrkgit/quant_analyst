@@ -13,6 +13,29 @@ REWARD = {"Close": 1.5, "Retest": 2, "Higher Timeframe": 4}
 TICK = 0.05
 
 
+def _retest(
+    bars: Sequence[Bar],
+    bar: Bar,
+    index: int,
+    pending: int | None,
+    opposite: Sequence[bool],
+    trigger: Sequence[bool],
+    side: int,
+) -> tuple[int | None, int | None]:
+    if pending is not None and (opposite[index] or index - pending > 5):
+        pending = None
+    if pending is None:
+        return None, index if trigger[index] else None
+    level = bars[pending].close
+    if (
+        bar.low <= level * 1.003
+        and bar.high >= level * 0.997
+        and (bar.close - level) * side > 0
+    ):
+        return pending, None
+    return None, pending
+
+
 def confirmations(
     bars: Sequence[Bar],
     trigger: Sequence[bool],
@@ -27,18 +50,7 @@ def confirmations(
     for i, bar in enumerate(bars):
         accepted = None
         if profile == "Retest":
-            if pending is not None and (opposite[i] or i - pending > 5):
-                pending = None
-            if pending is not None:
-                level = bars[pending].close
-                if (
-                    bar.low <= level * 1.003
-                    and bar.high >= level * 0.997
-                    and (bar.close - level) * side > 0
-                ):
-                    accepted, pending = pending, None
-            elif trigger[i]:
-                pending = i
+            accepted, pending = _retest(bars, bar, i, pending, opposite, trigger, side)
         elif trigger[i] and (profile == "Close" or weekly[i] * side > 0):
             accepted = i
         output.append(accepted)
@@ -111,6 +123,46 @@ def _close_signal(
     return opposite or (profile == "Higher Timeframe" and weekly * side < 0)
 
 
+def _trail_catalog_stop(trade: Bracket, bar: Bar, side: int, profile: str) -> None:
+    favorable = bar.high if side == 1 else bar.low
+    if (
+        profile == "Higher Timeframe"
+        and (favorable - trade.position.entry) * side >= 1.5 * trade.risk
+    ):
+        trade.stop = trade.position.entry
+
+
+def _finish_catalog_bar(
+    trade: Bracket,
+    bar: Bar,
+    i: int,
+    side: int,
+    profile: str,
+    opposite: Sequence[bool],
+    weekly: Sequence[float],
+    exit_next: bool,
+    terminal: bool,
+    trades: list[Trade],
+) -> tuple[float, Bracket | None, bool]:
+    position = trade.position
+    fill = bar.open if exit_next else _price(bar, trade, side)
+    cash = _value(position, bar.close, FRICTION, side < 0, closing=False)
+    if fill is not None or cash == 0 or terminal:
+        cash = _value(
+            position,
+            bar.close if fill is None else fill,
+            FRICTION,
+            side < 0,
+            closing=True,
+        )
+        trades.append(Trade(position.bar, i, cash / position.starting_equity - 1))
+        return cash, None, False
+    else:
+        exit_next = _close_signal(trade, bar, i, side, profile, opposite[i], weekly[i])
+        _trail_catalog_stop(trade, bar, side, profile)
+    return cash, trade, exit_next
+
+
 def run(
     bars: Sequence[Bar],
     entries: Sequence[int | None],
@@ -131,30 +183,17 @@ def run(
         if trade is None and origin is not None and cash > 0:
             trade = _open(bars, i, origin, cash, side, profile, atr[i - 1])
         if trade is not None:
-            position = trade.position
-            fill = bar.open if exit_next else _price(bar, trade, side)
-            cash = _value(position, bar.close, FRICTION, side < 0, closing=False)
-            if fill is not None or cash == 0 or i == len(bars) - 1:
-                cash = _value(
-                    position,
-                    bar.close if fill is None else fill,
-                    FRICTION,
-                    side < 0,
-                    closing=True,
-                )
-                trades.append(
-                    Trade(position.bar, i, cash / position.starting_equity - 1)
-                )
-                trade, exit_next = None, False
-            else:
-                exit_next = _close_signal(
-                    trade, bar, i, side, profile, opposite[i], weekly[i]
-                )
-                favorable = bar.high if side == 1 else bar.low
-                if (
-                    profile == "Higher Timeframe"
-                    and (favorable - position.entry) * side >= 1.5 * trade.risk
-                ):
-                    trade.stop = position.entry
+            cash, trade, exit_next = _finish_catalog_bar(
+                trade,
+                bar,
+                i,
+                side,
+                profile,
+                opposite,
+                weekly,
+                exit_next,
+                i == len(bars) - 1,
+                trades,
+            )
         equity.append(cash)
     return summarize(equity, [trade.net_return for trade in trades])

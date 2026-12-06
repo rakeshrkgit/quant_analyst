@@ -188,6 +188,29 @@ def _group_rules(
     return group, rules, labels
 
 
+def _describe_group(group: Group, labels: list[str]) -> str:
+    return (
+        ("all of: " if group.logic == "and" else "any of: ") if len(labels) > 1 else ""
+    ) + f" {group.logic.upper()} ".join(labels)
+
+
+def _expand_branches(options: list[list[list[str]]], logic: str) -> list[list[str]]:
+    return (
+        [sum(choice, []) for choice in product(*options)]
+        if logic == "and"
+        else [branch for choices in options for branch in choices]
+    )
+
+
+def _check_expansion(branches: list[list[str]], warnings: list[str]) -> None:
+    if sum(map(len, branches)) > 48:
+        raise ValueError(
+            "The grouping expands into too many comparisons. Simplify the groups."
+        )
+    if any(len(set(branch)) != len(branch) for branch in branches):
+        warnings.append("A conjunction contains duplicate comparisons")
+
+
 def _side(side: Side, warnings: list[str]) -> tuple[str, str]:
     count = sum(
         len(item.items) if isinstance(item, Group) else 1 for item in side.items
@@ -199,25 +222,9 @@ def _side(side: Side, warnings: list[str]) -> tuple[str, str]:
     for index, item in enumerate(side.items, 1):
         group, rules, labels = _group_rules(item, index, warnings)
         options.append([rules] if group.logic == "and" else [[rule] for rule in rules])
-        descriptions.append(
-            (
-                ("all of: " if group.logic == "and" else "any of: ")
-                if len(labels) > 1
-                else ""
-            )
-            + f" {group.logic.upper()} ".join(labels)
-        )
-    branches = (
-        [sum(choice, []) for choice in product(*options)]
-        if side.logic == "and"
-        else [branch for choices in options for branch in choices]
-    )
-    if sum(map(len, branches)) > 48:
-        raise ValueError(
-            "The grouping expands into too many comparisons. Simplify the groups."
-        )
-    if any(len(set(branch)) != len(branch) for branch in branches):
-        warnings.append("A conjunction contains duplicate comparisons")
+        descriptions.append(_describe_group(group, labels))
+    branches = _expand_branches(options, side.logic)
+    _check_expansion(branches, warnings)
     return " OR ".join(
         " AND ".join(branch) for branch in branches
     ), f" {side.logic.upper()} ".join(descriptions)
@@ -312,29 +319,25 @@ def _import_rule(condition: str) -> Rule:
     )
 
 
+def _import_side(branches: tuple[tuple[str, ...], ...]) -> Side:
+    rules = [[_import_rule(condition) for condition in branch] for branch in branches]
+    if len(branches) > 1:
+        return Side(items=[Group(items=group) for group in rules], logic="or")
+    return Side(items=list(rules[0]), logic="and")
+
+
 def import_text(text: str) -> Draft:
     """Convert supported equity DSL into editable groups."""
     strategy = parse_idea(text)
     if strategy.strategy_type not in {"SHORT_EQUITY", "LONG_EQUITY"}:
         raise ValueError("Modeled options remain available in Advanced text")
-    sides = []
-    for label in ("entry", "exit"):
-        groups: list[Rule | Group] = []
-        for branch in strategy.branches(label):
-            rules = [_import_rule(condition) for condition in branch]
-            groups.extend(
-                [Group(items=rules)] if len(strategy.branches(label)) > 1 else rules
-            )
-        sides.append(
-            Side(
-                items=groups, logic="or" if len(strategy.branches(label)) > 1 else "and"
-            )
-        )
+    entry = _import_side(strategy.branches("entry"))
+    exit_ = _import_side(strategy.branches("exit"))
     return Draft(
         asset=strategy.asset,
         direction="short" if strategy.strategy_type == "SHORT_EQUITY" else "buy",
-        entry=sides[0],
-        exit=sides[1],
+        entry=entry,
+        exit=exit_,
     )
 
 

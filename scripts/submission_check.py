@@ -8,6 +8,7 @@ from argparse import ArgumentParser
 from collections.abc import Callable
 from json import loads
 from pathlib import Path
+from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -70,6 +71,15 @@ def coverage_gate() -> bool:
                 os.environ["COVERAGE_FILE"] = original
 
 
+def _has_successful_mypy(jobs: list[dict[str, Any]]) -> bool:
+    return any(
+        step["name"] == "Run python -m mypy ." and step["conclusion"] == "success"
+        for job in jobs
+        if job["name"] == "verify"
+        for step in job["steps"]
+    )
+
+
 def verified_ci_types() -> bool:
     """Accept only a successful mypy step on the exact clean checkout."""
     if subprocess.call(["git", "diff", "--quiet", "HEAD", "--"], cwd=ROOT):
@@ -94,13 +104,7 @@ def verified_ci_types() -> bool:
             )
             with urlopen(request, timeout=15) as response:
                 jobs = loads(response.read())["jobs"]
-            if any(
-                step["name"] == "Run python -m mypy ."
-                and step["conclusion"] == "success"
-                for job in jobs
-                if job["name"] == "verify"
-                for step in job["steps"]
-            ):
+            if _has_successful_mypy(jobs):
                 print(f"Verified GitHub Actions mypy result for {sha}.")
                 return True
     except (URLError, TimeoutError, ValueError, KeyError) as error:
@@ -113,6 +117,15 @@ def type_gate(prefer_ci: bool) -> bool:
     if prefer_ci:
         return verified_ci_types()
     return command("-m", "mypy", ".") or (os.name == "nt" and verified_ci_types())
+
+
+def _print_publication_blockers() -> None:
+    path = ROOT / "COMPETITION_TASKS.md"
+    if path.exists():
+        print("\nBLOCKED-HUMAN")
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "| BLOCKED-HUMAN |" in line:
+                print(line)
 
 
 def main() -> int:
@@ -152,12 +165,7 @@ def main() -> int:
     print("\n| Check | Result |\n|---|---|")
     for name, passed in results.items():
         print(f"| {name} | {'PASS' if passed else 'FAIL'} |")
-    path = ROOT / "COMPETITION_TASKS.md"
-    if path.exists():
-        print("\nBLOCKED-HUMAN")
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if "| BLOCKED-HUMAN |" in line:
-                print(line)
+    _print_publication_blockers()
     return int(not all(results.values()))
 
 

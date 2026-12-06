@@ -1,6 +1,6 @@
 """Generate a daily NSE research brief and manage follow-up hypotheses."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 from csv import writer
 from datetime import date, datetime, timedelta
@@ -24,16 +24,7 @@ def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.2f}"
 
 
-def write_brief(
-    brief: DeskBrief,
-    due: Sequence[Hypothesis],
-    directory: Path,
-    exchange: ExchangeBreadth | None = None,
-) -> Path:
-    """Write a readable daily briefing and the matching machine-readable universe."""
-    mode = "synthetic" if brief.synthetic else "market"
-    output = directory / f"{brief.session}-{mode}"
-    output.mkdir(parents=True, exist_ok=True)
+def _write_stocks(output: Path, brief: DeskBrief) -> None:
     with (output / "stocks.csv").open("w", newline="", encoding="utf-8") as handle:
         csv = writer(handle)
         csv.writerow(
@@ -63,6 +54,73 @@ def write_brief(
                     "; ".join(stock.flags),
                 )
             )
+
+
+def _exchange_lines(
+    brief: DeskBrief, exchange: ExchangeBreadth | None
+) -> tuple[str, ...]:
+    if (
+        exchange is not None
+        and not brief.synthetic
+        and exchange.session == brief.session
+    ):
+        return (
+            "## NSE exchange-wide breadth",
+            "",
+            f"{exchange.advances} up / {exchange.declines} down / {exchange.unchanged} unchanged "
+            f"across {exchange.total_stocks} stocks.",
+            f"Source: {exchange.provider}, observed {exchange.observed_at.isoformat()}.",
+            "",
+        )
+    return ()
+
+
+def _review_lines(due: Sequence[Hypothesis]) -> list[str]:
+    lines: list[str] = []
+    lines.extend(("## Research reviews due", ""))
+    lines.extend(
+        f"- #{item.id} · {escape(item.asset)} · {item.due} · "
+        f"{escape(' '.join(item.question.split()))}"
+        for item in due
+    )
+    if not due:
+        lines.append("No research reviews due.")
+    lines.extend(("", "[Download stock diagnostics](stocks.csv)"))
+
+    return lines
+
+
+def _activity_lines(brief: DeskBrief) -> list[str]:
+    lines: list[str] = []
+    for stock in brief.stocks:
+        lines.append(
+            f"| {stock.asset} | {stock.daily_return:+.2%} | {stock.relative_20:+.2%} | "
+            f"{_fmt(stock.move_z)} | {_fmt(stock.volume_ratio)} | {', '.join(stock.flags) or '—'} |"
+        )
+    lines.extend(
+        (
+            "",
+            "Relative return divides stock growth by benchmark growth. Move z-scores use "
+            "the prior 20 returns and flag absolute values of at least 2. Volume flags start at "
+            "twice the median of the previous positive-volume sessions in that window, with "
+            "at least 10 observations. Flags identify moves to investigate.",
+            "",
+        )
+    )
+    return lines
+
+
+def write_brief(
+    brief: DeskBrief,
+    due: Sequence[Hypothesis],
+    directory: Path,
+    exchange: ExchangeBreadth | None = None,
+) -> Path:
+    """Write a readable daily briefing and the matching machine-readable universe."""
+    mode = "synthetic" if brief.synthetic else "market"
+    output = directory / f"{brief.session}-{mode}"
+    output.mkdir(parents=True, exist_ok=True)
+    _write_stocks(output, brief)
     breadth_total = len(brief.stocks)
     unchanged = breadth_total - brief.advance_count - brief.decline_count
     lines = [
@@ -88,45 +146,9 @@ def write_brief(
         "| Stock | Session return | 20-session relative | Move z-score | Volume multiple | Flags |",
         "|---|---:|---:|---:|---:|---|",
     ]
-    for stock in brief.stocks:
-        lines.append(
-            f"| {stock.asset} | {stock.daily_return:+.2%} | {stock.relative_20:+.2%} | "
-            f"{_fmt(stock.move_z)} | {_fmt(stock.volume_ratio)} | {', '.join(stock.flags) or '—'} |"
-        )
-    lines.extend(
-        (
-            "",
-            "Relative return divides stock growth by benchmark growth. Move z-scores use "
-            "the prior 20 returns and flag absolute values of at least 2. Volume flags start at "
-            "twice the median of the previous positive-volume sessions in that window, with "
-            "at least 10 observations. Flags identify moves to investigate.",
-            "",
-        )
-    )
-    if (
-        exchange is not None
-        and not brief.synthetic
-        and exchange.session == brief.session
-    ):
-        lines.extend(
-            (
-                "## NSE exchange-wide breadth",
-                "",
-                f"{exchange.advances} up / {exchange.declines} down / {exchange.unchanged} unchanged "
-                f"across {exchange.total_stocks} stocks.",
-                f"Source: {exchange.provider}, observed {exchange.observed_at.isoformat()}.",
-                "",
-            )
-        )
-    lines.extend(("## Research reviews due", ""))
-    lines.extend(
-        f"- #{item.id} · {escape(item.asset)} · {item.due} · "
-        f"{escape(' '.join(item.question.split()))}"
-        for item in due
-    )
-    if not due:
-        lines.append("No research reviews due.")
-    lines.extend(("", "[Download stock diagnostics](stocks.csv)"))
+    lines.extend(_activity_lines(brief))
+    lines.extend(_exchange_lines(brief, exchange))
+    lines.extend(_review_lines(due))
     path = output / "brief.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -147,8 +169,7 @@ def _load(end: date, offline: bool) -> tuple[MarketData, list[MarketData]]:
     return panel[0], panel[1:]
 
 
-def main() -> None:
-    """Run the desk briefing or update a persistent research question."""
+def _parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=research_storage())
     commands = parser.add_subparsers(dest="command", required=True)
@@ -176,29 +197,49 @@ def main() -> None:
     resolve.add_argument("outcome")
     resolve.add_argument("--reviewed", type=date.fromisoformat, default=date.today())
     commands.add_parser("journal")
+
+    return parser
+
+
+def _brief_command(args: Namespace, journal: DeskJournal) -> None:
+    benchmark, stocks = _load(args.end_date, args.offline)
+    result = scan(benchmark, stocks, cutoff=args.end_date)
+    exchange = None
+    if args.context_as_of and not result.synthetic:
+        records = ContextStore(args.database).as_of(args.context_as_of)
+        exchange = next(
+            (
+                item
+                for item in reversed(records)
+                if isinstance(item, ExchangeBreadth) and item.session == result.session
+            ),
+            None,
+        )
+    print(
+        write_brief(
+            result, journal.due(result.session), args.output, exchange
+        ).resolve()
+    )
+
+
+def _print_journal(journal: DeskJournal) -> None:
+    for entry in journal.list():
+        state = (
+            f"reviewed {entry.reviewed}: {entry.outcome}" if entry.reviewed else "open"
+        )
+        print(
+            f"#{entry.id} {entry.asset} | due {entry.due} | {state} | {entry.question}"
+        )
+
+
+def main() -> None:
+    """Run the desk briefing or update a persistent research question."""
+    parser = _parser()
     args = parser.parse_args()
     try:
         with DeskJournal(args.database) as journal:
             if args.command == "brief":
-                benchmark, stocks = _load(args.end_date, args.offline)
-                result = scan(benchmark, stocks, cutoff=args.end_date)
-                exchange = None
-                if args.context_as_of and not result.synthetic:
-                    records = ContextStore(args.database).as_of(args.context_as_of)
-                    exchange = next(
-                        (
-                            item
-                            for item in reversed(records)
-                            if isinstance(item, ExchangeBreadth)
-                            and item.session == result.session
-                        ),
-                        None,
-                    )
-                print(
-                    write_brief(
-                        result, journal.due(result.session), args.output, exchange
-                    ).resolve()
-                )
+                _brief_command(args, journal)
             elif args.command == "note":
                 print(
                     f"Recorded hypothesis #{journal.record(args.session, args.asset, args.question, args.due).id}"
@@ -207,15 +248,7 @@ def main() -> None:
                 journal.resolve(args.identifier, args.reviewed, args.outcome)
                 print(f"Reviewed hypothesis #{args.identifier}")
             else:
-                for entry in journal.list():
-                    state = (
-                        f"reviewed {entry.reviewed}: {entry.outcome}"
-                        if entry.reviewed
-                        else "open"
-                    )
-                    print(
-                        f"#{entry.id} {entry.asset} | due {entry.due} | {state} | {entry.question}"
-                    )
+                _print_journal(journal)
     except ValueError as error:
         parser.error(str(error))
 

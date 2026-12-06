@@ -5,6 +5,7 @@ from html import escape
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from reports.content import NOTICE, TITLE, Chart, Section, sections
 from reports.pdf import write_pdf
@@ -45,6 +46,15 @@ def _md_text(text: str) -> str:
     return escape(" ".join(text.split())).replace("|", r"\|")
 
 
+def _markdown_table(table: tuple[tuple[str, ...], ...]) -> list[str]:
+    parts: list[str] = []
+    for index, row in enumerate(table):
+        parts.append("| " + " | ".join(map(_md_text, row)) + " |")
+        if index == 0:
+            parts.append("| " + " | ".join(["---"] * len(row)) + " |")
+    return parts
+
+
 def _markdown(model: tuple[Section, ...]) -> str:
     parts = [
         "---",
@@ -62,18 +72,13 @@ def _markdown(model: tuple[Section, ...]) -> str:
             for text in section.text
         )
         if section.table:
-            for index, row in enumerate(section.table):
-                parts.append("| " + " | ".join(map(_md_text, row)) + " |")
-                if index == 0:
-                    parts.append("| " + " | ".join(["---"] * len(row)) + " |")
+            parts.extend(_markdown_table(section.table))
         if section.chart:
             parts.append("[Open the interactive chart](report.html)")
     return "\n".join(parts) + "\n"
 
 
-def _plot(chart: Chart, bundle: bool) -> str:
-    go = import_module("plotly.graph_objects")
-    figure = go.Figure()
+def _plot_paths(figure: Any, chart: Chart) -> None:
     for index, path in enumerate(chart.paths):
         if chart.histogram:
             figure.add_histogram(x=path, marker_color="#28678d")
@@ -87,6 +92,12 @@ def _plot(chart: Chart, bundle: bool) -> str:
                 opacity=0.17 if len(chart.paths) > 1 else 1,
                 name=f"Path {index + 1}",
             )
+
+
+def _plot(chart: Chart, bundle: bool) -> str:
+    go = import_module("plotly.graph_objects")
+    figure = go.Figure()
+    _plot_paths(figure, chart)
     figure.update_layout(
         template="plotly_white",
         height=340,
@@ -118,6 +129,12 @@ def _html_table(table: tuple[tuple[str, ...], ...]) -> str:
     )
 
 
+def _html_chart(chart: Chart, bundle: bool) -> tuple[str, bool]:
+    if any(chart.paths):
+        return _plot(chart, bundle), False
+    return "<p>No observations.</p>", bundle
+
+
 def _html(model: tuple[Section, ...]) -> str:
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
@@ -133,12 +150,10 @@ def _html(model: tuple[Section, ...]) -> str:
             parts.append(f"<p{css}>{escape(line)}</p>")
         if section.table:
             parts.append(_html_table(section.table))
-        if section.chart:
-            if any(section.chart.paths):
-                parts.append(_plot(section.chart, bundle))
-                bundle = False
-            else:
-                parts.append("<p>No observations.</p>")
+        chart = section.chart
+        if chart is not None:
+            rendered, bundle = _html_chart(chart, bundle)
+            parts.append(rendered)
         parts.append("</section>")
     parts.append("</main></body></html>")
     return "\n".join(parts)

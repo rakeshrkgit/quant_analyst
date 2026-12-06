@@ -125,6 +125,41 @@ def _dashboard_startup_and_theme(browser: Any, base: str) -> None:
     page.close()
 
 
+def _results_screen(
+    page: Any, width: int, theme: str, output: Path, axe: str, result: dict[str, Any]
+) -> None:
+    if width in (1440, 1024, 390):
+        if width == 390:
+            page.set_viewport_size({"width": width, "height": 500})
+        page.route("**/api/research", lambda route: route.fulfill(json=result))
+        page.get_by_role("button", name="RSI oversold bounce", exact=True).click()
+        page.get_by_test_id("run-research").click()
+        page.get_by_text("Report ready.", exact=True).wait_for()
+        if width != 1440:
+            assert page.locator(".jump-results").is_visible()
+            assert page.locator("#results-title").evaluate("""el => {
+                const title = el.getBoundingClientRect();
+                const header = document.querySelector('.topbar').getBoundingClientRect();
+                return title.top >= header.bottom && title.bottom < innerHeight;
+            }""")
+            return
+        assert page.locator("#downloads").evaluate(
+            "el => el.getBoundingClientRect().bottom < innerHeight"
+        )
+        assert page.locator("#metrics").evaluate(
+            "el => el.getBoundingClientRect().bottom < innerHeight"
+        )
+        page.frame_locator("#report-preview").get_by_role(
+            "heading", name="Executive Summary"
+        ).wait_for()
+        _audit(page, axe)
+        _audit(
+            page.locator("#report-preview").element_handle().content_frame(),
+            axe,
+        )
+        page.screenshot(path=output / f"results-{width}-{theme}.png")
+
+
 def _screens(
     browser: Any, base: str, output: Path, axe: str, result: dict[str, Any]
 ) -> None:
@@ -152,39 +187,7 @@ def _screens(
                     "el => el.scrollHeight <= el.clientHeight"
                 )
             page.screenshot(path=output / f"after-{width}-{theme}.png", full_page=True)
-            if width in (1440, 1024, 390):
-                if width == 390:
-                    page.set_viewport_size({"width": width, "height": 500})
-                page.route("**/api/research", lambda route: route.fulfill(json=result))
-                page.get_by_role(
-                    "button", name="RSI oversold bounce", exact=True
-                ).click()
-                page.get_by_test_id("run-research").click()
-                page.get_by_text("Report ready.", exact=True).wait_for()
-                if width != 1440:
-                    assert page.locator(".jump-results").is_visible()
-                    assert page.locator("#results-title").evaluate("""el => {
-                        const title = el.getBoundingClientRect();
-                        const header = document.querySelector('.topbar').getBoundingClientRect();
-                        return title.top >= header.bottom && title.bottom < innerHeight;
-                    }""")
-                    page.close()
-                    continue
-                assert page.locator("#downloads").evaluate(
-                    "el => el.getBoundingClientRect().bottom < innerHeight"
-                )
-                assert page.locator("#metrics").evaluate(
-                    "el => el.getBoundingClientRect().bottom < innerHeight"
-                )
-                page.frame_locator("#report-preview").get_by_role(
-                    "heading", name="Executive Summary"
-                ).wait_for()
-                _audit(page, axe)
-                _audit(
-                    page.locator("#report-preview").element_handle().content_frame(),
-                    axe,
-                )
-                page.screenshot(path=output / f"results-{width}-{theme}.png")
+            _results_screen(page, width, theme, output, axe, result)
             page.close()
 
 
