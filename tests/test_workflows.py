@@ -48,14 +48,23 @@ def test_linux_ci_records_each_offline_test_lane() -> None:
     )
     verify = workflow["jobs"]["verify"]
     steps = verify["steps"]
+    assert verify["env"] == {"NSE_LIVE_TESTS": "0"}
+    setup = steps[0]["run"]
+    assert 'mkdir -p "$RUNNER_TEMP/python-quality"' in setup
+    assert "QUALITY_DIR=$RUNNER_TEMP/python-quality" in setup
+    assert "COVERAGE_FILE=$RUNNER_TEMP/python-quality/.coverage" in setup
+    assert '>> "$GITHUB_ENV"' in setup
     commands = "\n".join(step.get("run", "") for step in steps)
     for report in ("unit.xml", "integration.xml", "smoke.xml"):
         assert f'--junitxml="$QUALITY_DIR/{report}"' in commands
     assert 'coverage xml -o "$QUALITY_DIR/coverage.xml"' in commands
     assert 'test -s "$QUALITY_DIR/$artifact"' in commands
-    assert any(
-        step.get("with", {}).get("name") == "python-test-evidence" for step in steps
+    upload = next(
+        step
+        for step in steps
+        if step.get("with", {}).get("name") == "python-test-evidence"
     )
+    assert upload["with"]["path"] == "${{ env.QUALITY_DIR }}"
 
 
 def test_static_checks_enforce_formatter_lint_and_strict_types() -> None:

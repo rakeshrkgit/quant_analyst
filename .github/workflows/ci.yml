@@ -10,10 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      QUALITY_DIR: ${{ runner.temp }}/python-quality
-      COVERAGE_FILE: ${{ runner.temp }}/python-quality/.coverage
       NSE_LIVE_TESTS: "0"
     steps:
+      - name: Initialize test evidence
+        run: |
+          mkdir -p "$RUNNER_TEMP/python-quality"
+          {
+            echo "QUALITY_DIR=$RUNNER_TEMP/python-quality"
+            echo "COVERAGE_FILE=$RUNNER_TEMP/python-quality/.coverage"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -24,9 +29,7 @@ jobs:
       - run: python -m ruff format --check --output-format concise .
       - run: python -m mypy .
       - name: Run fast unit tests
-        run: |
-          mkdir -p "$QUALITY_DIR"
-          python -m coverage run -m pytest -m 'not integration and not smoke and not live' --junitxml="$QUALITY_DIR/unit.xml"
+        run: python -m coverage run -m pytest -m 'not integration and not smoke and not live' --junitxml="$QUALITY_DIR/unit.xml"
       - name: Run integration tests
         if: ${{ !cancelled() }}
         run: python -m coverage run -m pytest -m '(integration or live) and not smoke' --junitxml="$QUALITY_DIR/integration.xml"
@@ -56,7 +59,7 @@ jobs:
         if: always()
         with:
           name: python-test-evidence
-          path: ${{ runner.temp }}/python-quality
+          path: ${{ env.QUALITY_DIR }}
           if-no-files-found: error
   security:
     runs-on: ubuntu-latest
