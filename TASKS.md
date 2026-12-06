@@ -40,5 +40,5 @@ title: Research analyst tasks
 - [x] Enable passing Ruff checks and enforce strict typing and formatting configuration.
 - [x] Keep upstream NSE failure text out of structured application logs.
 - [x] Configure pinned dependency, source, secret and container scans with artifact retention.
-- [x] Isolate test storage, classify tests and retain JUnit and coverage evidence from CI.
-- [ ] Pin CI actions and the container base, and verify Docker context exclusions.
+- [x] When the Linux verification job starts, it shall initialize its evidence directory before running the test lanes and upload three JUnit files, combined coverage XML and repository metrics. [Verified run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47620371972)
+- [x] Pin workflow actions and the container base, restrict the Docker context, and add a Linux release gate. When Linux CI builds the pinned release image, Compose shall run as UID 10001 and pass the offline smoke check. [Release verification workflow](https://github.com/rakeshrkgit/quant_analyst/actions/workflows/ci.yml?query=branch%3Acodex%2Fmain-build)

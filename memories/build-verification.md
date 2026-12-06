@@ -29,3 +29,7 @@ Exercise stale live responses and stale cache entries separately. Both must pass
 Force an exception after a partial PDF write to verify both the CLI exit code and removal of the staging directory.
 
 Assert on captured logs as well as propagated exceptions when mocking upstream failure payloads. The application log needs a failure category and request hash, not provider-controlled text.
+
+Resolve Docker tag digests before converting a working floating tag to a patch pin. Check both the image's effective UID and the synthetic research request in the clean Linux smoke job.
+
+Validate workflow expressions with actionlint before pushing. GitHub Actions evaluates job-level environment values before the runner context is available. Create runner-local evidence directories in a step and publish shared paths via `GITHUB_ENV`.

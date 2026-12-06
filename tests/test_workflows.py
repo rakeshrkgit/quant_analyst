@@ -1,5 +1,6 @@
 """Validate Actions configuration and offline schedules."""
 
+import re
 from pathlib import Path
 from tomllib import loads
 
@@ -65,6 +66,33 @@ def test_linux_ci_records_each_offline_test_lane() -> None:
         if step.get("with", {}).get("name") == "python-test-evidence"
     )
     assert upload["with"]["path"] == "${{ env.QUALITY_DIR }}"
+
+
+def test_release_inputs_are_pinned_and_context_excludes_local_artifacts() -> None:
+    """Enforce immutable CI actions and the restricted non-root image contract."""
+    root = WORKFLOWS.parents[1]
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    assert re.fullmatch(
+        r"FROM python:3\.13\.\d+-slim@sha256:[0-9a-f]{64}", dockerfile.splitlines()[0]
+    )
+    assert "USER research" in dockerfile and "/healthz" in dockerfile
+    ignore = (root / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert {
+        "**/.env*",
+        "**/*.sqlite*",
+        "**/*.db*",
+        "**/reports_output",
+        "**/tests",
+    } <= set(ignore)
+    for path in WORKFLOWS.glob("*.yml"):
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        for job in workflow["jobs"].values():
+            assert int(job["timeout-minutes"]) > 0, path.name
+            for step in job["steps"]:
+                if "uses" in step:
+                    assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"]), step[
+                        "uses"
+                    ]
 
 
 def test_static_checks_enforce_formatter_lint_and_strict_types() -> None:

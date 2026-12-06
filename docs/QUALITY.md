@@ -32,3 +32,11 @@ The Linux security job uses the [scanner lock](../requirements-security.txt) to 
 The initial source review checked parameterized SQLite queries, fixed-argument subprocess calls, the workflow test's constructor-free YAML loader, workspace-relative output patterns, restricted strategy compilation, official NSE endpoints and operator-supplied diagnostic URLs. The remaining medium Bandit findings are contextual warnings about validated code generation and URL opening. The NSE operational log records exception classes and hashed arguments.
 
 Trivy scans the same image that passed the synthetic API smoke. Review high and critical findings, affected package versions and available fixes in the `container-security` artifact. Container findings are advisory during baseline collection. Missing output or scanner failure fails CI.
+
+## Reproducible image
+
+Workflow actions are pinned to verified commit SHAs, and the Linux quality jobs and Pages builds use Python 3.13.18. The Dockerfile uses the official Python 3.13.18 slim digest and the existing locked requirements. To refresh it, resolve the replacement patch tag digest, run the full Linux build and smoke checks, and compare Trivy reports before accepting the change.
+
+The Docker context permits application source and the committed synthetic configuration. It excludes generated reports, test files, evidence, caches, local databases and credential files. The `reports` package is runtime source and remains in the context. Linux CI verifies effective UID 10001, startup, `/healthz` and a synthetic report request before scanning the image.
+
+The [first container audit](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47530906713) reported 59 high-severity findings, with fixed versions supplied for 12. The Trivy JSON identifies the affected packages and available fixes for image maintenance.

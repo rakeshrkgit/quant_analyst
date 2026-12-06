@@ -15,6 +15,8 @@ title: Engineering decisions
 - Log the exception class for NSE failures. The provider can supply arbitrary text in an error payload, so keep it out of persistent application logs while retaining the existing request-level failure behavior.
 - Fail the security job on Python dependency advisories, high-severity source findings or scanner errors. Retain the full Bandit report and surface high and critical container findings as advisory until a measured image baseline exists.
 - Use three test steps in one Linux job so coverage files share one checkout. Keep the live NSE cases visibly skipped in CI and use temporary storage and environment overrides in pytest.
+- Initialize the evidence paths in the first runner step and export them through `GITHUB_ENV`. Official actionlint 1.7.12 rejected both job-level `runner.temp` references and accepted the step-scoped correction. Use the same exported directory for artifact upload.
+- Pin the already verified image digest shared by the Python 3.13 slim and 3.13.18 slim tags. Keep only the runtime scripts imported by the app inside the build context. Pin Actions by resolved tag commit and keep Pages build and deployment serialized.
 
 ## Managed stop sensitivity boundary
 

@@ -6,9 +6,9 @@ title: Build state
 
 - Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
-- Status — COMPLETE, phase 11.
-- Last completed task — partition offline tests into unit, integration and smoke lanes, isolate the test environment, and upload combined coverage and JUnit evidence.
-- Next task — pin action and Python container inputs and verify Docker context exclusions.
+- Status — phase 11 complete. The quality changes are implemented. Check the [Quality checks workflow](https://github.com/rakeshrkgit/quant_analyst/actions/workflows/ci.yml?query=branch%3Acodex%2Fmain-build) for release verification of this revision.
+- The isolated CI correction at `c4f51ba` passed all three Linux jobs, including strict mypy and Compose. Its test archive contains the three JUnit reports, combined coverage XML and repository metrics. [Correction run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47620371972)
+- Next maintenance task — review the fixable findings in the container-security artifact before selecting an image maintenance update.
 - Coverage threshold — 80%.
 - Checks — use the repository Python to run `python -m ruff check .`, `python -m mypy .`, `python -m coverage run -m pytest`, `python -m coverage combine`, `python -m coverage report --fail-under=80`, and `python scripts/metrics.py`.
 - Demo — `python demo.py --offline` writes Markdown, HTML and PDF. Use `python demo.py --bad` for the engineered overfit fixture.
