@@ -4,9 +4,9 @@ title: Build state
 ---
 # Build State
 
-- Structural follow-up — the audit found zero length, cyclomatic and cognitive violations across 914 Python functions in 129 files. The highest scores were 49 physical lines, 9 cyclomatic and 14 estimated cognitive. JavaScript has zero findings under the same limits. The Edge dashboard and Builder regressions passed.
+- Structural follow-up — the audit found zero length, cyclomatic and cognitive violations across 914 Python functions in 129 files. The highest scores were 49 physical lines, 9 cyclomatic and 14 estimated cognitive. JavaScript has zero findings under the same limits. The Edge dashboard and Builder regressions passed. At `5652125`, all Linux jobs passed, with zero mypy errors, 290 tests passed, 20 opt-in skips and 90.82% combined coverage. The deterministic offline Markdown report matched the pre-refactor output byte for byte. [Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47650187626)
 
-- Source quality audit — all 138 measured Python, JavaScript, CSS and HTML files are below 500 lines. The remaining Python violation counts are 33 for function length, 81 for cyclomatic complexity, and 68 for the AST-based cognitive estimate. The JavaScript inventory found 4, 7, and 3 respectively. Exact-code Linux CI at `366726c` passed with 0 mypy errors, 289 tests passed, 20 opt-in skips, and 90.50% combined coverage. Windows Application Control blocks local mypy. [Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47633418753)
+- First source audit refactor — at `366726c`, all 138 measured source files were below 500 lines. The Python inventory still had 33 function-length, 81 cyclomatic and 68 cognitive findings. Strict Linux mypy passed. Windows Application Control blocks local mypy. [Historical Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47633418753)
 
 - Competition finishing gate passed at `b003a60` with 239 tests, 84% branch coverage and exact-commit Linux mypy proof. The Linux clean-clone and Compose smoke checks and both synthetic Actions artifacts passed. The [competition ledger](COMPETITION_TASKS.md) lists the remaining human-owned Render, video and release publication steps.
 
