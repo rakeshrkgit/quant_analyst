@@ -117,17 +117,23 @@ def missing_history(strategy: Strategy, bars: Sequence[Bar]) -> list[str]:
     ]
 
 
-def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
-    """Apply compiled signals to causal indicators for every bar."""
+def _signal_columns(
+    program: SignalProgram, bars: Sequence[Bar]
+) -> list[list[float | None]]:
     data = indicator_columns(
         [name for name in program.operands if not name.startswith("previous:")], bars
     )
-    columns = [
+    return [
         [None, *data[name.removeprefix("previous:")][:-1]]
         if name.startswith("previous:")
         else data[name]
         for name in program.operands
     ]
+
+
+def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
+    """Apply compiled signals to causal indicators for every bar."""
+    columns = _signal_columns(program, bars)
     if not bars:
         return []
     flags = (

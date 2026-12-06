@@ -64,6 +64,44 @@ def study(market: MarketData, output: Path, storage: Path) -> Path:
     )
 
 
+def _write_signals(path: Path, market: MarketData, end: int, selected: int) -> None:
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        csv = writer(stream)
+        csv.writerow(
+            (
+                "signal_date",
+                "direction",
+                "interpolated_ema",
+                "next_open_date",
+                "next_open",
+            )
+        )
+        for i, (side, level) in enumerate(
+            swing_crossings(market.bars[:end], selected)[:-1]
+        ):
+            if side:
+                csv.writerow(
+                    (
+                        market.dates[i],
+                        side,
+                        level,
+                        market.dates[i + 1],
+                        market.bars[i + 1].open,
+                    )
+                )
+
+
+_METHOD = (
+    "## Method",
+    "",
+    "Strict pivots use three times as many left bars as right bars. The latest confirmation "
+    "arms one matching crossover, including on the confirmation bar. Double pivots are ignored.",
+    "Signals execute at the next open. Each fill pays 5 bps fees and 5 bps slippage. "
+    "Long exposure is 100% and short exposure is 50% of entry equity. Terminal positions "
+    "close at the last close. The interpolated EMA is recorded as a signal level.",
+)
+
+
 def _write(
     market: MarketData,
     output: Path,
@@ -88,13 +126,7 @@ def _write(
         f"{market.provider} · {market.asset} · {len(market.bars):,} bars · "
         f"{market.dates[0]} to {market.dates[-1]}. {market.adjustment}.",
         "",
-        "## Method",
-        "",
-        "Strict pivots use three times as many left bars as right bars. The latest confirmation "
-        "arms one matching crossover, including on the confirmation bar. Double pivots are ignored.",
-        "Signals execute at the next open. Each fill pays 5 bps fees and 5 bps slippage. "
-        "Long exposure is 100% and short exposure is 50% of entry equity. Terminal positions "
-        "close at the last close. The interpolated EMA is recorded as a signal level.",
+        *_METHOD,
         f"Development ends {market.dates[end - 1]}. Window {selected} had the highest development "
         "Sharpe among the logged candidates. Search makes its development Sharpe optimistic.",
         "",
@@ -123,32 +155,7 @@ def _write(
         )
     report = output / "report.md"
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    with (output / "development-signals.csv").open(
-        "w", newline="", encoding="utf-8"
-    ) as stream:
-        csv = writer(stream)
-        csv.writerow(
-            (
-                "signal_date",
-                "direction",
-                "interpolated_ema",
-                "next_open_date",
-                "next_open",
-            )
-        )
-        for i, (side, level) in enumerate(
-            swing_crossings(market.bars[:end], selected)[:-1]
-        ):
-            if side:
-                csv.writerow(
-                    (
-                        market.dates[i],
-                        side,
-                        level,
-                        market.dates[i + 1],
-                        market.bars[i + 1].open,
-                    )
-                )
+    _write_signals(output / "development-signals.csv", market, end, selected)
     return report
 
 

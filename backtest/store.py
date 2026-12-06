@@ -77,6 +77,21 @@ def connect(path: Path) -> Iterator[Connection]:
         db.close()
 
 
+def _save_managed(db: Connection, run_id: int, result: Result) -> None:
+    db.execute("INSERT INTO managed_run VALUES (?, ?)", (run_id, result.ambiguous_bars))
+    db.executemany(
+        "INSERT INTO managed_note VALUES (?, ?)",
+        ((run_id, note) for note in result.risk_notes),
+    )
+    db.executemany(
+        "INSERT INTO managed_trade VALUES (?, ?, ?)",
+        (
+            (run_id, index, _TRADE_ADAPTER.dump_json(trade).decode())
+            for index, trade in enumerate(result.trades)
+        ),
+    )
+
+
 def save_result(
     db: Connection, strategy: Strategy, market: MarketData, result: Result
 ) -> int:
@@ -116,20 +131,7 @@ def save_result(
             ),
         )
         if strategy.risk is not None:
-            db.execute(
-                "INSERT INTO managed_run VALUES (?, ?)", (run_id, result.ambiguous_bars)
-            )
-            db.executemany(
-                "INSERT INTO managed_note VALUES (?, ?)",
-                ((run_id, note) for note in result.risk_notes),
-            )
-            db.executemany(
-                "INSERT INTO managed_trade VALUES (?, ?, ?)",
-                (
-                    (run_id, index, _TRADE_ADAPTER.dump_json(trade).decode())
-                    for index, trade in enumerate(result.trades)
-                ),
-            )
+            _save_managed(db, run_id, result)
     return run_id
 
 

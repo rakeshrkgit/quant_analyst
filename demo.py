@@ -7,7 +7,9 @@ from pathlib import Path
 from dsl.rules import parse_idea
 from examples.fixtures import engineered_market, load_fixtures
 from reports.content import NOTICE
+from reports.export import ReportPaths
 from research_engine.market_data import SYNTHETIC_BANNER, YahooProvider
+from research_engine.pipeline import Research
 from research_engine.service import (
     DEFAULT_CACHE,
     DEFAULT_IDEA,
@@ -19,8 +21,7 @@ from research_engine.service import (
 from risk.overfit import HIGH_RISK_SCORE
 
 
-def main() -> None:
-    """Run the default strategy or the engineered evidence-sparsity fixture."""
+def _parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
     ideas = parser.add_mutually_exclusive_group()
     ideas.add_argument(
@@ -57,6 +58,30 @@ def main() -> None:
         default=DEFAULT_CACHE,
         help="Adjusted-price cache directory.",
     )
+    return parser
+
+
+def _print_result(result: Research, paths: ReportPaths) -> None:
+    print(NOTICE)
+    if result.market.synthetic:
+        print(SYNTHETIC_BANNER)
+    label = (
+        "Likely Overfit"
+        if result.overfit.score >= HIGH_RISK_SCORE
+        else "Overfit assessment"
+    )
+    metrics = result.development.metrics
+    print(
+        f"{result.grade} | {result.benchmarks.verdict} | {metrics.trade_count} development trades"
+    )
+    print(f"{label}: {result.overfit.score}/100 | seed {result.development.seed}")
+    for path in (paths.markdown, paths.html, paths.pdf):
+        print(path.resolve())
+
+
+def main() -> None:
+    """Run the default strategy or the engineered evidence-sparsity fixture."""
+    parser = _parser()
     args = parser.parse_args()
     if args.years and (args.offline or args.bad):
         parser.error(
@@ -94,21 +119,7 @@ def main() -> None:
         parser.error(str(error))
     except OSError as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
-    print(NOTICE)
-    if result.market.synthetic:
-        print(SYNTHETIC_BANNER)
-    label = (
-        "Likely Overfit"
-        if result.overfit.score >= HIGH_RISK_SCORE
-        else "Overfit assessment"
-    )
-    metrics = result.development.metrics
-    print(
-        f"{result.grade} | {result.benchmarks.verdict} | {metrics.trade_count} development trades"
-    )
-    print(f"{label}: {result.overfit.score}/100 | seed {result.development.seed}")
-    for path in (paths.markdown, paths.html, paths.pdf):
-        print(path.resolve())
+    _print_result(result, paths)
 
 
 if __name__ == "__main__":

@@ -74,6 +74,15 @@ RANGES: dict[str, tuple[str, str, tuple[int, ...], tuple[float, float] | None]] 
 }
 
 
+def _line_tokens(identifier: str, lines: str, with_period: bool) -> dict[str, str]:
+    names = lines.split()
+    period_token = "_{period}" if with_period else ""
+    return {
+        line: identifier + ("_" + line if len(names) > 1 else "") + period_token
+        for line in names
+    }
+
+
 def indicator(
     identifier: str,
     name: str,
@@ -94,12 +103,6 @@ def indicator(
     common: tuple[int, ...] | None = None,
 ) -> Indicator:
     """Build metadata for a frame-based indicator."""
-    names = lines.split()
-    period_token = "_{period}" if period is not None else ""
-    tokens = {
-        line: identifier + ("_" + line if len(names) > 1 else "") + period_token
-        for line in names
-    }
 
     def compute(context: dict[str, Any], n: int) -> dict[str, Any]:
         calculated = function(context["frame"], n)
@@ -115,7 +118,7 @@ def indicator(
         parameters=()
         if period is None
         else (Period(default=period, min=minimum, max=1000),),
-        lines=tokens,
+        lines=_line_tokens(identifier, lines, period is not None),
         aliases=(identifier, *aliases.split()),
         value_kind=kind,
         unit=unit,

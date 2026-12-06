@@ -1,4 +1,6 @@
-(() => {
+"use strict";
+
+{
   const by = id => document.getElementById(id);
   const form = by("research-form"), root = by("builder"), advanced = by("advanced");
   const button = form.querySelector("button[type=submit]");
@@ -35,22 +37,7 @@
   }
   const indicator = id => schema.indicators.find(item => item.id === id);
   const blank = () => ({left:{id:schema.indicators[0].id},operator:">",right:null});
-  function operand(parent, name, value, change) {
-    const meta = indicator(value.id);
-    const label = node(parent, "label", name), el = node(label, "select");
-    const groups = new Map();
-    for (const item of schema.indicators) {
-      if (!groups.has(item.category)) {
-        const group = node(el,"optgroup"); group.label = item.category; groups.set(item.category,group);
-      }
-      groups.get(item.category).append(new Option(item.name,item.id));
-    }
-    el.value = value.id; el.title = meta.explanation;
-    el.onchange = () => {
-      const position=[...root.querySelectorAll("select")].indexOf(el);
-      change({id:el.value});
-      root.querySelectorAll("select")[position]?.focus();
-    };
+  function operandHelp(parent, el, meta) {
     const search = node(parent,"details");
     node(search,"summary","Search indicators");
     const filter = node(node(search,"label","Filter by name"),"input");
@@ -64,28 +51,9 @@
     node(explanation,"summary","Explain this indicator"); node(explanation,"p",meta.explanation);
     node(explanation,"p",meta.typical_use);
     node(explanation,"small","Warm-up: "+meta.warmup);
-    for (const spec of meta.parameters) {
-      const period = node(node(parent,"label",spec.label),"select");
-      const choices = [...new Set([spec.default,5,9,10,14,20,25,30,50,100,200,252,
-        ...Array.from({length:Math.floor((spec.max-spec.min)/spec.step)+1},(_,i)=>spec.min+i*spec.step)])]
-        .filter(n=>n>=spec.min && n<=spec.max).sort((a,b)=>a-b);
-      choices.forEach(n=>period.add(new Option(n,n)));
-      period.value = value[spec.name] ?? spec.default;
-      period.onchange = () => { value[spec.name] = Number(period.value); schedule(); };
-    }
-    const lines = Object.keys(meta.lines);
-    if (lines.length > 1) select(parent,"Output",lines.map(line=>[line,line]),value.line ?? lines[0],
-      line=>{value.line=line; render();});
-    const modifiers=node(parent,"details");
-    modifiers.open=Boolean(value.transform);
-    node(modifiers,"summary","Lag, trend or trailing level");
-    select(modifiers,"Transform",[["","Current value"],...Object.entries(schema.transforms)],value.transform ?? "",
-      transform=>{value.transform=transform||null;render();});
-    if(value.transform){
-      const bars=node(node(modifiers,"label","Bars"),"input");
-      bars.type="number";bars.min=1;bars.max=250;bars.value=value.bars||1;
-      bars.onchange=()=>{value.bars=bars.valueAsNumber;schedule();};
-    }
+  }
+
+  function operandPreview(parent, value) {
     const preview=node(parent,"details");
     node(preview,"summary","Preview recent values");
     const target=node(preview,"div");
@@ -108,6 +76,52 @@
       }catch(error){target.textContent=error.message||"Indicator preview unavailable.";}
     };
   }
+
+  function operandModifiers(parent, value) {
+    const modifiers=node(parent,"details");
+    modifiers.open=Boolean(value.transform);
+    node(modifiers,"summary","Lag, trend or trailing level");
+    select(modifiers,"Transform",[["","Current value"],...Object.entries(schema.transforms)],value.transform ?? "",
+      transform=>{value.transform=transform||null;render();});
+    if(value.transform){
+      const bars=node(node(modifiers,"label","Bars"),"input");
+      bars.type="number";bars.min=1;bars.max=250;bars.value=value.bars||1;
+      bars.onchange=()=>{value.bars=bars.valueAsNumber;schedule();};
+    }
+  }
+
+  function operand(parent, name, value, change) {
+    const meta = indicator(value.id);
+    const label = node(parent, "label", name), el = node(label, "select");
+    const groups = new Map();
+    for (const item of schema.indicators) {
+      if (!groups.has(item.category)) {
+        const group = node(el,"optgroup"); group.label = item.category; groups.set(item.category,group);
+      }
+      groups.get(item.category).append(new Option(item.name,item.id));
+    }
+    el.value = value.id; el.title = meta.explanation;
+    el.onchange = () => {
+      const position=[...root.querySelectorAll("select")].indexOf(el);
+      change({id:el.value});
+      root.querySelectorAll("select")[position]?.focus();
+    };
+    operandHelp(parent, el, meta);
+    for (const spec of meta.parameters) {
+      const period = node(node(parent,"label",spec.label),"select");
+      const choices = [...new Set([spec.default,5,9,10,14,20,25,30,50,100,200,252,
+        ...Array.from({length:Math.floor((spec.max-spec.min)/spec.step)+1},(_,i)=>spec.min+i*spec.step)])]
+        .filter(n=>n>=spec.min && n<=spec.max).sort((a,b)=>a-b);
+      choices.forEach(n=>period.add(new Option(n,n)));
+      period.value = value[spec.name] ?? spec.default;
+      period.onchange = () => { value[spec.name] = Number(period.value); schedule(); };
+    }
+    const lines = Object.keys(meta.lines);
+    if (lines.length > 1) select(parent,"Output",lines.map(line=>[line,line]),value.line ?? lines[0],
+      line=>{value.line=line; render();});
+    operandModifiers(parent, value);
+    operandPreview(parent, value);
+  }
   function controls(parent, items, index) {
     function move(delta) {
       [items[index],items[index+delta]]=[items[index+delta],items[index]]; render();
@@ -118,13 +132,7 @@
       items.length>=schema.max_rules;
     action(parent,"Delete",()=>{items.splice(index,1);render();});
   }
-  function rule(parent, value, path) {
-    const layout = node(parent,"div"); layout.className="rule-grid";
-    const lhs=node(layout,"div"), mid=node(layout,"div"), rhs=node(layout,"div");
-    operand(lhs,"Left indicator",value.left,item=>{value.left=item;render();});
-    const metadata=indicator(value.left.id);
-    const output=metadata.outputs[value.left.line||Object.keys(metadata.lines)[0]];
-    const flag=["rising","falling"].includes(value.left.transform)||output.kind==="boolean";
+  function comparisonControl(mid, value, flag) {
     select(mid,"Comparison",Object.entries(schema.operators).filter(([key])=>!flag || key==="==" || key===value.operator)
       .map(([key,label])=>[key,key.startsWith("crosses")||key==="within"?label:label+" ("+key+")"]),
       value.operator,operator=>{value.operator=operator;render();});
@@ -134,6 +142,19 @@
       tolerance.value=value.distance_pct||1;
       tolerance.oninput=()=>{value.distance_pct=tolerance.valueAsNumber;schedule();};
     }
+  }
+
+  function rightNumber(rhs, value, flag, output) {
+    const meta=flag?{unit:"flag",typical_range:"0 = false, 1 = true",common_values:[0,1]}:output;
+    const number=node(node(rhs,"label","Number · "+meta.unit),"input");
+    number.type="number"; number.step="any"; number.value=value.right ?? "";
+    number.oninput=()=>{value.right=number.value===""?null:number.valueAsNumber;schedule();};
+    node(rhs,"small","Typical range: "+meta.typical_range);
+    const chips=node(rhs,"div");
+    for(const n of meta.common_values) action(chips,String(n),()=>{number.value=n;value.right=n;schedule();});
+  }
+
+  function rightControl(rhs, value, flag, output) {
     const type = value.right && typeof value.right==="object" ? (value.rightMode || "indicator"):"number";
     select(rhs,"Right side",[["number","A number"],["indicator","Another indicator"],["price","A price field"],
       ["prior","Same indicator N bars ago"]],type,next=>{
@@ -151,14 +172,19 @@
       bars.oninput=()=>{value.right.bars=bars.valueAsNumber;schedule();};
     }
     else {
-      const meta=flag?{unit:"flag",typical_range:"0 = false, 1 = true",common_values:[0,1]}:output;
-      const number=node(node(rhs,"label","Number · "+meta.unit),"input");
-      number.type="number"; number.step="any"; number.value=value.right ?? "";
-      number.oninput=()=>{value.right=number.value===""?null:number.valueAsNumber;schedule();};
-      node(rhs,"small","Typical range: "+meta.typical_range);
-      const chips=node(rhs,"div");
-      for(const n of meta.common_values) action(chips,String(n),()=>{number.value=n;value.right=n;schedule();});
+      rightNumber(rhs, value, flag, output);
     }
+  }
+
+  function rule(parent, value, path) {
+    const layout = node(parent,"div"); layout.className="rule-grid";
+    const lhs=node(layout,"div"), mid=node(layout,"div"), rhs=node(layout,"div");
+    operand(lhs,"Left indicator",value.left,item=>{value.left=item;render();});
+    const metadata=indicator(value.left.id);
+    const output=metadata.outputs[value.left.line||Object.keys(metadata.lines)[0]];
+    const flag=["rising","falling"].includes(value.left.transform)||output.kind==="boolean";
+    comparisonControl(mid, value, flag);
+    rightControl(rhs, value, flag, output);
     const error=node(parent,"small"); error.dataset.rule=path; error.className="builder-error";
   }
   function group(parent, value, path, nested=false) {
@@ -251,26 +277,34 @@
       result.detail?.[0]?.msg || "Check the selected scrip and rules.");
     return result;
   }
+  function reportRuleErrors(result) {
+    for(const [side,label] of Object.entries(sideLabels)) {
+      root.querySelector('[data-rule-tab="'+side+'"]').textContent =
+        result.errors[side] ? label+" (check rules)" : label;
+    }
+    for(const [side,message] of Object.entries(result.errors)) {
+      const match=message.match(/^Rule (\d+(?:\.\d+)?):/);
+      const field=root.querySelector('[data-rule="'+side+(match?"."+match[1]:"")+'"]');
+      if(field) field.textContent=message;
+    }
+    by("builder-summary").textContent=result.summary || "Review rules before running. "+
+      Object.entries(result.errors).map(([side,message])=>sideLabels[side] ? sideLabels[side]+": "+message : message).join(" ");
+  }
+
+  function canDisplay(version) {
+    return !advanced.open && version===revision;
+  }
+
   async function check(version) {
-    if(advanced.open || version!==revision) return;
+    if(!canDisplay(version)) return;
     root.querySelectorAll("[data-rule]").forEach(el=>{el.textContent="";});
     try {
       const result=await post("/api/strategy-builder/compile",{...draft,asset:symbol(),risk:window.researchRisk.value()});
-      if(advanced.open || version!==revision) return;
+      if(!canDisplay(version)) return;
       compiled=result.text || "";
       if(compiled) {form.dataset.compiled=compiled;input.value=compiled;}
       by("compiled-text").textContent=compiled;
-      for(const [side,label] of Object.entries(sideLabels)) {
-        root.querySelector('[data-rule-tab="'+side+'"]').textContent =
-          result.errors[side] ? label+" (check rules)" : label;
-      }
-      for(const [side,message] of Object.entries(result.errors)) {
-        const match=message.match(/^Rule (\d+(?:\.\d+)?):/);
-        const field=root.querySelector('[data-rule="'+side+(match?"."+match[1]:"")+'"]');
-        if(field) field.textContent=message;
-      }
-      by("builder-summary").textContent=result.summary || "Review rules before running. "+
-        Object.entries(result.errors).map(([side,message])=>sideLabels[side] ? sideLabels[side]+": "+message : message).join(" ");
+      reportRuleErrors(result);
       by("builder-warning").textContent=[
         preserved!==null ? "Could not load that text into the builder. Your draft is saved in Advanced." : "",
         ...result.warnings
@@ -280,6 +314,18 @@
     }
     availability();
   }
+  async function importAdvancedDraft() {
+    const text=input.value;
+    try {
+      const parsed=await post("/api/strategy-builder/import",{idea:text,risk:window.researchRisk.value()});
+      if(advanced.open) return;
+      draft=parsed; by("asset").value=draft.asset; preserved=null;advancedEdited=false;render();
+    } catch(error) {
+      preserved=text;advancedEdited=false;schedule();
+      by("builder-warning").textContent="Could not load that text into the builder. Your draft is saved in Advanced.";
+    }
+  }
+
   advanced.addEventListener("toggle",async()=>{
     if(!schema) { availability();return; }
     root.hidden=advanced.open;
@@ -291,15 +337,7 @@
       availability(); return;
     }
     if(advancedEdited || input.value!==openedText || preserved!==null) {
-      const text=input.value;
-      try {
-        const parsed=await post("/api/strategy-builder/import",{idea:text,risk:window.researchRisk.value()});
-        if(advanced.open) return;
-        draft=parsed; by("asset").value=draft.asset; preserved=null;advancedEdited=false;render();
-      } catch(error) {
-        preserved=text;advancedEdited=false;schedule();
-        by("builder-warning").textContent="Could not load that text into the builder. Your draft is saved in Advanced.";
-      }
+      await importAdvancedDraft();
     } else schedule();
   });
   by("asset").addEventListener("input",()=>{if(schema)schedule();});
@@ -343,4 +381,4 @@
     draft={direction:"buy",entry:{logic:"and",items:[blank()]},exit:{logic:"and",items:[blank()]}};
     render();
   }).catch(error=>{by("builder-summary").textContent=error.message+" Use Advanced to enter a strategy.";});
-})();
+}

@@ -33,6 +33,27 @@ def _bounds(values: Sequence[float]) -> tuple[float, float]:
     return low - margin, high + margin
 
 
+def _draw_paths(drawing: Any, chart: Chart, low: float, high: float) -> None:
+    shapes = import_module("reportlab.graphics.shapes")
+    colors = import_module("reportlab.lib.colors")
+    for path in chart.paths[:24]:
+        if len(path) > 1:
+            coords = [
+                (
+                    34 + i * (_WIDTH - 46) / (len(path) - 1),
+                    25 + (value - low) / (high - low) * (_HEIGHT - 46),
+                )
+                for i, value in enumerate(path)
+            ]
+            drawing.add(
+                shapes.PolyLine(
+                    coords,
+                    strokeColor=colors.HexColor(_ACCENT),
+                    strokeWidth=0.8 if len(chart.paths) > 1 else 1.4,
+                )
+            )
+
+
 def _figure(chart: Chart) -> Any:
     shapes = import_module("reportlab.graphics.shapes")
     colors = import_module("reportlab.lib.colors")
@@ -52,22 +73,7 @@ def _figure(chart: Chart) -> Any:
     if chart.histogram:
         _histogram(drawing, values, low, high)
     else:
-        for path in chart.paths[:24]:
-            if len(path) > 1:
-                coords = [
-                    (
-                        34 + i * (_WIDTH - 46) / (len(path) - 1),
-                        25 + (value - low) / (high - low) * (_HEIGHT - 46),
-                    )
-                    for i, value in enumerate(path)
-                ]
-                drawing.add(
-                    shapes.PolyLine(
-                        coords,
-                        strokeColor=colors.HexColor(_ACCENT),
-                        strokeWidth=0.8 if len(chart.paths) > 1 else 1.4,
-                    )
-                )
+        _draw_paths(drawing, chart, low, high)
     label = f"{chart.y_axis}  |  observed range " + (
         f"{min(values):.1%} to {max(values):.1%}"
         if chart.percent
@@ -117,6 +123,35 @@ def _footer(canvas: Any, doc: Any) -> None:
     canvas.restoreState()
 
 
+def _section_table(section: Section, body: Any, layout: Any, colors: Any) -> Any:
+    cells = [
+        [layout.Paragraph(escape(value), body) for value in row]
+        for row in section.table
+    ]
+    table = layout.Table(
+        cells,
+        colWidths=[_WIDTH / len(cells[0])] * len(cells[0]),
+        repeatRows=1,
+        hAlign="LEFT",
+    )
+    table.setStyle(
+        layout.TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5eff8")),
+                (
+                    "LINEBELOW",
+                    (0, 0),
+                    (-1, -1),
+                    0.25,
+                    colors.HexColor("#c0cddb"),
+                ),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
+    )
+    return table
+
+
 def write_pdf(path: Path, model: tuple[Section, ...]) -> None:
     """Write readable tables, vector charts and a footer on each page."""
     _fonts()
@@ -142,32 +177,7 @@ def write_pdf(path: Path, model: tuple[Section, ...]) -> None:
                 value = f"<b>{value}</b>"
             block.append(layout.Paragraph(value, body))
         if section.table:
-            cells = [
-                [layout.Paragraph(escape(value), body) for value in row]
-                for row in section.table
-            ]
-            table = layout.Table(
-                cells,
-                colWidths=[_WIDTH / len(cells[0])] * len(cells[0]),
-                repeatRows=1,
-                hAlign="LEFT",
-            )
-            table.setStyle(
-                layout.TableStyle(
-                    [
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5eff8")),
-                        (
-                            "LINEBELOW",
-                            (0, 0),
-                            (-1, -1),
-                            0.25,
-                            colors.HexColor("#c0cddb"),
-                        ),
-                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ]
-                )
-            )
-            block.append(table)
+            block.append(_section_table(section, body, layout, colors))
         if section.chart:
             block.append(_figure(section.chart))
         story.append(layout.KeepTogether(block))

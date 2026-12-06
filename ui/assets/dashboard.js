@@ -1,4 +1,6 @@
-(() => {
+"use strict";
+
+{
   const by = id => document.getElementById(id);
   const api = "/api/nse-dashboard";
   const page = location.pathname.split("/")[2] || "pulse";
@@ -82,6 +84,26 @@
     const link=document.createElement("a");link.href=url;link.download=name+".csv";link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+  function cellText(item, key) {
+    const value=item[key];
+    const money=typeof value==="number"&&!item.Index&&!item.index&&
+      /^(open|high|low|close|prev_close|52w_high|52w_low|Quote ₹)$/i.test(key);
+    const turnover=key==="traded_value"&&typeof value==="number";
+    return value==null?"—":turnover?"₹"+formatter.format(value/1e7)+" crore":
+      typeof value==="number"?(money?"₹":"")+formatter.format(value):String(value);
+  }
+
+  function styleCell(cell, key, value) {
+    colorCell(cell,key,value);
+    if(key==="52W position %"&&typeof value==="number"){
+      const bar=add(cell,"progress");bar.max=100;bar.value=value;bar.setAttribute("aria-label","52-week range position");
+    }
+  }
+  function colorCell(cell, key, value) {
+    if (/change|return|^1[WMY]$|^YTD$/i.test(key)&&typeof value==="number") cell.className=value<0?"loss":"gain";
+    if (/DMA$/.test(key) && (value==="Above" || value==="Below")) cell.className=value==="Above"?"gain":"loss";
+  }
+
   function drawTable(parent, rows, sortable) {
     const keys=[...new Set(rows.flatMap(Object.keys))];
     let sort="", direction=1;
@@ -99,17 +121,9 @@
       for(const item of visible) {
         const tr=body.insertRow();
         for(const key of keys) {
-          const value=item[key], cell=tr.insertCell();
-          const money=typeof value==="number"&&!item.Index&&!item.index&&
-            /^(open|high|low|close|prev_close|52w_high|52w_low|Quote ₹)$/i.test(key);
-          const turnover=key==="traded_value"&&typeof value==="number";
-          cell.textContent=value==null?"—":turnover?"₹"+formatter.format(value/1e7)+" crore":
-            typeof value==="number"?(money?"₹":"")+formatter.format(value):String(value);
-          if (/change|return|^1[WMY]$|^YTD$/i.test(key)&&typeof value==="number") cell.className=value<0?"loss":"gain";
-          if (/DMA$/.test(key) && (value==="Above" || value==="Below")) cell.className=value==="Above"?"gain":"loss";
-          if(key==="52W position %"&&typeof value==="number"){
-            const bar=add(cell,"progress");bar.max=100;bar.value=value;bar.setAttribute("aria-label","52-week range position");
-          }
+          const cell=tr.insertCell();
+          cell.textContent=cellText(item,key);
+          styleCell(cell,key,item[key]);
         }
       }
     }
@@ -133,6 +147,21 @@
       void Plotly.relayout(chart,{...background,"font.color":font.color});
     }
   }
+  function candleTraces(rows, layout) {
+    const x=rows.map(row=>row.date);
+    const traces=[{type:"candlestick",x,...Object.fromEntries(["open","high","low","close"].map(k=>[k,rows.map(r=>r[k])])),name:"Price"},
+      {type:"bar",x,y:rows.map(r=>r.volume),yaxis:"y2",name:"Volume"}];
+    for(const key of ["SMA 20","SMA 50","SMA 200"]) traces.push({x,y:rows.map(row=>row[key]),name:key,visible:"legendonly"});
+    Object.assign(layout,{height:440,xaxis:{rangeslider:{visible:false}},yaxis:{domain:[.29,1]},yaxis2:{domain:[0,.22]}});
+    return traces;
+  }
+
+  function gauge(value) {
+    return [{type:"indicator",mode:"gauge+number",value,number:{suffix:"%"},gauge:{axis:{range:[0,100]}}}];
+  }
+  function renderChart(target,traces,layout) {
+    if(traces) Plotly.react(target,traces,layout,{responsive:true,displaylogo:false});
+  }
   function chart(parent, data) {
     if (!data.chart || !window.Plotly) return;
     const target=add(parent,"div"), rows=data.rows, first=rows[0];
@@ -140,20 +169,14 @@
     let traces;
     if(data.chart==="breadth") traces=[{type:"bar",x:["Advances","Declines"],y:[first.advances,first.declines],
       marker:{color:["#159677","#d95360"]}}];
-    if(data.chart==="mood"||data.chart==="range") traces=[{type:"indicator",mode:"gauge+number",
-      value:data.chart==="mood"?first.up_pct:first.position_in_range_pct,number:{suffix:"%"},gauge:{axis:{range:[0,100]}}}];
+    if(data.chart==="mood") traces=gauge(first.up_pct);
+    if(data.chart==="range") traces=gauge(first.position_in_range_pct);
     if(data.chart==="lines") traces=[...new Set(rows.map(row=>row.Series))].map(name=>{
       const items=rows.filter(row=>row.Series===name);return {type:"scatter",mode:"lines",name,
         x:items.map(row=>row.date),y:items.map(row=>row.Value)};
     });
-    if(data.chart==="candles"){
-      const x=rows.map(row=>row.date);
-      traces=[{type:"candlestick",x,...Object.fromEntries(["open","high","low","close"].map(k=>[k,rows.map(r=>r[k])])),name:"Price"},
-        {type:"bar",x,y:rows.map(r=>r.volume),yaxis:"y2",name:"Volume"}];
-      for(const key of ["SMA 20","SMA 50","SMA 200"]) traces.push({x,y:rows.map(row=>row[key]),name:key,visible:"legendonly"});
-      Object.assign(layout,{height:440,xaxis:{rangeslider:{visible:false}},yaxis:{domain:[.29,1]},yaxis2:{domain:[0,.22]}});
-    }
-    if(traces) Plotly.react(target,traces,layout,{responsive:true,displaylogo:false});
+    if(data.chart==="candles") traces=candleTraces(rows,layout);
+    renderChart(target,traces,layout);
   }
   async function widget(key,title,sequence) {
     const card=add(by("widgets"),"section",null,"surface dashboard-widget");
@@ -223,4 +246,4 @@
   for(const link of document.querySelectorAll(".dashboard-sidebar nav a"))
     if(link.href.endsWith("/"+page))link.setAttribute("aria-current","page");
   controls();load();void session();setInterval(()=>void session(true),60000);
-})();
+}

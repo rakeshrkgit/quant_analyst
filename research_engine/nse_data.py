@@ -136,14 +136,20 @@ def tool_catalog(server: Server) -> tuple[dict[str, Any], ...]:
     return _catalog(server, int(monotonic() // 600))
 
 
+def _valid_symbols(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) <= 50
+        and all(isinstance(item, str) and len(item) <= 100 for item in value)
+    )
+
+
 def _valid_argument(kind: str | None, value: object) -> bool:
     if kind == "string":
         return isinstance(value, str) and len(value) <= 250
     if kind == "integer":
         return type(value) is int and 0 <= value <= 500
-    if kind == "array" and isinstance(value, list) and len(value) <= 50:
-        return all(isinstance(item, str) and len(item) <= 100 for item in value)
-    return False
+    return kind == "array" and _valid_symbols(value)
 
 
 def _check_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> None:

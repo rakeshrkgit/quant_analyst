@@ -20,6 +20,22 @@ def fetch(base: str, path: str, timeout: float, payload: bytes | None = None) ->
         return bytes(response.read())
 
 
+def _check_deployment(url: str, timeout: float) -> int:
+    fetch(url, "/", timeout)
+    fetch(url, "/docs", timeout)
+    health = loads(fetch(url, "/healthz", timeout))
+    if health != {"status": "ok", "data_mode": "synthetic"}:
+        print("FAIL: expected a healthy synthetic deployment")
+        return 1
+    payload = dumps({"idea": "EMA50 > EMA200", "asset": "NIFTY", "seed": 42}).encode()
+    result = loads(fetch(url, "/api/research", timeout, payload))
+    if result.get("synthetic") is True and result.get("downloads"):
+        print("PASS: home, docs, health and synthetic report request")
+        return 0
+    print("FAIL: synthetic research result or downloads missing")
+    return 1
+
+
 def main() -> int:
     """Return 2 for unavailable network, 1 for a broken contract and 0 on success."""
     parser = ArgumentParser(description=__doc__)
@@ -29,21 +45,7 @@ def main() -> int:
     args = parser.parse_args()
     for attempt in range(args.attempts):
         try:
-            fetch(args.url, "/", args.timeout)
-            fetch(args.url, "/docs", args.timeout)
-            health = loads(fetch(args.url, "/healthz", args.timeout))
-            if health != {"status": "ok", "data_mode": "synthetic"}:
-                print("FAIL: expected a healthy synthetic deployment")
-                return 1
-            payload = dumps(
-                {"idea": "EMA50 > EMA200", "asset": "NIFTY", "seed": 42}
-            ).encode()
-            result = loads(fetch(args.url, "/api/research", args.timeout, payload))
-            if result.get("synthetic") is True and result.get("downloads"):
-                print("PASS: home, docs, health and synthetic report request")
-                return 0
-            print("FAIL: synthetic research result or downloads missing")
-            return 1
+            return _check_deployment(args.url, args.timeout)
         except HTTPError as error:
             if error.code not in {502, 503, 504}:
                 print(f"FAIL: deployment returned HTTP {error.code}")

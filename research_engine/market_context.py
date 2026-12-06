@@ -75,37 +75,40 @@ def _movement(members: dict[str, float | None]) -> dict[str, Any]:
     }
 
 
+def _recorded_breadth(items: list[Breadth], day: date) -> dict[str, Any]:
+    universe = (
+        "NIFTY 100"
+        if any(item.universe == "NIFTY 100" for item in items)
+        else "Research basket"
+    )
+    latest = max(
+        (item for item in items if item.universe == universe),
+        key=lambda item: (item.session, utc_key(item.observed_at)),
+    )
+    history = history_by_session(
+        [
+            item
+            for item in items
+            if item.universe == universe and item.provider == latest.provider
+        ]
+    )
+    entries = [
+        {"session": str(item.session), **_movement(item.members)} for item in history
+    ]
+    return panel(
+        {"universe": universe, **entries[-1], "history": entries},
+        latest,
+        day,
+        insufficient=len(entries) < 2
+        or entries[-1]["covered"] < entries[-1]["members"],
+    )
+
+
 def _breadth(
     items: list[Breadth], prices: dict[str, Prices], day: date
 ) -> dict[str, Any]:
     if items:
-        universe = (
-            "NIFTY 100"
-            if any(item.universe == "NIFTY 100" for item in items)
-            else "Research basket"
-        )
-        latest = max(
-            (item for item in items if item.universe == universe),
-            key=lambda item: (item.session, utc_key(item.observed_at)),
-        )
-        history = history_by_session(
-            [
-                item
-                for item in items
-                if item.universe == universe and item.provider == latest.provider
-            ]
-        )
-        entries = [
-            {"session": str(item.session), **_movement(item.members)}
-            for item in history
-        ]
-        return panel(
-            {"universe": universe, **entries[-1], "history": entries},
-            latest,
-            day,
-            insufficient=len(entries) < 2
-            or entries[-1]["covered"] < entries[-1]["members"],
-        )
+        return _recorded_breadth(items, day)
     index = prices.get("NIFTY")
     if not index:
         return panel(None, None, day)

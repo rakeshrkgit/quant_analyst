@@ -10,6 +10,7 @@ from dsl.registry import (
     INDICATORS,
     REGISTRY,
     TRANSFORMS,
+    Indicator,
     operand_parts,
     presentation,
     resolve_indicator,
@@ -64,13 +65,7 @@ class Draft(BaseModel):
     risk: Risk | None = None
 
 
-def _token(operand: OperandInput) -> tuple[str, str, dict[str, Any]]:
-    indicator = REGISTRY.get(operand.id)
-    if indicator is None:
-        raise ValueError("Choose a supported indicator")
-    line = operand.line or next(iter(indicator.lines))
-    if line not in indicator.lines:
-        raise ValueError("Choose a valid indicator output")
+def _operand_period(operand: OperandInput, indicator: Indicator) -> int | None:
     period = operand.period
     if indicator.parameters:
         parameter = indicator.parameters[0]
@@ -79,6 +74,17 @@ def _token(operand: OperandInput) -> tuple[str, str, dict[str, Any]]:
             raise ValueError(
                 f"Use a period from {parameter.min} to {parameter.max} sessions"
             )
+    return period
+
+
+def _token(operand: OperandInput) -> tuple[str, str, dict[str, Any]]:
+    indicator = REGISTRY.get(operand.id)
+    if indicator is None:
+        raise ValueError("Choose a supported indicator")
+    line = operand.line or next(iter(indicator.lines))
+    if line not in indicator.lines:
+        raise ValueError("Choose a valid indicator output")
+    period = _operand_period(operand, indicator)
     name = (
         indicator.name.split(" (")[-1].rstrip(")")
         if " (" in indicator.name
@@ -99,37 +105,54 @@ def _token(operand: OperandInput) -> tuple[str, str, dict[str, Any]]:
     return token, description, details
 
 
+def _warn_average_order(
+    operator: str, left: str, right: str, warnings: list[str]
+) -> None:
+    first, second = resolve_indicator(left), resolve_indicator(right)
+    if (
+        operator.startswith("crosses")
+        and first
+        and second
+        and first[0] in {"ema", "sma"}
+        and second[0] in {"ema", "sma"}
+        and first[2] is not None
+        and second[2] is not None
+        and first[2] >= second[2]
+    ):
+        warnings.append(
+            "A fast moving average usually has a shorter period than the slow average"
+        )
+
+
+def _right_operand(
+    operand: OperandInput | float,
+    operator: str,
+    left: str,
+    unit: dict[str, Any],
+    warnings: list[str],
+) -> tuple[str, str]:
+    if isinstance(operand, OperandInput):
+        right, other, other_unit = _token(operand)
+        if unit["unit"] != other_unit["unit"]:
+            warnings.append("These indicators use different units")
+        _warn_average_order(operator, left, right, warnings)
+    else:
+        bounds = unit["bounds"]
+        if bounds and not bounds[0] <= operand <= bounds[1]:
+            raise ValueError(
+                f"Threshold must be between {bounds[0]:g} and {bounds[1]:g}"
+            )
+        right = other = format(Decimal(str(operand)).normalize(), "f")
+    return right, other
+
+
 def _comparison(rule: Rule, warnings: list[str]) -> tuple[str, str]:
     left, label, unit = _token(rule.left)
     if rule.operator not in OPERATORS and rule.operator != "within":
         raise ValueError("Choose a comparison")
     if rule.right is None:
         raise ValueError("Choose an indicator or a number on the right")
-    if isinstance(rule.right, OperandInput):
-        right, other, other_unit = _token(rule.right)
-        if unit["unit"] != other_unit["unit"]:
-            warnings.append("These indicators use different units")
-        first, second = resolve_indicator(left), resolve_indicator(right)
-        if (
-            rule.operator.startswith("crosses")
-            and first
-            and second
-            and first[0] in {"ema", "sma"}
-            and second[0] in {"ema", "sma"}
-            and first[2] is not None
-            and second[2] is not None
-            and first[2] >= second[2]
-        ):
-            warnings.append(
-                "A fast moving average usually has a shorter period than the slow average"
-            )
-    else:
-        bounds = unit["bounds"]
-        if bounds and not bounds[0] <= rule.right <= bounds[1]:
-            raise ValueError(
-                f"Threshold must be between {bounds[0]:g} and {bounds[1]:g}"
-            )
-        right = other = format(Decimal(str(rule.right)).normalize(), "f")
+    right, other = _right_operand(rule.right, rule.operator, left, unit, warnings)
     if rule.operator.startswith("crosses") and unit["kind"] == "boolean":
         raise ValueError("Compare a flag with 0 or 1 using Equals")
     if rule.operator == "within":
@@ -143,6 +166,28 @@ def _comparison(rule: Rule, warnings: list[str]) -> tuple[str, str]:
     )
 
 
+def _group_rules(
+    item: Rule | Group, index: int, warnings: list[str]
+) -> tuple[Group, list[str], list[str]]:
+    group = item if isinstance(item, Group) else Group(items=[item])
+    if not group.items:
+        raise ValueError(f"Group {index} needs a rule")
+    rules = []
+    labels = []
+    for position, rule in enumerate(group.items, 1):
+        try:
+            text, label = _comparison(rule, warnings)
+        except ValueError as error:
+            raise ValueError(
+                f"Rule {index}"
+                + (f".{position}" if isinstance(item, Group) else "")
+                + f": {error}"
+            ) from error
+        rules.append(text)
+        labels.append(label)
+    return group, rules, labels
+
+
 def _side(side: Side, warnings: list[str]) -> tuple[str, str]:
     count = sum(
         len(item.items) if isinstance(item, Group) else 1 for item in side.items
@@ -152,22 +197,7 @@ def _side(side: Side, warnings: list[str]) -> tuple[str, str]:
     options: list[list[list[str]]] = []
     descriptions = []
     for index, item in enumerate(side.items, 1):
-        group = item if isinstance(item, Group) else Group(items=[item])
-        if not group.items:
-            raise ValueError(f"Group {index} needs a rule")
-        rules = []
-        labels = []
-        for position, rule in enumerate(group.items, 1):
-            try:
-                text, label = _comparison(rule, warnings)
-            except ValueError as error:
-                raise ValueError(
-                    f"Rule {index}"
-                    + (f".{position}" if isinstance(item, Group) else "")
-                    + f": {error}"
-                ) from error
-            rules.append(text)
-            labels.append(label)
+        group, rules, labels = _group_rules(item, index, warnings)
         options.append([rules] if group.logic == "and" else [[rule] for rule in rules])
         descriptions.append(
             (
@@ -193,16 +223,23 @@ def _side(side: Side, warnings: list[str]) -> tuple[str, str]:
     ), f" {side.logic.upper()} ".join(descriptions)
 
 
-def compile_draft(draft: Draft) -> dict[str, Any]:
-    """Return exact parser text, the matching summary, and per-section issues."""
-    warnings: list[str] = []
+def _compile_sides(
+    draft: Draft, warnings: list[str]
+) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
     errors: dict[str, str] = {}
-    compiled = {}
+    compiled: dict[str, tuple[str, str]] = {}
     for label, side in (("entry", draft.entry), ("exit", draft.exit)):
         try:
             compiled[label] = _side(side, warnings)
         except ValueError as error:
             errors[label] = str(error)
+    return compiled, errors
+
+
+def compile_draft(draft: Draft) -> dict[str, Any]:
+    """Return exact parser text, the matching summary, and per-section issues."""
+    warnings: list[str] = []
+    compiled, errors = _compile_sides(draft, warnings)
     if errors:
         return {"errors": errors, "warnings": warnings}
     if draft.risk and (
@@ -261,6 +298,20 @@ def _input(value: str | float) -> OperandInput | float:
     )
 
 
+def _import_rule(condition: str) -> Rule:
+    parsed = parse_comparison(condition)
+    left = _input(parsed.left)
+    if not isinstance(left, OperandInput):
+        raise ValueError("Builder rules need an indicator on the left")
+    within = parsed.operator.startswith("within")
+    return Rule(
+        left=left,
+        operator="within" if within else parsed.operator,
+        right=_input(parsed.right),
+        distance_pct=float(parsed.operator.split()[1][:-1]) if within else 1,
+    )
+
+
 def import_text(text: str) -> Draft:
     """Convert supported equity DSL into editable groups."""
     strategy = parse_idea(text)
@@ -270,23 +321,7 @@ def import_text(text: str) -> Draft:
     for label in ("entry", "exit"):
         groups: list[Rule | Group] = []
         for branch in strategy.branches(label):
-            rules = []
-            for condition in branch:
-                parsed = parse_comparison(condition)
-                left = _input(parsed.left)
-                if not isinstance(left, OperandInput):
-                    raise ValueError("Builder rules need an indicator on the left")
-                within = parsed.operator.startswith("within")
-                rules.append(
-                    Rule(
-                        left=left,
-                        operator="within" if within else parsed.operator,
-                        right=_input(parsed.right),
-                        distance_pct=float(parsed.operator.split()[1][:-1])
-                        if within
-                        else 1,
-                    )
-                )
+            rules = [_import_rule(condition) for condition in branch]
             groups.extend(
                 [Group(items=rules)] if len(strategy.branches(label)) > 1 else rules
             )
@@ -303,75 +338,77 @@ def import_text(text: str) -> Draft:
     )
 
 
+_PRESETS = (
+    (
+        "RSI oversold bounce",
+        "Enter below 30 and exit above 65.",
+        "rsi14 < 30; exit when rsi14 > 65",
+    ),
+    (
+        "EMA crossover",
+        "Use the crossings of the 9- and 25-session averages.",
+        "ema9 crosses above ema25; exit when ema9 crosses below ema25",
+    ),
+    (
+        "N-day breakout",
+        "Use the prior 20-session high and 10-session low.",
+        "close > donchian_upper_20; exit when close < donchian_lower_10",
+    ),
+    (
+        "200-day average pullback",
+        "Look for weakness above the long-term average.",
+        "close > sma200 and rsi14 < 40; exit when rsi14 > 65 or close < sma200",
+    ),
+    (
+        "Bollinger squeeze breakout",
+        "Look for a breakout after volatility compression.",
+        "squeeze_20__lag_1 == 1 and close crosses above bollinger_upper_20; exit when close < bollinger_middle_20",
+    ),
+    (
+        "MACD signal cross",
+        "Enter and exit on opposite crossings of MACD and its signal.",
+        "macd_line_26 crosses above macd_signal_26; exit when macd_line_26 crosses below macd_signal_26",
+    ),
+    (
+        "Supertrend trend follow",
+        "Use the trailing trend line as the price reference.",
+        "close > supertrend_line_10; exit when close < supertrend_line_10",
+    ),
+    (
+        "Stochastic oversold cross",
+        "Look for the fast stochastic rising back through 20.",
+        "stoch_k_14 crosses above 20; exit when stoch_k_14 crosses below 80",
+    ),
+    (
+        "ADX trend strength filter",
+        "Require strong trend conditions for an EMA entry.",
+        "ema9 > ema25 and adx_adx_14 > 25; exit when ema9 < ema25",
+    ),
+    (
+        "Volume spike breakout",
+        "Require above-average volume on a breakout.",
+        "volratio_20 > 2 and close > donchian_upper_20; exit when close < sma20",
+    ),
+    (
+        "Z-score mean reversion",
+        "Test whether a depressed close returns toward its average.",
+        "zscore_20 < -2; exit when zscore_20 >= 0",
+    ),
+    (
+        "Ichimoku cloud breakout",
+        "Require the close above both visible cloud lines.",
+        "close > ichimoku_senkou_a_52 and close > ichimoku_senkou_b_52; exit when close < ichimoku_kijun_52",
+    ),
+    (
+        "CPR narrow-range breakout",
+        "Test closes above a tight prior-session pivot range.",
+        "cpr_width_pct < .25 and close crosses above cpr_upper; exit when close < cpr_lower",
+    ),
+)
+
+
 def schema() -> dict[str, Any]:
     """Expose indicator metadata, executable presets and editor limits."""
-    examples = (
-        (
-            "RSI oversold bounce",
-            "Enter below 30 and exit above 65.",
-            "rsi14 < 30; exit when rsi14 > 65",
-        ),
-        (
-            "EMA crossover",
-            "Use the crossings of the 9- and 25-session averages.",
-            "ema9 crosses above ema25; exit when ema9 crosses below ema25",
-        ),
-        (
-            "N-day breakout",
-            "Use the prior 20-session high and 10-session low.",
-            "close > donchian_upper_20; exit when close < donchian_lower_10",
-        ),
-        (
-            "200-day average pullback",
-            "Look for weakness above the long-term average.",
-            "close > sma200 and rsi14 < 40; exit when rsi14 > 65 or close < sma200",
-        ),
-        (
-            "Bollinger squeeze breakout",
-            "Look for a breakout after volatility compression.",
-            "squeeze_20__lag_1 == 1 and close crosses above bollinger_upper_20; exit when close < bollinger_middle_20",
-        ),
-        (
-            "MACD signal cross",
-            "Enter and exit on opposite crossings of MACD and its signal.",
-            "macd_line_26 crosses above macd_signal_26; exit when macd_line_26 crosses below macd_signal_26",
-        ),
-        (
-            "Supertrend trend follow",
-            "Use the trailing trend line as the price reference.",
-            "close > supertrend_line_10; exit when close < supertrend_line_10",
-        ),
-        (
-            "Stochastic oversold cross",
-            "Look for the fast stochastic rising back through 20.",
-            "stoch_k_14 crosses above 20; exit when stoch_k_14 crosses below 80",
-        ),
-        (
-            "ADX trend strength filter",
-            "Require strong trend conditions for an EMA entry.",
-            "ema9 > ema25 and adx_adx_14 > 25; exit when ema9 < ema25",
-        ),
-        (
-            "Volume spike breakout",
-            "Require above-average volume on a breakout.",
-            "volratio_20 > 2 and close > donchian_upper_20; exit when close < sma20",
-        ),
-        (
-            "Z-score mean reversion",
-            "Test whether a depressed close returns toward its average.",
-            "zscore_20 < -2; exit when zscore_20 >= 0",
-        ),
-        (
-            "Ichimoku cloud breakout",
-            "Require the close above both visible cloud lines.",
-            "close > ichimoku_senkou_a_52 and close > ichimoku_senkou_b_52; exit when close < ichimoku_kijun_52",
-        ),
-        (
-            "CPR narrow-range breakout",
-            "Test closes above a tight prior-session pivot range.",
-            "cpr_width_pct < .25 and close crosses above cpr_upper; exit when close < cpr_lower",
-        ),
-    )
     indicators = [
         dict(
             item.model_dump(),
@@ -391,7 +428,7 @@ def schema() -> dict[str, Any]:
                 "description": description,
                 "draft": import_text(f"Buy NIFTY when {rule}"),
             }
-            for name, description, rule in examples
+            for name, description, rule in _PRESETS
         ],
         "scrips": ["NIFTY", "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"],
     }

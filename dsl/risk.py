@@ -141,8 +141,8 @@ class Risk(RiskModel):
         ):
             raise ValueError("Choose a supported profit-target type")
 
-    def _check_activation(self) -> None:
-        triggers = tuple(
+    def _activation_distances(self) -> tuple[Distance, ...]:
+        return tuple(
             item
             for item in (
                 self.trail.activation if self.trail else None,
@@ -150,6 +150,9 @@ class Risk(RiskModel):
             )
             if item
         )
+
+    def _check_activation(self) -> None:
+        triggers = self._activation_distances()
         if any(item.kind not in {"percent", "atr", "r"} for item in triggers):
             raise ValueError("Activation must use percent, ATR or R")
         if not self.stop and (
@@ -212,38 +215,44 @@ class Risk(RiskModel):
     def summary(self) -> str:
         """Describe the main exit settings alongside daily rules."""
 
-        def label(spec: Distance) -> str:
-            if spec.kind in {"swing", "ema", "sma"}:
-                return f"{spec.period}-session {spec.kind.upper()}"
-            unit = {
-                "percent": "%",
-                "atr": " ATR",
-                "r": "R",
-                "points": " points",
-                "price": " price level",
-            }
-            return f"{spec.value:g}{unit.get(spec.kind, ' point steps')}"
-
         parts = []
         if self.stop:
-            parts.append(f"Stop {label(self.stop)}")
+            parts.append(f"Stop {self._distance_label(self.stop)}")
         if self.targets:
             parts.append(
                 "Targets "
-                + ", ".join(f"{label(t)} ({t.fraction_pct:g}%)" for t in self.targets)
+                + ", ".join(
+                    f"{self._distance_label(t)} ({t.fraction_pct:g}%)"
+                    for t in self.targets
+                )
             )
         if self.trail:
             after = (
-                f" after +{label(self.trail.activation)}"
+                f" after +{self._distance_label(self.trail.activation)}"
                 if self.trail.activation
                 else " from entry"
             )
-            parts.append(f"Trail {label(self.trail)}{after}")
+            parts.append(f"Trail {self._distance_label(self.trail)}{after}")
         if self.breakeven:
-            parts.append(f"Breakeven after +{label(self.breakeven.trigger)}")
+            parts.append(
+                f"Breakeven after +{self._distance_label(self.breakeven.trigger)}"
+            )
         if self.max_hold:
             parts.append(f"Max hold {self.max_hold} sessions")
         return ". ".join(parts or ["Managed sizing and execution"]) + "."
+
+    @staticmethod
+    def _distance_label(spec: Distance) -> str:
+        if spec.kind in {"swing", "ema", "sma"}:
+            return f"{spec.period}-session {spec.kind.upper()}"
+        unit = {
+            "percent": "%",
+            "atr": " ATR",
+            "r": "R",
+            "points": " points",
+            "price": " price level",
+        }
+        return f"{spec.value:g}{unit.get(spec.kind, ' point steps')}"
 
     def warnings(self) -> tuple[str, ...]:
         """Flag delayed activation beyond comparable configured targets."""
@@ -262,13 +271,8 @@ class Risk(RiskModel):
     def direction_error(self, short: bool) -> str:
         """Reject fixed levels whose ordering cannot work for the selected side."""
         stop = self.stop
-        if stop and stop.kind == "price":
-            if any(
-                target.kind == "price"
-                and (target.value - stop.value) * (-1 if short else 1) <= 0
-                for target in self.targets
-            ):
-                return "The fixed target must be above the fixed stop for longs and below it for shorts."
+        if self._fixed_target_wrong_side(short):
+            return "The fixed target must be above the fixed stop for longs and below it for shorts."
         if stop and stop.kind == "percent" and stop.value == 100 and not short:
             return "A long position needs a stop above zero. Set the stop below 100%."
         if short and any(
@@ -278,3 +282,13 @@ class Risk(RiskModel):
                 "A short position needs a target above zero. Set the target below 100%."
             )
         return ""
+
+    def _fixed_target_wrong_side(self, short: bool) -> bool:
+        stop = self.stop
+        if stop is None or stop.kind != "price":
+            return False
+        direction = -1 if short else 1
+        return any(
+            target.kind == "price" and (target.value - stop.value) * direction <= 0
+            for target in self.targets
+        )

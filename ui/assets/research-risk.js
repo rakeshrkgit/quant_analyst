@@ -1,4 +1,6 @@
-(() => {
+"use strict";
+
+{
   const root = document.querySelector("#risk-controls");
   const choices = {
     percent:"Fixed %", points:"Fixed points", atr:"ATR multiple", price:"Fixed price level",
@@ -177,12 +179,16 @@
     toggle(block,"Test nearby stop values","Evaluate 80% and 120% of the submitted percentage or ATR stop on development data only.",
       risk.sensitivity,on=>risk.sensitivity=on);
   }
+  function needsStop() {
+    const rDistance = [...risk.targets,risk.trail?.activation,risk.breakeven?.trigger].some(spec=>spec?.kind==="r");
+    return !risk.stop && (risk.sizing.kind==="risk" || rDistance);
+  }
+
   function issues() {
     if (!risk) return "";
     const invalid = root.querySelector("input:invalid");
     if (invalid) return invalid.parentElement.firstChild.textContent.trim()+" — "+invalid.validationMessage;
-    const rDistance = [...risk.targets,risk.trail?.activation,risk.breakeven?.trigger].some(spec=>spec?.kind==="r");
-    if (!risk.stop && (risk.sizing.kind==="risk" || rDistance)) return "R multiples and risk-based sizing require a stop loss.";
+    if (needsStop()) return "R multiples and risk-based sizing require a stop loss.";
     if (risk.targets.reduce((sum,item)=>sum+item.fraction_pct,0)>100) return "Profit target fractions must total at most 100%.";
     if (risk.max_adds>=risk.max_positions) return "Maximum adds must be below maximum concurrent positions.";
     if (risk.sensitivity && !["percent","atr"].includes(risk.stop?.kind)) return "Stop sensitivity requires a percentage or ATR stop.";
@@ -228,5 +234,4 @@
     }
   };
   render();
-})();
-
+}

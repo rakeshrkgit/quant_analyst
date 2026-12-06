@@ -1,5 +1,6 @@
 """Run the verified research stages without leaking final holdout into selection."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -55,19 +56,18 @@ class Research:
     stop_grid: tuple[tuple[float, Metrics], ...] = ()
 
 
+def _ordered_rules(group: Sequence[str]) -> tuple[str, ...]:
+    return tuple(sorted(repr(parse_comparison(rule)) for rule in group))
+
+
 def _strategy_key(strategy: Strategy) -> str:
     groups: object = tuple(
-        tuple(sorted(repr(parse_comparison(rule)) for rule in group))
+        _ordered_rules(group)
         for group in (strategy.entry_conditions, strategy.exit_conditions)
     )
     if strategy.entry_alternatives or strategy.exit_alternatives:
         branches = tuple(
-            tuple(
-                sorted(
-                    tuple(sorted(repr(parse_comparison(rule)) for rule in branch))
-                    for branch in strategy.branches(side)
-                )
-            )
+            tuple(sorted(_ordered_rules(branch) for branch in strategy.branches(side)))
             for side in ("entry", "exit")
         )
         groups = branches
@@ -111,6 +111,10 @@ def _sensitivity(
     return max(deviations), latest
 
 
+def _eligible_evidence(market: MarketData, holdout: Holdout) -> bool:
+    return not (market.synthetic or market.current_constituents or holdout.contaminated)
+
+
 def _screened(
     market: MarketData,
     benchmarks: Benchmarks,
@@ -119,11 +123,10 @@ def _screened(
     corrected: float,
 ) -> bool:
     oos = holdout.metrics
+    if not _eligible_evidence(market, holdout):
+        return False
     return (
-        not market.synthetic
-        and not market.current_constituents
-        and not holdout.contaminated
-        and benchmarks.verdict == "Outperforms"
+        benchmarks.verdict == "Outperforms"
         and corrected <= 0.05
         and oos is not None
         and oos.cagr > 0

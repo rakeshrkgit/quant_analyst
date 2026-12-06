@@ -111,15 +111,8 @@ def _table(rows: list[Observation]) -> list[str]:
     return lines
 
 
-def _write(
-    output: Path,
-    markets: list[MarketData],
-    end: int,
-    chosen: dict[int, str],
-    rows: list[Observation],
-) -> Path:
-    output.mkdir(parents=True, exist_ok=True)
-    with (output / "results.csv").open("w", newline="", encoding="utf-8") as handle:
+def _write_results(path: Path, rows: list[Observation]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as handle:
         csv = writer(handle)
         csv.writerow(
             (
@@ -157,6 +150,17 @@ def _write(
                     m.max_drawdown,
                 )
             )
+
+
+def _write(
+    output: Path,
+    markets: list[MarketData],
+    end: int,
+    chosen: dict[int, str],
+    rows: list[Observation],
+) -> Path:
+    output.mkdir(parents=True, exist_ok=True)
+    _write_results(output / "results.csv", rows)
     dates = markets[0].dates
     content = [
         "---",
