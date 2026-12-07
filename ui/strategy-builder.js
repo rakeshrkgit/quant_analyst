@@ -251,7 +251,9 @@
     schedule();
   }
   function symbol() {
-    const raw=by("asset").value.trim().toUpperCase();
+    const typed=by("asset").value.trim();
+    if (/[^ -~]/.test(typed)) return typed;
+    const raw=typed.toUpperCase();
     if (["NIFTY","NIFTY 50","^NSEI"].includes(raw)) return "NIFTY";
     return raw && !raw.endsWith(".NS") ? raw+".NS" : raw;
   }

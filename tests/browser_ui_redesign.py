@@ -46,6 +46,16 @@ def _secondary_pages(browser: Any, base: str, axe: str) -> None:
         "document.querySelector('#builder-summary').textContent.includes('RSI')"
     )
     assert page.get_by_test_id("run-research").is_enabled()
+    page.locator("#asset").fill("ß")
+    page.wait_for_function(
+        "document.querySelector('#builder-summary').textContent.includes('match pattern')"
+    )
+    assert page.get_by_test_id("run-research").is_disabled()
+    page.locator("#asset").fill("m&m")
+    page.wait_for_function(
+        "document.querySelector('#builder-summary').textContent.includes('M&M.NS')"
+    )
+    assert page.get_by_test_id("run-research").is_enabled()
     page.close()
     for theme in ("light", "dark"):
         for path in ("/market-context", "/market-context/nse"):
