@@ -12,6 +12,8 @@ from reports.integrity import development_trace, write_signal_audit
 from reports.pdf import write_pdf
 from research_engine.pipeline import Research
 
+SYNTHETIC_REPORT_MARKER = ".synthetic"
+
 _HTML_STYLE = """
 :root{color-scheme:light;font-family:system-ui,sans-serif;color:#172436;background:#eef3f8}
 body{margin:0}main{max-width:960px;margin:auto;padding:28px 28px 64px}
@@ -174,6 +176,8 @@ def write_reports(result: Research, root: Path) -> ReportPaths:
         (source / "report.html").write_text(_html(model), encoding="utf-8")
         write_pdf(source / "report.pdf", model)
         write_signal_audit(source / "report.csv", result, trace)
+        if result.market.synthetic:
+            (source / SYNTHETIC_REPORT_MARKER).touch()
         source.rename(destination)
     return ReportPaths(
         destination / "report.md",

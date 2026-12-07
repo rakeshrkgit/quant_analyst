@@ -14,6 +14,8 @@ Run `docker compose up --build` and open `http://localhost:8000` for the synthet
 
 The separate hosted app reported live mode during the December 6 check. Use the public reports or the offline app for the reproducible submission examples. [Hosted live app](https://quant-analyst-eeym.onrender.com/)
 
+The synthetic deployment serves synthetic Market Context observations and published synthetic research reports. Regenerate older synthetic reports if they predate the publication marker.
+
 | Stage | Evidence |
 |---|---|
 | Understand | [Requirements](REQUIREMENTS.md) |

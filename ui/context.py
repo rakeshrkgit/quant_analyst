@@ -99,17 +99,22 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
     def brief(
         as_of: datetime | None = None,
         expiry: date | None = None,
-        synthetic: bool = False,
+        synthetic: bool | None = None,
         include_options: bool = True,
     ) -> dict[str, Any]:
+        if disable_providers and synthetic is False:
+            raise HTTPException(
+                403, "Real observations are unavailable in synthetic mode"
+            )
+        use_synthetic = disable_providers if synthetic is None else synthetic
         cutoff = as_of if as_of is not None else datetime.now(timezone.utc)
         try:
-            inputs = ContextStore(storage).as_of(cutoff, synthetic=synthetic)
+            inputs = ContextStore(storage).as_of(cutoff, synthetic=use_synthetic)
             return build_context(
                 inputs,
                 cutoff,
                 expiry,
-                synthetic=synthetic,
+                synthetic=use_synthetic,
                 include_options=include_options,
             )
         except ValueError as error:

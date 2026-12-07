@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 from starlette.types import ASGIApp, Message
 
+from backtest.engine import run_backtest
+from backtest.store import connect, save_result
+from dsl.rules import Strategy
 from research_engine import service
 from research_engine.market_data import YahooProvider, synthetic_market
 from research_engine.mcp_client import MCPFailure, NSEClient, Observation
@@ -67,6 +70,51 @@ def test_offline_deployment_reports_mode_and_blocks_provider_requests(
     assert status == 200 and loads(body) == {"status": "ok", "data_mode": "synthetic"}
     assert run(_request(app, "/api/nse-dashboard/pulse/mood"))[0] == 503
     assert run(_request(app, "/api/nse/bhavcopy/tools"))[0] == 503
+    status, brief = run(_request(app, "/api/market-context"))
+    assert status == 200 and loads(brief)["synthetic"] is True
+    assert run(_request(app, "/api/market-context?synthetic=false"))[0] == 403
+
+
+def test_provider_disable_takes_precedence_over_live_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_provider(asset: str) -> None:
+        pytest.fail(f"Disabled provider was called for {asset}")
+
+    monkeypatch.setattr(web_app, "_real_market", unexpected_provider)
+    _, market = web_app._request_market(
+        web_app.IdeaRequest(idea="EMA9 > EMA25"), offline=False, disable_providers=True
+    )
+    assert market is not None and market.synthetic
+
+
+def test_synthetic_deployment_does_not_serve_archived_real_report(
+    tmp_path: Path,
+) -> None:
+    storage = tmp_path / "archive.sqlite3"
+    output = tmp_path / "exports"
+    strategy = Strategy()
+    market = replace(
+        synthetic_market("NIFTY", date(2025, 12, 31), 40, 42), synthetic=False
+    )
+    result = run_backtest(strategy, market.bars)
+    with connect(storage) as db:
+        real_id = save_result(db, strategy, market, result)
+        synthetic_id = save_result(
+            db, strategy, replace(market, synthetic=True), result
+        )
+    for identifier in (real_id, synthetic_id):
+        run_dir = output / f"run-{identifier}"
+        run_dir.mkdir(parents=True)
+        (run_dir / "report.md").write_text("Archived report", encoding="utf-8")
+    app = create_app(output, storage=storage, offline=True, disable_providers=True)
+    assert run(_request(app, f"/reports/{real_id}/md"))[0] == 404
+    # A database restored with reused run IDs cannot authorize unmarked artifacts.
+    assert run(_request(app, f"/reports/{synthetic_id}/md"))[0] == 404
+    (output / f"run-{synthetic_id}" / ".synthetic").touch()
+    assert run(_request(app, f"/reports/{synthetic_id}/md"))[0] == 200
+    local = create_app(output, storage=storage)
+    assert run(_request(local, f"/reports/{real_id}/md"))[0] == 200
 
 
 def test_dashboard_widgets_fail_independently(

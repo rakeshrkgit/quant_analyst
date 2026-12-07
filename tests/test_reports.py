@@ -1,7 +1,10 @@
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from reports.export import write_reports
+from dsl.risk import Execution, Risk
+from reports.content import sections
+from reports.export import SYNTHETIC_REPORT_MARKER, write_reports
 from research_engine.market_data import SYNTHETIC_BANNER, synthetic_market
 from research_engine.pipeline import run_research
 
@@ -31,7 +34,25 @@ def test_reports_share_provenance_validation_and_uncertainty(tmp_path: Path) -> 
     assert "ema50 &lt; ema200" in html
     assert paths.pdf.read_bytes().startswith(b"%PDF-")
     assert paths.markdown.parent == paths.html.parent == paths.pdf.parent
+    assert paths.markdown.with_name(SYNTHETIC_REPORT_MARKER).is_file()
     rows = paths.markdown.with_suffix(".csv").read_text(encoding="utf-8").splitlines()
     assert rows[0].split(",")[-2:] == ["ema200", "ema50"]
     assert len(rows) == 1 + result.development_end
     assert rows[-1].startswith(str(market.dates[result.development_end - 1]))
+
+
+def test_same_close_report_counts_loss_on_first_session(tmp_path: Path) -> None:
+    market = synthetic_market("NIFTY", date(2025, 12, 31), 30, 42)
+    result = run_research(
+        "EMA9 > EMA25",
+        market,
+        tmp_path / "runs.sqlite3",
+        risk_settings=Risk(execution=Execution(entry_fill="same_bar_close")),
+    )
+    result = replace(
+        result, development=replace(result.development, equity=(0.75,) * 21)
+    )
+    report = {section.title: section for section in sections(result)}
+    chart = report["Drawdown Analysis"].chart
+    assert chart is not None and chart.paths[0][0] == 0.25
+    assert "12.50%" in report["Historical Tail Risk"].text[0]

@@ -141,17 +141,20 @@
     event?.preventDefault();
     const request = ++briefRequest;
     const query = new URLSearchParams({
-      as_of:el("as-of").value, synthetic:el("synthetic").checked, include_options:false
+      as_of:el("as-of").value, include_options:false
     });
+    if (event) query.set("synthetic", el("synthetic").checked);
     el("status").textContent = "Loading observations…";
     try {
       const response = await fetch("/api/market-context?" + query);
-      if (!response.ok) throw new Error(response.status === 422
-        ? "Use an ISO as-of timestamp with a timezone offset."
-        : "The market context endpoint returned HTTP " + response.status + ".");
+      if (!response.ok) throw new Error({
+        403: "Real observations are unavailable in synthetic mode.",
+        422: "Use an ISO as-of timestamp with a timezone offset."
+      }[response.status] || "The market context endpoint returned HTTP " + response.status + ".");
       const next = await response.json();
       if (request !== briefRequest) return;
       brief = next;
+      el("synthetic").checked = brief.synthetic;
       el("status").textContent = "As of " + brief.as_of + (brief.inputs.length
         ? "" : " · No archived observations for this cutoff and data mode.");
       render();

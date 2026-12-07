@@ -129,24 +129,10 @@ def missing_history(strategy: Strategy, bars: Sequence[Bar]) -> list[str]:
     ]
 
 
-def _signal_columns(
-    program: SignalProgram, bars: Sequence[Bar]
-) -> list[list[float | None]]:
-    data = indicator_columns(
-        [name for name in program.operands if not name.startswith("previous:")], bars
-    )
-    return [
-        [None, *data[name.removeprefix("previous:")][:-1]]
-        if name.startswith("previous:")
-        else data[name]
-        for name in program.operands
-    ]
-
-
 def _effective(
     program: SignalProgram, bars: Sequence[Bar], flags: list[Signal]
 ) -> list[Signal]:
-    if program.blocked_regime is None:
+    if program.blocked_regime is None or not flags:
         return flags
     # A signal on this close can enter only at the following session's open.
     regimes = [*market_regimes(bars)[1:], None]
@@ -159,14 +145,22 @@ def _effective(
 def _inputs(
     program: SignalProgram, bars: Sequence[Bar]
 ) -> Iterable[tuple[float | None, ...]]:
-    columns = _signal_columns(program, bars)
+    if not bars:
+        return ()
+    data = indicator_columns(
+        [name for name in program.operands if not name.startswith("previous:")], bars
+    )
+    columns = [
+        [None, *data[name.removeprefix("previous:")][:-1]]
+        if name.startswith("previous:")
+        else data[name]
+        for name in program.operands
+    ]
     return zip(*columns, strict=True) if columns else [()] * len(bars)
 
 
 def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
     """Apply compiled signals to causal indicators for every bar."""
-    if not bars:
-        return []
     return _effective(
         program, bars, [program.compare(row) for row in _inputs(program, bars)]
     )
@@ -186,6 +180,4 @@ def trace_signals(program: SignalProgram, bars: Sequence[Bar]) -> SignalTrace:
     """Return the same decision inputs and flags used by execution."""
     rows = list(_inputs(program, bars))
     raw = [program.compare(row) for row in rows]
-    return SignalTrace(
-        program.operands, rows, raw, _effective(program, bars, raw) if bars else []
-    )
+    return SignalTrace(program.operands, rows, raw, _effective(program, bars, raw))

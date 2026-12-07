@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from backtest.store import connect, is_synthetic_run
 from codegen.signals import missing_history
 from dsl.builder import (
     Draft,
@@ -26,6 +27,7 @@ from dsl.builder import (
 )
 from dsl.risk import Risk as RiskSettings
 from dsl.rules import parse_idea, validate
+from reports.export import SYNTHETIC_REPORT_MARKER
 from research_engine.context_data import IST
 from research_engine.indicators import indicator_values
 from research_engine.market_data import MarketData, YahooProvider, synthetic_market
@@ -191,9 +193,11 @@ def _request_market(
     validity = validate(strategy)
     if not validity.valid:
         raise ValueError(validity.reason)
-    market = None if offline else _real_market(strategy.asset)
+    market = None
     if disable_providers:
         market = _synthetic(strategy.asset, request.seed)
+    elif not offline:
+        market = _real_market(strategy.asset)
     if market is not None:
         missing = missing_history(
             strategy, market.bars[: split_index(len(market.bars))]
@@ -259,17 +263,30 @@ def _mount_research(
         return _run_summary(research)
 
 
-def _mount_reports(app: FastAPI, output: Path) -> None:
+def _mount_reports(
+    app: FastAPI, output: Path, database: Path, synthetic_only: bool
+) -> None:
+    root = output.resolve()
+
     @app.get("/reports/{run_id}/{format_}")
     def report(run_id: int, format_: ReportFormat) -> FileResponse:
-        path = output / f"run-{run_id}" / f"report.{format_}"
-        if not path.is_file():
+        path = root / f"run-{run_id}" / f"report.{format_}"
+        if path.resolve() != path or not path.is_file():
+            raise HTTPException(status_code=404, detail="Report unavailable")
+        if synthetic_only and not is_synthetic_artifact(path, run_id):
             raise HTTPException(status_code=404, detail="Report unavailable")
         return FileResponse(
             path,
             media_type=_MEDIA[format_],
             filename=None if format_ == "html" else f"research-{run_id}.{format_}",
         )
+
+    def is_synthetic_artifact(path: Path, run_id: int) -> bool:
+        marker = path.with_name(SYNTHETIC_REPORT_MARKER)
+        if marker.resolve() == marker and marker.is_file():
+            with connect(database) as db:
+                return is_synthetic_run(db, run_id)
+        return False
 
 
 def create_app(
@@ -304,10 +321,10 @@ def create_app(
         name="ui-assets",
     )
 
-    _mount_pages(app, offline)
+    _mount_pages(app, offline or disable_providers)
     _mount_builder(app, disable_providers)
     _mount_research(app, output, cache, offline, database, disable_providers)
-    _mount_reports(app, output)
+    _mount_reports(app, output, database, disable_providers)
     return app
 
 

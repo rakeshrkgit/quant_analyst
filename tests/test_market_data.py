@@ -112,7 +112,7 @@ def test_yahoo_adapter_maps_adjusted_rows_without_network(
             ]
 
     def download(ticker: str, **kwargs: object) -> Frame:
-        assert ticker == "^NSEI"
+        assert ticker in {"^NSEI", "RELIANCE.NS"}
         assert kwargs["auto_adjust"] is True and kwargs["interval"] == "1d"
         return Frame()
 
@@ -130,6 +130,7 @@ def test_yahoo_adapter_maps_adjusted_rows_without_network(
     )
     ranged = provider.fetch_range("NIFTY", date(2025, 12, 30), date(2026, 1, 1))
     assert ranged == market
+    assert provider.fetch("RELIANCE", END, 2).asset == "RELIANCE"
     with pytest.raises(ValueError, match="requested date range"):
         provider.fetch_range("NIFTY", date(2006, 1, 1), date(2026, 1, 1))
 

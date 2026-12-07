@@ -135,6 +135,16 @@ def save_result(
     return run_id
 
 
+def is_synthetic_run(db: Connection, run_id: int) -> bool:
+    """Check whether a completed result is recorded as synthetic."""
+    return (
+        db.execute(
+            "SELECT 1 FROM runs WHERE id = ? AND synthetic = 1", (run_id,)
+        ).fetchone()
+        is not None
+    )
+
+
 def load_result(db: Connection, run_id: int) -> Result | None:
     """Reload a run's ordered time series, trades and headline metrics."""
     row = db.execute(

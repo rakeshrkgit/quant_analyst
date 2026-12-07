@@ -10,7 +10,7 @@ from backtest.options import OPTION_ALLOCATION, OPTION_EXPIRY_SESSIONS, RISK_FRE
 from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns, drawdowns
 from codegen.signals import SignalTrace
 from dsl.rules import Strategy
-from reports.integrity import audit_sections, development_trace
+from reports.integrity import audit_sections, development_equity, development_trace
 from reports.model import Chart as Chart
 from reports.model import Section as Section
 from reports.model import interval as _interval
@@ -68,12 +68,13 @@ def _portfolio_charts(result: Research) -> tuple[Section, ...]:
     )
     equity = result.development.equity
     returns = tuple(trade.net_return for trade in result.development.trades)
-    rolling = _roll(daily_returns(equity))
+    path = development_equity(result)
+    rolling = _roll(daily_returns(path))
     return (
         Section("Equity Curve", chart=Chart(x, (equity,), "Growth of one unit")),
         Section(
             "Drawdown Analysis",
-            chart=Chart(x, (tuple(drawdowns(equity)),), "Drawdown", True),
+            chart=Chart(x, (tuple(drawdowns(path)[-len(x) :]),), "Drawdown", True),
         ),
         Section(
             "Trade Distribution",
@@ -82,7 +83,7 @@ def _portfolio_charts(result: Research) -> tuple[Section, ...]:
         Section(
             "Rolling Sharpe",
             ("Trailing 63-session estimate.",),
-            chart=Chart(x[63:], (rolling,), "Sharpe"),
+            chart=Chart(x[len(x) - len(rolling) :], (rolling,), "Sharpe"),
         ),
     )
 

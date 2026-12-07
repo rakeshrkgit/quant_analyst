@@ -60,3 +60,8 @@ title: Research analyst tasks
 - [x] When a report is exported, it shall disclose execution and data limitations, show historical tail loss, and include a development signal audit with exact indicator operands and conflicts.
 - [x] When managed entry sizing hits a configured volume cap, it shall use only completed-session volume and round down to the exchange lot.
 - [x] When a historical market snapshot replay is requested, the CLI shall use the exact validated local snapshot or return an explicit error.
+- [x] When managed execution enters on the first close, the report shall include the initial capital mark in drawdown and daily tail-risk calculations.
+- [x] While the application is in synthetic demo mode, archived real observations and reports shall remain unavailable through its public routes.
+- [x] While live providers are explicitly disabled, research requests shall use synthetic data even if offline mode was omitted.
+- [x] When a plain NSE equity symbol is supplied to the Yahoo adapter, the adapter shall query the NSE listing and preserve the research asset identity.
+- [x] When an empty history is traced, the generated operand names shall remain available and all decision arrays shall be empty.

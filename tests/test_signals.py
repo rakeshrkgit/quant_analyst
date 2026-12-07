@@ -1,6 +1,6 @@
 import pytest
 
-from codegen.signals import compile_strategy, generate, signals
+from codegen.signals import compile_strategy, generate, signals, trace_signals
 from dsl.rules import Strategy
 from research_engine.indicators import Bar, indicator_values
 
@@ -52,6 +52,13 @@ def test_generated_signal_program_matches_rules_and_warmup() -> None:
         (True, False),
     ]
     assert signals(program, []) == []
+
+
+def test_empty_crossover_trace_has_named_operands_but_no_rows() -> None:
+    program = compile_strategy(Strategy(entry_conditions=("ema2 crosses above ema3",)))
+    trace = trace_signals(program, [])
+    assert "previous:ema2" in trace.operands
+    assert trace.inputs == trace.raw == trace.effective == []
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import fmean
 
 from backtest.statistics import daily_returns
-from codegen.signals import SignalTrace, compile_strategy, signals, trace_signals
+from codegen.signals import SignalTrace, compile_strategy, trace_signals
 from reports.model import Section, number
 from research_engine.pipeline import Research
 
@@ -15,6 +15,15 @@ def development_trace(result: Research) -> SignalTrace:
     """Trace only development sessions, including input warm-up rows."""
     bars = result.market.bars[: result.development_end]
     return trace_signals(compile_strategy(result.strategy), bars)
+
+
+def development_equity(result: Research) -> tuple[float, ...]:
+    """Use the same opening capital mark as the execution metrics."""
+    risk = result.strategy.risk
+    equity = result.development.equity
+    if risk is not None and risk.execution.entry_fill == "same_bar_close":
+        return (1.0, *equity)
+    return equity
 
 
 def write_signal_audit(path: Path, result: Research, trace: SignalTrace) -> None:
@@ -42,19 +51,22 @@ def write_signal_audit(path: Path, result: Research, trace: SignalTrace) -> None
 
 def _prefix_status(result: Research, trace: SignalTrace) -> str:
     bars = result.market.bars[: result.development_end]
-    program = compile_strategy(result.strategy)
-    cuts = {max(1, len(bars) // 2), len(bars) - 1}
-    passed = all(
-        signals(program, bars[:end])[:-1] == trace.effective[: end - 1]
-        for end in cuts
-        if end > 1
-    )
     if len(bars) <= 2:
         return "Insufficient development history for a truncation check."
+    program = compile_strategy(result.strategy)
+    for end in sorted({max(2, len(bars) // 2), len(bars) - 1}):
+        prefix = trace_signals(program, bars[:end])
+        if not _matches_prefix(trace, prefix, end):
+            return "Warning: signal inputs or decisions changed when later development bars were removed."
+    return "Passed sampled development truncation checks."
+
+
+def _matches_prefix(trace: SignalTrace, prefix: SignalTrace, end: int) -> bool:
+    # The truncated final bar has no next-session regime label.
     return (
-        "Passed sampled development truncation checks."
-        if passed
-        else "Warning: signals changed when later development bars were removed."
+        prefix.inputs == trace.inputs[:end]
+        and prefix.raw == trace.raw[:end]
+        and prefix.effective[:-1] == trace.effective[: end - 1]
     )
 
 
@@ -103,7 +115,7 @@ def _integrity(result: Research, trace: SignalTrace) -> Section:
 
 
 def _tail_risk(result: Research) -> Section:
-    returns = sorted(daily_returns(result.development.equity))
+    returns = sorted(daily_returns(development_equity(result)))
     count = ceil(len(returns) * 0.05)
     loss = -fmean(returns[:count]) if len(returns) >= 20 else None
     return Section(

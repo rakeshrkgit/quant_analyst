@@ -9,6 +9,7 @@ from importlib import import_module
 from math import exp, isclose, isfinite, sqrt
 from pathlib import Path
 from random import Random
+from re import fullmatch
 from tempfile import NamedTemporaryFile
 from typing import Protocol
 
@@ -225,7 +226,7 @@ class YahooProvider:
         sessions: int | None = None,
     ) -> MarketData:
         api = import_module("yfinance")
-        ticker = "^NSEI" if asset == "NIFTY" else asset
+        ticker = _yahoo_ticker(asset)
         frame = api.download(
             ticker,
             start=start,
@@ -260,6 +261,12 @@ class YahooProvider:
             "Provider adjusted daily OHLC (auto_adjust=True)",
             False,
         )
+
+
+def _yahoo_ticker(asset: str) -> str:
+    if asset == "NIFTY":
+        return "^NSEI"
+    return f"{asset}.NS" if fullmatch(r"[A-Z0-9&-]+", asset) else asset
 
 
 def _repair_bounds(

@@ -45,3 +45,5 @@ Control response order with browser route interception when testing asynchronous
 Check every judge-facing URL anonymously, including the source ZIP and report exports. Keep the public demo usable without the hosted API. Let all CI test lanes run after a type failure so the retained coverage and test evidence still diagnose that commit.
 
 Publish the existing development sensitivity grid and keep signal audits off the final holdout. Optional execution fields may change a serialized evaluation identity. Preserve historical keys when the new control is disabled.
+
+Validate report access against both run metadata and artifact provenance when a restored database can reuse an earlier run ID. Seed same-close risk charts with the same opening capital mark used by the headline metrics.
