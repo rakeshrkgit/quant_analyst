@@ -67,3 +67,5 @@ title: Research analyst tasks
 - [x] When an empty history is traced, the generated operand names shall remain available and all decision arrays shall be empty.
 - [x] When web access credentials are configured, the app shall require them for market, research, and report requests while leaving the health probe accessible.
 - [x] When both research slots are occupied or report storage fails, the app shall return a retryable error and release each occupied slot when its request ends.
+- [x] When an API request contains invalid null, empty, negative, oversized, or malformed values, the app shall return serializable validation errors. When text and identifiers are valid, it shall preserve free text and normalize only supported NSE symbols.
+- [x] When a historical snapshot contains missing values, invalid numeric data, or duplicate dates, replay shall reject the snapshot before executing research.

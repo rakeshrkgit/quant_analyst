@@ -3,6 +3,11 @@ import pytest
 from dsl.rules import Parameters, Strategy, parse_idea, validate
 
 
+def test_idea_rejects_unicode_ticker_that_lowercases_to_ascii() -> None:
+    with pytest.raises(ValueError, match="supported entry"):
+        parse_idea("Buy KOTAKBANK.NS when close > 1; exit when close < 1")
+
+
 def test_parse_documented_put_idea() -> None:
     strategy = parse_idea(
         "Buy NIFTY puts when: EMA50 < EMA200\nEMA200 falling\nFresh 120-day low"

@@ -13,8 +13,9 @@ from sqlite3 import OperationalError
 from threading import BoundedSemaphore
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -90,12 +91,26 @@ class RunSummary(BaseModel):
 def _selected_asset(value: str | None) -> str | None:
     if value is None:
         return None
-    text = value.strip().upper()
+    text = value.strip()
+    if not text.isascii():
+        raise ValueError("Enter NIFTY or an NSE equity symbol such as RELIANCE.NS")
+    text = text.upper()
     if text in {"NIFTY", "NIFTY 50", "^NSEI"}:
         return "NIFTY"
     if not re.fullmatch(r"[A-Z0-9&-]+(?:\.NS)?", text):
         raise ValueError("Enter NIFTY or an NSE equity symbol such as RELIANCE.NS")
     return text if text.endswith(".NS") else text + ".NS"
+
+
+async def _invalid_request(
+    request: Request, error: RequestValidationError
+) -> JSONResponse:
+    """Return field errors without serializing arbitrary rejected input."""
+    detail = [
+        {"loc": issue["loc"], "msg": issue["msg"], "type": issue["type"]}
+        for issue in error.errors()
+    ]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 @lru_cache(maxsize=8)
@@ -327,6 +342,7 @@ def create_app(
     app = FastAPI(
         title="AI Quant Research Analyst", version="0.1.0", dependencies=dependencies
     )
+    app.exception_handler(RequestValidationError)(_invalid_request)
     database = (storage or research_storage()).resolve()
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()

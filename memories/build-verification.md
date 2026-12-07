@@ -49,3 +49,5 @@ Publish the existing development sensitivity grid and keep signal audits off the
 Validate report access against both run metadata and artifact provenance when a restored database can reuse an earlier run ID. Seed same-close risk charts with the same opening capital mark used by the headline metrics.
 
 Exercise optional deployment credentials with an actual browser and report download. Keep service health independent of credentials. Test overload and storage failure together so an error cannot consume a research slot indefinitely.
+
+Test the serialized error response when request validation rejects Infinity or NaN. Validate ASCII ticker characters before uppercasing so Unicode case expansion cannot select a different listing.

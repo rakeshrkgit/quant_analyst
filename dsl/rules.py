@@ -18,7 +18,7 @@ Operand = str | float
 ENTRY = "ema50 > ema200"
 EXIT = "ema50 < ema200"
 _IDEA = re.compile(
-    r"(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when\s*:?\s*(.+)",
+    r"(?ai:(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when)\s*:?\s*(.+)",
     re.S,
 )
 OPERATORS = {
@@ -128,8 +128,8 @@ def _parse_sides(
 
 def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
     """Extract asset and direction, then construct DSL from supported idea syntax."""
-    text = idea.lower().strip()
-    shorthand = re.fullmatch(r"(ema\d+)\s*([<>])\s*(ema\d+)", text)
+    text = idea.strip()
+    shorthand = re.fullmatch(r"(ema\d+)\s*([<>])\s*(ema\d+)", text.lower())
     if shorthand:
         left, operator, right = shorthand.groups()
         opposite = "<" if operator == ">" else ">"
@@ -149,9 +149,9 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
         raise ValueError(
             f"The idea names {asset.upper()}, but the scrip field selects {asset_override}"
         )
-    kind = _strategy_type(verb, option)
+    kind = _strategy_type(verb.lower(), option.lower() if option else None)
     entries, exits, entry_alternatives, exit_alternatives = _parse_sides(
-        conditions, kind
+        conditions.lower(), kind
     )
     return Strategy(
         asset=asset.upper(),

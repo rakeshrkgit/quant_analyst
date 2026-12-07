@@ -18,9 +18,10 @@ Page = Literal["pulse", "watchlist", "research", "rotation"]
 
 def symbols(value: str) -> list[str]:
     """Normalize and enforce NSE's bulk-quote cap."""
-    items = list(
-        dict.fromkeys(item.strip().upper() for item in value.split(",") if item.strip())
-    )
+    supplied = [item for part in value.split(",") if (item := part.strip())]
+    if any(not item.isascii() for item in supplied):
+        raise HTTPException(422, "Enter up to 50 NSE symbols")
+    items = list(dict.fromkeys(item.upper() for item in supplied))
     if len(items) > 50 or any(
         not re.fullmatch(r"[A-Z0-9&-]{1,25}", item) for item in items
     ):

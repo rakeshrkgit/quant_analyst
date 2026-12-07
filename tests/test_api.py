@@ -6,6 +6,7 @@ from datetime import date
 from json import dumps, loads
 from pathlib import Path
 from threading import Barrier, Event
+from urllib.parse import quote
 
 import pytest
 from starlette.types import ASGIApp, Message
@@ -62,6 +63,78 @@ async def _request(
     return int(messages[0]["status"]), b"".join(
         msg.get("body", b"") for msg in messages if msg["type"] == "http.response.body"
     )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"idea": None},
+        {"idea": ""},
+        {"idea": " \t "},
+        {"idea": "x" * 2001},
+        {"idea": "EMA9 > EMA25", "seed": -1},
+        {"idea": "EMA9 > EMA25", "seed": 2**31},
+        {"idea": "EMA9 > EMA25", "seed": 10**100},
+        {"idea": "EMA9 > EMA25", "seed": float("inf")},
+        {"idea": "EMA9 > EMA25", "seed": float("nan")},
+        {"idea": "EMA9 > EMA25", "asset": "ß"},
+        {"idea": "EMA9 > EMA25", "asset": "NIFTY?"},
+    ],
+)
+def test_invalid_research_data_returns_json_validation_error(
+    tmp_path: Path, payload: dict[str, object]
+) -> None:
+    app = create_app(
+        storage=tmp_path / "runs.sqlite3", offline=True, disable_providers=True
+    )
+    status, body = run(_request(app, "/api/research", "POST", payload))
+    detail = loads(body)["detail"]
+    assert status == 422 and detail
+    if isinstance(detail, list):
+        assert all(set(issue) == {"loc", "msg", "type"} for issue in detail)
+
+
+def test_unicode_ticker_is_rejected_before_case_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def unexpected_quotes(*args: object) -> None:
+        pytest.fail("Invalid symbols must be rejected before fetching quotes")
+
+    monkeypatch.setattr("ui.dashboard.watchlist.quotes", unexpected_quotes)
+    app = create_app(storage=tmp_path / "runs.sqlite3")
+    path = "/api/nse-dashboard/watchlist/quotes?tickers=" + quote("ß")
+    assert run(_request(app, path))[0] == 422
+
+
+def test_watchlist_normalizes_duplicates_and_preserves_nse_punctuation() -> None:
+    from ui.dashboard import symbols
+
+    assert symbols(" , m&m,M&M, bajaj-auto, BAJAJ-AUTO, ") == ["M&M", "BAJAJ-AUTO"]
+    assert symbols(" , , ") == []
+
+
+def test_optional_null_and_maximum_seed_are_valid() -> None:
+    request = web_app.IdeaRequest(idea="EMA9 > EMA25", asset=None, seed=2**31 - 1)
+    assert request.asset is None and request.seed == 2**31 - 1
+
+
+@pytest.mark.parametrize("question", [None, "", " \t ", "\ud800"])
+def test_invalid_hypothesis_text_never_reaches_journal(
+    tmp_path: Path, question: str | None
+) -> None:
+    storage = tmp_path / "runs.sqlite3"
+    app = create_app(storage=storage)
+    status, body = run(
+        _request(
+            app,
+            "/api/market-context/hypotheses",
+            "POST",
+            {"session": "2025-12-29", "due": "2025-12-31", "question": question},
+        )
+    )
+    assert status == 422 and loads(body)["detail"]
+    with DeskJournal(storage) as journal:
+        assert not journal.list()
 
 
 def test_hosted_access_guard_covers_research_data_and_reports(tmp_path: Path) -> None:
@@ -333,7 +406,7 @@ def test_context_page_and_shared_journal(tmp_path: Path) -> None:
     assert run(_request(app, "/api/market-context?as_of=2026-11-26T12:00:00"))[0] == 422
     entry: dict[str, object] = {
         "asset": "NIFTY",
-        "question": "Did the breadth divergence persist?",
+        "question": "क्या breadth बदली? M&M: 5% > 3% — “check” 📈",
         "session": "2026-11-26",
         "due": "2026-11-30",
     }

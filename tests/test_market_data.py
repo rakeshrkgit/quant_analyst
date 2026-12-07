@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from json import dumps
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -149,6 +150,46 @@ def test_invalid_market_shape_is_detected(tmp_path: Path) -> None:
         MarketData("NIFTY", sample.dates[::-1], sample.bars, "test", "none", True)
     with pytest.raises(ValueError, match="unique"):
         MarketData("NIFTY", (END, END), sample.bars, "test", "none", True)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("bars", None),
+        ("bars", []),
+        ("dates", ["2025-12-31", "2025-12-31"]),
+        ("close", None),
+        ("close", -1),
+        ("close", float("inf")),
+        ("volume", -1),
+    ],
+)
+def test_snapshot_rejects_invalid_input(
+    tmp_path: Path, field: str, value: object
+) -> None:
+    bar: dict[str, object] = {
+        "open": 100,
+        "high": 101,
+        "low": 99,
+        "close": 100,
+        "volume": 10,
+    }
+    document: dict[str, object] = {
+        "asset": "NIFTY",
+        "dates": ["2025-12-30", "2025-12-31"],
+        "bars": [bar, bar.copy()],
+        "provider": "test",
+        "adjustment": "none",
+        "synthetic": True,
+    }
+    if field in bar:
+        bar[field] = value
+    else:
+        document[field] = value
+    path = tmp_path / "snapshot.json"
+    path.write_text(dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid market snapshot"):
+        market_data.read_market_snapshot(path)
 
 
 def test_provider_bar_normalizes_only_rounding_noise() -> None:
