@@ -20,6 +20,10 @@ def test_reports_share_provenance_validation_and_uncertainty(tmp_path: Path) -> 
         assert "Data Sources" in output and "Limitations" in output
         assert "Walk-Forward Results" in output and "Out-of-Sample Results" in output
         assert "Bootstrap Results" in output and "95%" in output
+        assert "Parameter Sensitivity" in output and "0.9x" in output
+        assert "Backtest Integrity" in output and "Point-in-time" in output
+        assert "Historical expected shortfall" in output
+        assert "Signal Audit" in output and "Conflicting rule flags" in output
         assert "NIFTY" in output
         assert "insufficient evidence" in output
         assert "not like-for-like" in output
@@ -27,3 +31,7 @@ def test_reports_share_provenance_validation_and_uncertainty(tmp_path: Path) -> 
     assert "ema50 &lt; ema200" in html
     assert paths.pdf.read_bytes().startswith(b"%PDF-")
     assert paths.markdown.parent == paths.html.parent == paths.pdf.parent
+    rows = paths.markdown.with_suffix(".csv").read_text(encoding="utf-8").splitlines()
+    assert rows[0].split(",")[-2:] == ["ema200", "ema50"]
+    assert len(rows) == 1 + result.development_end
+    assert rows[-1].startswith(str(market.dates[result.development_end - 1]))

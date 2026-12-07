@@ -55,6 +55,19 @@ class Market:
         ex = self.risk.execution
         return ex.brokerage + price * qty * ex.transaction_pct / 100
 
+    def entry_capacity(self, index: int, requested_qty: float) -> float:
+        """Cap entry size by the prior completed session and round to whole lots."""
+        fraction = self.risk.execution.entry_volume_pct
+        if fraction is None:
+            return requested_qty
+        prior = index + self.offset - 1
+        if prior < 0:
+            return 0
+        lot = self.risk.sizing.lot_size
+        volume = self.bars[prior].volume
+        capacity = int(volume * (fraction / 100) / lot) * lot
+        return min(requested_qty, capacity)
+
 
 def prepare(
     bars: Sequence[Bar], risk: Risk, short: bool, history: Sequence[Bar]

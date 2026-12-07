@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from reports.content import NOTICE, TITLE, Chart, Section, sections
+from reports.integrity import development_trace, write_signal_audit
 from reports.pdf import write_pdf
 from research_engine.pipeline import Research
 
@@ -34,6 +35,7 @@ class ReportPaths:
     markdown: Path
     html: Path
     pdf: Path
+    audit: Path
 
 
 def _warning(value: str) -> bool:
@@ -166,13 +168,16 @@ def write_reports(result: Research, root: Path) -> ReportPaths:
     with TemporaryDirectory(dir=root) as tmp:
         source = Path(tmp) / "report"
         source.mkdir()
-        model = sections(result)
+        trace = development_trace(result)
+        model = sections(result, trace)
         (source / "report.md").write_text(_markdown(model), encoding="utf-8")
         (source / "report.html").write_text(_html(model), encoding="utf-8")
         write_pdf(source / "report.pdf", model)
+        write_signal_audit(source / "report.csv", result, trace)
         source.rename(destination)
     return ReportPaths(
         destination / "report.md",
         destination / "report.html",
         destination / "report.pdf",
+        destination / "report.csv",
     )

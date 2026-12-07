@@ -1,6 +1,6 @@
 """Compile safe signal code using a closed template and numeric inputs."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -143,16 +143,9 @@ def _signal_columns(
     ]
 
 
-def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
-    """Apply compiled signals to causal indicators for every bar."""
-    columns = _signal_columns(program, bars)
-    if not bars:
-        return []
-    flags = (
-        [program.compare(row) for row in zip(*columns, strict=True)]
-        if columns
-        else [program.compare(())] * len(bars)
-    )
+def _effective(
+    program: SignalProgram, bars: Sequence[Bar], flags: list[Signal]
+) -> list[Signal]:
     if program.blocked_regime is None:
         return flags
     # A signal on this close can enter only at the following session's open.
@@ -161,3 +154,38 @@ def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
         (enter and regime != program.blocked_regime, leave)
         for (enter, leave), regime in zip(flags, regimes, strict=True)
     ]
+
+
+def _inputs(
+    program: SignalProgram, bars: Sequence[Bar]
+) -> Iterable[tuple[float | None, ...]]:
+    columns = _signal_columns(program, bars)
+    return zip(*columns, strict=True) if columns else [()] * len(bars)
+
+
+def signals(program: SignalProgram, bars: Sequence[Bar]) -> list[Signal]:
+    """Apply compiled signals to causal indicators for every bar."""
+    if not bars:
+        return []
+    return _effective(
+        program, bars, [program.compare(row) for row in _inputs(program, bars)]
+    )
+
+
+@dataclass(frozen=True)
+class SignalTrace:
+    """Named inputs, rule flags and flags after regime filtering."""
+
+    operands: tuple[str, ...]
+    inputs: list[tuple[float | None, ...]]
+    raw: list[Signal]
+    effective: list[Signal]
+
+
+def trace_signals(program: SignalProgram, bars: Sequence[Bar]) -> SignalTrace:
+    """Return the same decision inputs and flags used by execution."""
+    rows = list(_inputs(program, bars))
+    raw = [program.compare(row) for row in rows]
+    return SignalTrace(
+        program.operands, rows, raw, _effective(program, bars, raw) if bars else []
+    )

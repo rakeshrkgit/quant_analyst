@@ -126,16 +126,24 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
 def suggestions(metrics: Metrics, risk: Risk) -> tuple[str, ...]:
     """Suggest development-only experiments with a measurable trigger."""
     rules = (
-        (metrics.max_drawdown >= 0.25, "Drawdown", "test an ATR-based exposure filter"),
-        (metrics.sharpe < 0.5, "Low Sharpe", "test a volatility regime filter"),
+        (
+            metrics.max_drawdown >= 0.25,
+            f"Drawdown {metrics.max_drawdown:.2%} reached the 25% threshold",
+            "test an ATR-based exposure filter",
+        ),
+        (
+            metrics.sharpe < 0.5,
+            f"Sharpe {metrics.sharpe:.3f} fell below 0.5",
+            "test a volatility regime filter",
+        ),
         (
             (risk.top_trade_share or 0.0) >= 0.6,
-            "Trade concentration",
+            f"Trade concentration {(risk.top_trade_share or 0.0):.2%} reached the 60% threshold",
             "test a minimum volume filter",
         ),
     )
     return tuple(
-        f"{reason}: {proposal} on development data"
+        f"{reason}. Suggested development experiment: {proposal}."
         for active, reason, proposal in rules
         if active
     )

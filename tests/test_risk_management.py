@@ -15,6 +15,27 @@ def test_old_strategy_loads_without_management() -> None:
     assert Strategy.model_validate_json("{}").risk is None
 
 
+@pytest.mark.parametrize(("volume", "expected"), [(237, 20), (0, 0)])
+def test_entry_cap_uses_prior_volume_and_lot_rounding(
+    volume: int, expected: int
+) -> None:
+    strategy = Strategy.model_validate(
+        {
+            "risk": {
+                "sizing": {"kind": "quantity", "value": 100, "lot_size": 5},
+                "execution": {"entry_volume_pct": 10},
+            }
+        }
+    )
+    bars = [Bar(100, 100, 100, 100, volume), Bar(100, 100, 100, 100, 50_000)]
+    result = execute(bars, [(True, False), (False, False)], strategy, 42)
+    assert (
+        sum(fill.quantity for trade in result.trades for fill in trade.fills)
+        == expected
+    )
+    assert "volume cap" in result.risk_notes[-1]
+
+
 @pytest.mark.parametrize(
     "risk",
     [

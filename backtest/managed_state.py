@@ -45,3 +45,4 @@ class Account:
     adds: int = 0
     skipped_levels: int = 0
     late_trail: bool = False
+    capacity_limited: int = 0

@@ -65,6 +65,7 @@ def validation_sections(result: Research) -> tuple[Section, ...]:
     )
     return (
         _walk_section(result),
+        _sensitivity_section(result),
         Section("Out-of-Sample Results", _holdout_lines(result)),
         Section(
             "Monte Carlo Results",
@@ -83,5 +84,36 @@ def validation_sections(result: Research) -> tuple[Section, ...]:
                 f"Performance Metrics shows 95% equal-tail intervals from resampled {sample}.",
                 "Sparse trades and dependence limit the precision of these intervals.",
             ),
+        ),
+    )
+
+
+def _sensitivity_section(result: Research) -> Section:
+    grid = result.window_grid
+    if len(grid) < 2:
+        return Section(
+            "Parameter Sensitivity",
+            ("No distinct valid neighboring rule windows were available.",),
+        )
+    scales = tuple(f"{scale:g}x" for scale, _ in grid)
+    rows = tuple(
+        (
+            label,
+            number(metrics.sharpe),
+            number(metrics.cagr, percent=True),
+            str(metrics.trade_count),
+        )
+        for label, (_, metrics) in zip(scales, grid, strict=True)
+    )
+    return Section(
+        "Parameter Sensitivity",
+        (
+            "Development only. 1x is the submitted strategy. Nearby indicator windows are rounded to whole sessions. These trials do not select a new strategy.",
+        ),
+        (("Rule window scale", "Sharpe", "CAGR", "Trades"), *rows),
+        Chart(
+            scales,
+            (tuple(metrics.sharpe for _, metrics in grid),),
+            "Development Sharpe",
         ),
     )

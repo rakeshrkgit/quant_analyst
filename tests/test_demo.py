@@ -5,12 +5,14 @@ from os import environ
 from pathlib import Path
 
 import pytest
+from pydantic import TypeAdapter
 
 from demo import main as demo_main
 from examples.fixtures import load_fixtures
 from reports import export
 from reports.content import Section
 from research_engine import service
+from research_engine.market_data import MarketData, synthetic_market
 from research_engine.service import Sample
 from scripts.batch import run_batch
 
@@ -43,7 +45,7 @@ def test_offline_demo_completes_within_two_minutes(
     proc = subprocess.run(command, capture_output=True, text=True, timeout=120, env=env)
     assert proc.returncode == 0, proc.stderr
     assert expected in proc.stdout
-    for ext in ("md", "html", "pdf"):
+    for ext in ("md", "html", "pdf", "csv"):
         assert list(out.rglob(f"report.{ext}")), proc.stdout
     assert "SYNTHETIC DATA" in next(out.rglob("report.md")).read_text(encoding="utf-8")
 
@@ -57,6 +59,34 @@ def test_cli_fails_cleanly_on_unsupported_idea(
         demo_main()
     assert error.value.code == 2
     assert "supported" in capsys.readouterr().err
+
+
+def test_cli_replays_snapshot_without_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = tmp_path / "market.json"
+    market = synthetic_market("NIFTY", date(2023, 1, 3), 320, 77)
+    snapshot.write_bytes(TypeAdapter(MarketData).dump_json(market))
+    monkeypatch.setenv("QUANT_RESEARCH_DB", str(tmp_path / "runs.sqlite3"))
+
+    def unexpected_data_load(*args: object, **kwargs: object) -> MarketData:
+        pytest.fail("Replay requested data outside the snapshot")
+
+    monkeypatch.setattr(service, "load_market", unexpected_data_load)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["demo.py", "--replay-market", str(snapshot), "--output", str(tmp_path)],
+    )
+    demo_main()
+    report = (tmp_path / "run-1" / "report.md").read_text(encoding="utf-8")
+    assert f"{market.dates[0]} to {market.dates[-1]}" in report
+    monkeypatch.setattr(
+        sys, "argv", ["demo.py", "--replay-market", str(tmp_path / "missing.json")]
+    )
+    with pytest.raises(SystemExit) as error:
+        demo_main()
+    assert error.value.code == 1
 
 
 def test_cli_export_failure_leaves_no_partial_output(

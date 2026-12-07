@@ -54,6 +54,7 @@ class Research:
     sensitivity: float
     rules_only: Metrics | None = None
     stop_grid: tuple[tuple[float, Metrics], ...] = ()
+    window_grid: tuple[tuple[float, Metrics], ...] = ()
 
 
 def _ordered_rules(group: Sequence[str]) -> tuple[str, ...]:
@@ -73,7 +74,15 @@ def _strategy_key(strategy: Strategy) -> str:
         groups = branches
     key = repr((strategy.parameters.model_dump_json(), groups))
     if strategy.risk is not None:
-        key += ":risk:" + strategy.risk.model_dump_json(exclude={"sensitivity"})
+        key += ":risk:" + strategy.risk.model_dump_json(
+            exclude={
+                "sensitivity": True,
+                # Keep historical identities for risk settings with capacity disabled.
+                "execution": {"entry_volume_pct"}
+                if strategy.risk.execution.entry_volume_pct is None
+                else set(),
+            }
+        )
     return key + ":regime-filter" if strategy.avoid_adverse_regime else key
 
 
@@ -94,9 +103,9 @@ def _sensitivity(
     strategy: Strategy,
     market: MarketData,
     base: Result,
-) -> tuple[float, Trial]:
+) -> tuple[tuple[tuple[float, Metrics], ...], Trial]:
     seen = {_strategy_key(strategy)}
-    deviations = [0.0]
+    grid = [(1.0, base.metrics)]
     latest = trial
     for scale in (0.9, 1.1):
         candidate = vary_windows(strategy, scale)
@@ -107,8 +116,8 @@ def _sensitivity(
         latest = record_trial(db, lineage, f"{sample}:{key}")
         result = run_backtest(candidate, market.bars, base.seed)
         save_result(db, candidate, market, result)
-        deviations.append(abs(base.metrics.sharpe - result.metrics.sharpe))
-    return max(deviations), latest
+        grid.append((scale, result.metrics))
+    return tuple(sorted(grid)), latest
 
 
 def _eligible_evidence(market: MarketData, holdout: Holdout) -> bool:
@@ -185,13 +194,11 @@ class _Evaluation:
     sensitivity: float
     rules_only: Metrics | None
     stop_grid: tuple[tuple[float, Metrics], ...]
+    window_grid: tuple[tuple[float, Metrics], ...]
 
 
-def _grid_sensitivity(
-    base: Result, grid: tuple[tuple[float, Metrics], ...], sensitivity: float
-) -> float:
+def _grid_sensitivity(base: Result, grid: tuple[tuple[float, Metrics], ...]) -> float:
     return max(
-        sensitivity,
         *(abs(base.metrics.sharpe - metrics.sharpe) for _, metrics in grid),
         0,
     )
@@ -217,13 +224,13 @@ def _evaluate_development(
         )
         base = run_backtest(strategy, development.bars, seed)
         run_id = save_result(db, strategy, development, base)
-        sensitivity, counts = _sensitivity(
+        window_grid, counts = _sensitivity(
             db, lineage, sample, trial, strategy, development, base
         )
         rules_only, stop_grid, counts = _stop_comparison(
             db, lineage, sample, strategy, development, base, counts
         )
-        sensitivity = _grid_sensitivity(base, stop_grid, sensitivity)
+        sensitivity = _grid_sensitivity(base, (*window_grid, *stop_grid))
         benchmarks = compare(strategy, development.bars, base)
         walk = walk_forward(strategy, development.bars, seed)
         holdout = reveal_holdout(
@@ -243,6 +250,7 @@ def _evaluate_development(
         sensitivity,
         rules_only,
         stop_grid,
+        window_grid,
     )
 
 
@@ -325,6 +333,7 @@ def _assemble_research(
         result.sensitivity,
         result.rules_only,
         result.stop_grid,
+        result.window_grid,
     )
 
 

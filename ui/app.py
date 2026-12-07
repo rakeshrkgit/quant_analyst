@@ -42,11 +42,12 @@ from ui.context import context_routes
 from ui.dashboard import routes as dashboard_routes
 from validation.windows import split_index
 
-ReportFormat = Literal["md", "html", "pdf"]
+ReportFormat = Literal["md", "html", "pdf", "csv"]
 _MEDIA: dict[ReportFormat, str] = {
     "md": "text/markdown",
     "html": "text/html",
     "pdf": "application/pdf",
+    "csv": "text/csv",
 }
 
 

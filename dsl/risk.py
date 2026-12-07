@@ -76,6 +76,7 @@ class Execution(RiskModel):
     brokerage: float = Field(default=0, ge=0, le=100_000)
     transaction_pct: float = Field(default=0.10, ge=0, le=10)
     ambiguity: Literal["stop", "target", "nearest"] = "stop"
+    entry_volume_pct: float | None = Field(default=None, gt=0, le=100)
 
     @model_validator(mode="after")
     def check_slippage(self) -> Self:

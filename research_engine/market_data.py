@@ -109,6 +109,19 @@ def _cache_key(asset: str, end: date, sessions: int) -> str:
     return sha256(f"1:{asset}:{end}:{sessions}".encode()).hexdigest() + ".json"
 
 
+def read_market_snapshot(path: Path) -> MarketData:
+    """Replay an archived market cache file without a provider or fallback."""
+    try:
+        market = _ADAPTER.validate_json(path.read_bytes())
+        for bar in market.bars:
+            prices = (bar.open, bar.high, bar.low, bar.close, bar.volume)
+            if _provider_bar(prices) != bar:
+                raise ValueError("Snapshot contains inconsistent daily bars")
+    except ValueError as error:
+        raise ValueError(f"Invalid market snapshot: {path}") from error
+    return market
+
+
 def _write_cache(path: Path, data: MarketData) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as file:
@@ -153,7 +166,7 @@ def load_market(
         raise ValueError("At least two market sessions are required")
     path = cache / _cache_key(asset, end, sessions)
     try:
-        stored = _ADAPTER.validate_json(path.read_bytes())
+        stored = read_market_snapshot(path)
         if _matches(stored, asset, end, sessions):
             return stored
     except (OSError, ValueError):

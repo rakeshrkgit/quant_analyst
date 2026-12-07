@@ -56,3 +56,7 @@ title: Research analyst tasks
 - [x] Pin workflow actions and the container base, restrict the Docker context, and add a Linux release gate. When Linux CI builds the pinned release image, Compose shall run as UID 10001 and pass the offline smoke check. [Release verification workflow](https://github.com/rakeshrkgit/quant_analyst/actions/workflows/ci.yml?query=branch%3Acodex%2Fmain-build)
 - [x] When Market Pulse loads Major indices, it shall display the six tracked NSE indices and their returned session date.
 - [x] When the Market Context page loads an archived brief, it shall show NIFTY trend and market participation metrics without options controls, charts or alerts.
+- [x] When development trials evaluate nearby parameters, reports shall show their Sharpe, CAGR and completed trade counts together with the baseline.
+- [x] When a report is exported, it shall disclose execution and data limitations, show historical tail loss, and include a development signal audit with exact indicator operands and conflicts.
+- [x] When managed entry sizing hits a configured volume cap, it shall use only completed-session volume and round down to the exchange lot.
+- [x] When a historical market snapshot replay is requested, the CLI shall use the exact validated local snapshot or return an explicit error.

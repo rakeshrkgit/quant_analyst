@@ -109,7 +109,9 @@ def _fund_entry(
     initial: float | None,
     targets: list[tuple[float, float]],
 ) -> Lot | None:
-    qty = _quantity(market, account, entry, initial, equity)
+    requested = _quantity(market, account, entry, initial, equity)
+    qty = market.entry_capacity(index, requested)
+    account.capacity_limited += qty < requested
     fee = market.fee(entry, qty)
     if qty > 0 and equity > fee:
         account.cash -= fee
@@ -368,6 +370,10 @@ def _result(state: Account, values: list[float], seed: int, same_close: bool) ->
         (
             "At some entries, trailing activation was farther away than the first profit target.",
             state.late_trail,
+        ),
+        (
+            f"The prior-session volume cap reduced or blocked {state.capacity_limited} entries.",
+            state.capacity_limited > 0,
         ),
     )
     return Result(

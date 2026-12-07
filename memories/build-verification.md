@@ -43,3 +43,5 @@ When extracting an execution phase, keep entry, marked equity, and settlement in
 Control response order with browser route interception when testing asynchronous forms. Verify failed submissions restore the control, and verify keyboard sort state on the active table header when the user changes columns.
 
 Check every judge-facing URL anonymously, including the source ZIP and report exports. Keep the public demo usable without the hosted API. Let all CI test lanes run after a type failure so the retained coverage and test evidence still diagnose that commit.
+
+Publish the existing development sensitivity grid and keep signal audits off the final holdout. Optional execution fields may change a serialized evaluation identity. Preserve historical keys when the new control is disabled.

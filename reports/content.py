@@ -8,7 +8,9 @@ from statistics import fmean, stdev
 from backtest.engine import Trade
 from backtest.options import OPTION_ALLOCATION, OPTION_EXPIRY_SESSIONS, RISK_FREE_RATE
 from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns, drawdowns
+from codegen.signals import SignalTrace
 from dsl.rules import Strategy
+from reports.integrity import audit_sections, development_trace
 from reports.model import Chart as Chart
 from reports.model import Section as Section
 from reports.model import interval as _interval
@@ -38,7 +40,9 @@ def _metrics(metrics: Metrics, intervals: dict[str, Interval | None]) -> Section
     rows = [("Metric", "Estimate", "95% bootstrap interval")]
     rows.extend(
         (
-            key.name.replace("_", " ").capitalize(),
+            "MAR (full-window Calmar-style)"
+            if key.name == "mar"
+            else key.name.replace("_", " ").capitalize(),
             _number(getattr(metrics, key.name), percent=key.name in _PERCENT),
             _interval(intervals.get(key.name), percent=key.name in _PERCENT),
         )
@@ -291,7 +295,7 @@ def _managed_orders(result: Research) -> Section:
 
 def _limitations(result: Research, modeled: bool) -> Section:
     limits = [
-        "Daily bars omit intraday execution and liquidity constraints. Short borrow availability and fees are unmodeled.",
+        "Daily bars omit order-book depth, market impact and short borrow costs. Exit orders assume execution at the modeled price.",
         "Comparisons use development data and model assumptions. Repeated hypothesis search makes unadjusted results optimistic.",
         "Selection uses development data. Final holdout results are released once for each lineage.",
     ]
@@ -308,9 +312,25 @@ def _limitations(result: Research, modeled: bool) -> Section:
     return Section("Limitations", tuple(limits))
 
 
+def _managed_execution(strategy: Strategy) -> str:
+    risk = strategy.risk
+    assert risk is not None
+    ex = risk.execution
+    liquidity = (
+        f"Entries capped at {ex.entry_volume_pct:g}% of prior-session volume."
+        if ex.entry_volume_pct is not None
+        else "Entry volume cap off."
+    )
+    return (
+        f"{risk.summary()} Slippage {ex.slippage:g} {ex.slippage_unit}, "
+        f"brokerage INR {ex.brokerage:g}, and aggregate charges {ex.transaction_pct:g}% per fill. "
+        + liquidity
+    )
+
+
 def _trading_rules(strategy: Strategy) -> Section:
     execution = (
-        strategy.risk.summary()
+        _managed_execution(strategy)
         if strategy.risk
         else (
             f"Next open. Fees {strategy.parameters.costs_bps:g} bps. "
@@ -368,7 +388,7 @@ def _overview(result: Research, modeled: bool) -> tuple[Section, ...]:
     )
 
 
-def sections(result: Research) -> tuple[Section, ...]:
+def sections(result: Research, trace: SignalTrace | None = None) -> tuple[Section, ...]:
     """Build the full section list shared by all export paths."""
     modeled = result.strategy.strategy_type.startswith("OPTIONS_")
     return (
@@ -376,6 +396,9 @@ def sections(result: Research) -> tuple[Section, ...]:
         _metrics(result.development.metrics, result.intervals),
         _benchmark(result),
         *_management(result),
+        *audit_sections(
+            result, trace if trace is not None else development_trace(result)
+        ),
         *_portfolio_charts(result),
         _risk(result),
         *validation_sections(result),

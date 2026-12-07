@@ -13,7 +13,7 @@
     max_positions:1, max_adds:0, reentry:"immediate", cooldown:1,
     daily_loss_pct:null, drawdown_pct:null, loss_streak:null, pause_sessions:1,
     execution:{entry_fill:"next_bar_open",slippage_unit:"percent",slippage:.05,brokerage:0,
-      transaction_pct:.10,ambiguity:"stop"}, sensitivity:false
+      transaction_pct:.10,ambiguity:"stop",entry_volume_pct:null}, sensitivity:false
   });
   const distance = (kind = "percent", value = 1) => ({kind,value,period:14});
   const target = (kind = "percent", value = 2, fraction_pct = 100) => ({...distance(kind,value),fraction_pct});
@@ -173,6 +173,8 @@
       ex,"brokerage",0,100000);
     number(block,"Transaction cost %","Combined modeled allowance for STT, exchange charges, GST and stamp duty. Set to match the instrument and side.",
       ex,"transaction_pct",0,10);
+    number(block,"Prior-session volume cap %","Limits each entry to a percentage of the previous completed session’s volume. Leave blank for Off.",
+      ex,"entry_volume_pct",Number.MIN_VALUE,100);
     choose(block,"If stop and target both touch","Daily OHLC cannot establish which barrier was hit first.",
       {stop:"Stop first",target:"Target first",nearest:"Nearest to open"},ex.ambiguity,value=>ex.ambiguity=value);
     element(block,"small","Overnight gaps through a resting stop or target fill at the open, with slippage.");

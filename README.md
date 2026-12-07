@@ -212,8 +212,21 @@ NSE and Yahoo Finance data are for informational, noncommercial research in this
 - Use the Yahoo adapter where authorized. `--years` explicitly enables the date-range workflow. The default cache-backed workflow uses `QUANT_ENABLE_ONLINE_DATA=1` to enable downloads.
 - Options use a European pricing proxy, observed volatility, and assumed execution. Option-chain quotes, short borrow costs, liquidity, and intraday execution are outside the modeled scope.
 - A universe built from current index constituents has survivorship bias. Historical point-in-time membership is unavailable in the supplied data. Reports disclose that limitation when present.
+- Adjusted price history can contain later revisions. The truncated-signal check tests calculator behavior on the supplied series. Historical data vintages and publication timing require separately archived point-in-time inputs.
 - A trial ledger and Bonferroni adjustment address the recorded search, while unrecorded prior exploration remains outside the correction. Bootstrap intervals can be imprecise when trades are sparse or dependent.
 
 Research output only. Not investment advice.
 
 See the [Risk & Exit Management guide](docs/risk-management.md) for the builder workflow, execution defaults, and replayable NIFTY fill checks.
+
+## Reproduce the research evidence
+
+The report puts the integrity checks, 95% historical daily expected shortfall, development parameter-sensitivity plot, walk-forward results, and final holdout alongside Sharpe, Sortino, MAR and maximum drawdown. The **Signal CSV** contains one row per development session with indicator values and pre-filter and post-filter flags. Report suggestions cite the measured triggers and thresholds.
+
+Replay an existing authorized market cache JSON from `data/cache` using the same idea and research database. The replay validates the archived bars and keeps their dates and provenance. The command uses the supplied file directly and fails clearly when it is missing or invalid.
+
+```powershell
+& $python demo.py --replay-market 'data/cache/<snapshot>.json' --idea 'EMA9 > EMA25'
+```
+
+Research replays simulate daily fills. The project does not route paper or live orders.

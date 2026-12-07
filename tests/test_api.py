@@ -121,12 +121,14 @@ def test_ui_can_submit_and_retrieve_all_formats(
     assert status == 200 and result["synthetic"] is True
     if idea == "EMA50 > EMA200":
         assert result["grade"] == "insufficient evidence"
-    assert set(result["downloads"]) == {"html", "pdf", "md"}
+    assert set(result["downloads"]) == {"html", "pdf", "md", "csv"}
     for fmt, link in result["downloads"].items():
         code, content = run(_request(app, link))
         assert code == 200 and content
         if fmt == "pdf":
             assert content.startswith(b"%PDF-")
+        elif fmt == "csv":
+            assert content.startswith(b"session,raw_entry,raw_exit,eligible_entry,exit")
         else:
             assert b"SYNTHETIC DATA" in content
 
@@ -308,7 +310,7 @@ def test_managed_research_reports_and_persists_fills(
     for format_, url in result["downloads"].items():
         code, report = run(_request(app, url))
         assert code == 200
-        if format_ != "pdf":
+        if format_ in {"md", "html"}:
             assert (
                 b"Managed Trade Fills" in report
                 and b"Rules only" in report

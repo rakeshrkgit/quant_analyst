@@ -8,7 +8,12 @@ from dsl.rules import parse_idea
 from examples.fixtures import engineered_market, load_fixtures
 from reports.content import NOTICE
 from reports.export import ReportPaths
-from research_engine.market_data import SYNTHETIC_BANNER, MarketData, YahooProvider
+from research_engine.market_data import (
+    SYNTHETIC_BANNER,
+    MarketData,
+    YahooProvider,
+    read_market_snapshot,
+)
 from research_engine.pipeline import Research
 from research_engine.service import (
     DEFAULT_CACHE,
@@ -58,6 +63,11 @@ def _parser() -> ArgumentParser:
         default=DEFAULT_CACHE,
         help="Adjusted-price cache directory.",
     )
+    parser.add_argument(
+        "--replay-market",
+        type=Path,
+        help="Evaluate an archived market cache JSON without fetching or fallback.",
+    )
     return parser
 
 
@@ -75,7 +85,7 @@ def _print_result(result: Research, paths: ReportPaths) -> None:
         f"{result.grade} | {result.benchmarks.verdict} | {metrics.trade_count} development trades"
     )
     print(f"{label}: {result.overfit.score}/100 | seed {result.development.seed}")
-    for path in (paths.markdown, paths.html, paths.pdf):
+    for path in (paths.markdown, paths.html, paths.pdf, paths.audit):
         print(path.resolve())
 
 
@@ -86,6 +96,8 @@ def _validate_options(parser: ArgumentParser, args: Namespace) -> None:
         )
     if args.end_date and not args.years:
         parser.error("--end-date requires --years")
+    if args.replay_market and (args.years or args.bad):
+        parser.error("--replay-market cannot be combined with --years or --bad")
 
 
 def _demo_inputs(args: Namespace) -> tuple[str, Path, Path | None, MarketData | None]:
@@ -118,7 +130,9 @@ def main() -> None:
     _validate_options(parser, args)
     idea, output, storage, market = _demo_inputs(args)
     try:
-        if args.years:
+        if args.replay_market:
+            market = read_market_snapshot(args.replay_market)
+        elif args.years:
             market = _fetch_history(idea, args.years, args.end_date)
         result, paths = research_and_export(
             idea,

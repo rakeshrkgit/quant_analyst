@@ -27,6 +27,7 @@ def _verify(page: Any, address: str) -> None:
     page.get_by_label("Level or distance").first.fill("0")
     assert run.is_disabled()
     page.get_by_label("Level or distance").first.fill("1")
+    page.get_by_label("Prior-session volume cap %").fill("100")
     page.get_by_role("button", name="Save strategy", exact=True).click()
     page.get_by_role("button", name="Reset", exact=True).click()
     page.get_by_text("Risk & Exit Management", exact=True).click()
@@ -34,6 +35,7 @@ def _verify(page: Any, address: str) -> None:
     page.get_by_role("button", name="Load strategy", exact=True).click()
     assert page.get_by_label("Risk management on").is_checked()
     assert page.get_by_label("Sizing method").input_value() == "risk"
+    assert page.get_by_label("Prior-session volume cap %").input_value() == "100"
     with page.expect_response(
         lambda response: response.url.endswith("/api/research"), timeout=60_000
     ) as request:
@@ -43,6 +45,16 @@ def _verify(page: Any, address: str) -> None:
     page.get_by_text("Report ready.", exact=True).wait_for(timeout=10_000)
     assert page.get_by_text("Exit reasons", exact=True).is_visible()
     assert page.get_by_role("link", name="PDF", exact=True).is_visible()
+    audit = response.json()["downloads"]["csv"]
+    assert (
+        page.get_by_role("link", name="Signal CSV", exact=True).get_attribute("href")
+        == audit
+    )
+    assert (
+        page.request.get(address + audit)
+        .text()
+        .startswith("session,raw_entry,raw_exit")
+    )
 
 
 def main() -> None:
