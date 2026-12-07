@@ -10,6 +10,10 @@ Run `docker compose up --build` from the repository root. Open `http://localhost
 
 ## Hosted service
 
+To restrict an HTTPS deployment, set `QUANT_WEB_ACCESS_PASSWORD` as a secret environment variable. Browsers and API clients use HTTP Basic with username `quant` and that password. The health probe stays public. Compose inherits the variable when it is set on the host. This is a shared deployment credential. Use gateway controls for account-level authorization or rate limits across workers.
+
+Each app process admits two concurrent research submissions. A busy process returns HTTP 503 with a `Retry-After` header. Storage errors return HTTP 503 with a generic message. The research jobs still run within the web process.
+
 The judge-facing [Pages demo](https://rakeshrkgit.github.io/quant_analyst/) serves the reports and walkthrough without a backend. The December 6 Render health check returned live mode. Use Compose for a reproducible synthetic app session.
 
 Select the submission branch in the existing Render service. Set `QUANT_WEB_DATA_MODE=synthetic` and `PYTHON_VERSION=3.13.17`, the build command `pip install -r requirements.txt`, the start command from [render.yaml](../render.yaml) and the health path `/healthz`. Deploy, then run `python scripts/smoke_live.py`. An unreachable deployment returns exit code 2 after retries, while a reachable service with an incorrect contract returns 1.

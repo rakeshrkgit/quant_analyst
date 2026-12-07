@@ -6,8 +6,11 @@ from collections import Counter
 from datetime import date, datetime
 from functools import lru_cache
 from hashlib import sha256
+from logging import getLogger
 from os import getenv
 from pathlib import Path
+from sqlite3 import OperationalError
+from threading import BoundedSemaphore
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -40,11 +43,13 @@ from research_engine.service import (
     research_storage,
     sample_settings,
 )
+from ui.access import require_password
 from ui.context import context_routes
 from ui.dashboard import routes as dashboard_routes
 from validation.windows import split_index
 
 ReportFormat = Literal["md", "html", "pdf", "csv"]
+_LOG = getLogger(__name__)
 _MEDIA: dict[ReportFormat, str] = {
     "md": "text/markdown",
     "html": "text/html",
@@ -242,8 +247,16 @@ def _mount_research(
     database: Path,
     disable_providers: bool,
 ) -> None:
+    slots = BoundedSemaphore(2)
+
     @app.post("/api/research")
     def submit(request: IdeaRequest) -> RunSummary:
+        if not slots.acquire(blocking=False):
+            raise HTTPException(
+                503,
+                "Research is busy. Try again shortly.",
+                headers={"Retry-After": "5"},
+            )
         try:
             selected, market = _request_market(request, offline, disable_providers)
             research, _ = research_and_export(
@@ -258,9 +271,16 @@ def _mount_research(
                 avoid_adverse_regime=request.avoid_adverse_regime,
                 risk=request.risk,
             )
+            return _run_summary(research)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        return _run_summary(research)
+        except (OSError, OperationalError) as error:
+            _LOG.warning("Research I/O failure (%s)", type(error).__name__)
+            raise HTTPException(
+                503, "Research storage is temporarily unavailable"
+            ) from error
+        finally:
+            slots.release()
 
 
 def _mount_reports(
@@ -296,9 +316,17 @@ def create_app(
     offline: bool = False,
     storage: Path | None = None,
     disable_providers: bool = False,
+    access_password: str | None = None,
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
-    app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
+    dependencies = (
+        [Depends(require_password(access_password))]
+        if access_password is not None
+        else None
+    )
+    app = FastAPI(
+        title="AI Quant Research Analyst", version="0.1.0", dependencies=dependencies
+    )
     database = (storage or research_storage()).resolve()
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
@@ -329,4 +357,8 @@ def create_app(
 
 
 _offline = getenv("QUANT_WEB_DATA_MODE", "live") == "synthetic"
-app = create_app(offline=_offline, disable_providers=_offline)
+app = create_app(
+    offline=_offline,
+    disable_providers=_offline,
+    access_password=getenv("QUANT_WEB_ACCESS_PASSWORD"),
+)

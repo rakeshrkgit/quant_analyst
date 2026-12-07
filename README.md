@@ -16,6 +16,8 @@ The separate hosted app reported live mode during the December 6 check. Use the 
 
 The synthetic deployment serves synthetic Market Context observations and published synthetic research reports. Regenerate older synthetic reports if they predate the publication marker.
 
+Hosted deployments can protect application and report requests with a shared password behind HTTPS. [Hosted release configuration](docs/RELEASE_STEPS.md#hosted-service)
+
 | Stage | Evidence |
 |---|---|
 | Understand | [Requirements](REQUIREMENTS.md) |

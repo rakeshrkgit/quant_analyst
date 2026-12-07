@@ -4,7 +4,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      QUANT_WEB_DATA_MODE: ${QUANT_WEB_DATA_MODE:-synthetic}
+      - QUANT_WEB_DATA_MODE=${QUANT_WEB_DATA_MODE:-synthetic}
+      - QUANT_WEB_ACCESS_PASSWORD
     volumes:
       - research-output:/app/reports_output
 volumes:

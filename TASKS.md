@@ -65,3 +65,5 @@ title: Research analyst tasks
 - [x] While live providers are explicitly disabled, research requests shall use synthetic data even if offline mode was omitted.
 - [x] When a plain NSE equity symbol is supplied to the Yahoo adapter, the adapter shall query the NSE listing and preserve the research asset identity.
 - [x] When an empty history is traced, the generated operand names shall remain available and all decision arrays shall be empty.
+- [x] When web access credentials are configured, the app shall require them for market, research, and report requests while leaving the health probe accessible.
+- [x] When both research slots are occupied or report storage fails, the app shall return a retryable error and release each occupied slot when its request ends.

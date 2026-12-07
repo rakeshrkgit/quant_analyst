@@ -1,8 +1,11 @@
 from asyncio import run
+from base64 import b64encode
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date
 from json import dumps, loads
 from pathlib import Path
+from threading import Barrier, Event
 
 import pytest
 from starlette.types import ASGIApp, Message
@@ -25,6 +28,7 @@ async def _request(
     path: str,
     method: str = "GET",
     payload: dict[str, object] | None = None,
+    authorization: bytes | None = None,
 ) -> tuple[int, bytes]:
     messages: list[Message] = []
 
@@ -44,7 +48,8 @@ async def _request(
             "type": "http",
             "asgi": {"version": "3.0", "spec_version": "2.4"},
             "method": method,
-            "headers": [(b"content-type", b"application/json")],
+            "headers": [(b"content-type", b"application/json")]
+            + ([(b"authorization", authorization)] if authorization else []),
             "path": path,
             "raw_path": path.encode(),
             "query_string": query.encode(),
@@ -57,6 +62,54 @@ async def _request(
     return int(messages[0]["status"]), b"".join(
         msg.get("body", b"") for msg in messages if msg["type"] == "http.response.body"
     )
+
+
+def test_hosted_access_guard_covers_research_data_and_reports(tmp_path: Path) -> None:
+    password = tmp_path.name
+    app = create_app(storage=tmp_path / "runs.sqlite3", access_password=password)
+    assert run(_request(app, "/healthz"))[0] == 200
+    valid = b"Basic " + b64encode(f"quant:{password}".encode())
+    invalid = b"Basic " + b64encode(b"quant:wrong")
+    for path in ("/", "/api/market-context", "/reports/1/csv"):
+        assert run(_request(app, path))[0] == 401
+        assert run(_request(app, path, authorization=invalid))[0] == 401
+    assert (
+        run(_request(app, "/api/research", "POST", {"idea": "EMA9 > EMA25"}))[0] == 401
+    )
+    assert run(_request(app, "/", authorization=valid))[0] == 200
+    assert run(_request(app, "/reports/1/csv", authorization=valid))[0] == 404
+
+
+def test_research_capacity_and_storage_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    active = Barrier(3)
+    release = Event()
+
+    def slow_storage(*args: object, **kwargs: object) -> None:
+        if not release.is_set():
+            active.wait(timeout=5)
+            assert release.wait(timeout=5)
+        raise OSError("private workspace path")
+
+    monkeypatch.setattr(web_app, "research_and_export", slow_storage)
+    app = create_app(storage=tmp_path / "runs.sqlite3", offline=True)
+
+    def submit() -> tuple[int, bytes]:
+        return run(_request(app, "/api/research", "POST", {"idea": "EMA9 > EMA25"}))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        inflight = [pool.submit(submit), pool.submit(submit)]
+        try:
+            active.wait(timeout=5)
+            status, busy = submit()
+            assert status == 503 and b"busy" in busy
+        finally:
+            release.set()
+        for future in inflight:
+            status, failure = future.result(timeout=5)
+            assert status == 503 and b"private workspace" not in failure
+    assert b"busy" not in submit()[1]
 
 
 def test_offline_deployment_reports_mode_and_blocks_provider_requests(

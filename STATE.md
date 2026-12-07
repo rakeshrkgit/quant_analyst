@@ -43,3 +43,4 @@ title: Build state
 - The competition judge path uses public Pages, six synthetic report exports, a captioned walkthrough and the source ZIP. The December 6 CI repair restored Linux mypy and retained unit evidence on type failures.
 - Report exports show nearby development-only window trials, market and execution integrity checks, historical daily expected shortfall, and a development signal CSV. The managed builder supports an optional prior-session volume cap, and the CLI can replay a validated local market snapshot.
 - The review aligned report drawdown and tail risk with same-close accounting, verified signal operands during chronology checks, and restricted synthetic demo artifacts to runs with both stored and published synthetic provenance.
+- Hosted apps can opt into password protection. Research requests use two in-process slots and handle storage failures with a generic retryable response.
