@@ -1,19 +1,54 @@
 """Local FastAPI routes for the market context monitor."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from importlib import import_module
+from logging import getLogger
 from pathlib import Path
+from sqlite3 import OperationalError
+from threading import Event, Thread
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from research_engine.context_data import ContextStore
+from research_engine.context_refresh import refresh_live_context
 from research_engine.market_context import build_context
 from research_engine.nse_data import Server, run_tool, tool_catalog
 from research_engine.research_desk import DeskJournal
+
+_REFRESH_INTERVAL_SECONDS = 6 * 60 * 60
+_LOG = getLogger(__name__)
+
+
+def _refresh_hosted_archive(database: Path, stop: Event) -> None:
+    while not stop.is_set():
+        try:
+            refresh_live_context(ContextStore(database), datetime.now(timezone.utc))
+        except (OSError, OperationalError, ValueError) as error:
+            _LOG.warning("Hosted context refresh failed (%s)", type(error).__name__)
+        stop.wait(_REFRESH_INTERVAL_SECONDS)
+
+
+@asynccontextmanager
+async def hosted_context(app: FastAPI) -> AsyncIterator[None]:
+    """Populate the hosted archive without delaying web startup."""
+    stop = Event()
+    if app.state.refresh_context:
+        Thread(
+            target=_refresh_hosted_archive,
+            args=(app.state.context_database, stop),
+            name="market-context-refresh",
+            daemon=True,
+        ).start()
+    try:
+        yield
+    finally:
+        stop.set()
 
 
 class ContextHypothesis(BaseModel):

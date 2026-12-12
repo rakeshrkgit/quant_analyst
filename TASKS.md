@@ -76,3 +76,4 @@ title: Research analyst tasks
 - [x] When a market adapter returns invalid OHLCV, the loader shall use the synthetic fallback and shall leave the invalid data out of the cache.
 - [x] When stock closes lag the index, the context brief shall show the most recent covered basket session with its actual date and shall avoid comparing it with the newer index session.
 - [x] When a dashboard widget shows a retrieval timestamp, the browser shall label it as retrieval time. When live Market Context is open, the browser shall request only real observations.
+- [x] When the live app starts on Render with an empty archive, it shall fetch completed-session prices and exchange breadth in the background and retain the provider observation timestamps. Synthetic deployments shall not call live providers.

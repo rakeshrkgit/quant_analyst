@@ -2,65 +2,25 @@
 
 import json
 from argparse import ArgumentParser, Namespace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from pathlib import Path
-from time import sleep
 from typing import Any
 
 from reports.content import markdown_heading
 from research_engine.context_data import (
     IST,
     ContextStore,
-    Prices,
     parse_import,
     utc_key,
 )
-from research_engine.market_context import SECTORS, build_context
-from research_engine.market_data import SYNTHETIC_BANNER, YahooProvider
+from research_engine.context_refresh import refresh_prices
+from research_engine.market_context import build_context
+from research_engine.market_data import SYNTHETIC_BANNER
 from research_engine.nse_data import fetch_breadth
 from research_engine.option_csv import read_chain
 from research_engine.service import DEFAULT_OUTPUT, research_storage
-from scripts.universe_study import UNIVERSE
 
 PANELS = ("nifty", "options", "flows", "breadth", "exchange_breadth", "rotation")
-
-
-def _refresh_symbol(
-    provider: YahooProvider, store: ContextStore, symbol: str, end: date
-) -> None:
-    for attempt in range(2):
-        try:
-            market = provider.fetch_range(symbol, end - timedelta(days=135), end)
-            row = Prices(
-                kind="prices",
-                symbol=symbol,
-                provider=market.provider,
-                synthetic=False,
-                session=market.dates[-1],
-                adjustment=market.adjustment,
-                observed_at=datetime.now(timezone.utc),
-                closes={
-                    day: bar.close
-                    for day, bar in zip(market.dates, market.bars, strict=True)
-                },
-            )
-            store.insert([row])
-            print(f"{symbol}: {row.session} captured at {row.observed_at.isoformat()}")
-            break
-        except (ValueError, OSError) as error:
-            if attempt:
-                print(f"{symbol}: refresh unavailable ({error})")
-            else:
-                sleep(1)
-
-
-def _refresh(store: ContextStore, end: date) -> None:
-    provider = YahooProvider()
-    if end > datetime.now(IST).date():
-        raise ValueError("The exclusive end date must be today or earlier in India")
-    for symbol in ("NIFTY", *UNIVERSE, *SECTORS.values()):
-        _refresh_symbol(provider, store, symbol, end)
-        sleep(0.25)
 
 
 def _rotation_lines(data: dict[str, Any]) -> list[str]:
@@ -244,7 +204,7 @@ def _archive_command(args: Namespace) -> dict[str, Any] | None:
         _import_option_csv(store, args)
         return None
     if args.command == "refresh-prices":
-        _refresh(store, args.end_date or datetime.now(IST).date())
+        refresh_prices(store, args.end_date or datetime.now(IST).date())
         return None
     if args.command == "refresh-nse":
         observation = fetch_breadth(args.session)

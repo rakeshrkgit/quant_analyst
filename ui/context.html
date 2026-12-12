@@ -135,7 +135,17 @@
       yaxis2:{overlaying:"y",side:"right",title:{text:"Advance share"},range:[0,1],tickformat:".0%"}},
       {responsive:true,displaylogo:false});
   }
-  async function load(event) {
+  const INITIAL_RETRIES = 6, REFRESH_RETRY_MS = 10000;
+  function retryLatest(request, remaining) {
+    if (!remaining || brief.synthetic || (brief.nifty.source && brief.exchange_breadth.source)) return;
+    const input = el("as-of"), cutoff = input.value;
+    setTimeout(() => {
+      if (request !== briefRequest || input.value !== cutoff) return;
+      input.value = new Date().toISOString();
+      load(undefined, remaining - 1);
+    }, REFRESH_RETRY_MS);
+  }
+  async function load(event, retries = 0) {
     event?.preventDefault();
     const request = ++briefRequest;
     const query = new URLSearchParams({
@@ -156,6 +166,7 @@
       el("status").textContent = "As of " + brief.as_of + (brief.inputs.length
         ? "" : " · No archived observations for this cutoff and data mode.");
       render();
+      retryLatest(request, retries);
     } catch (error) {
       if (request !== briefRequest) return;
       el("status").textContent = error instanceof TypeError
@@ -200,7 +211,7 @@
     fetch("/healthz").then(response => response.json()).then(health => {
       el("synthetic-control").hidden = health.data_mode !== "synthetic";
     }).catch(() => {});
-    load();
+    load(undefined, INITIAL_RETRIES);
   }
   if (window.location.protocol === "file:") {
     el("local-file-help").hidden = false;

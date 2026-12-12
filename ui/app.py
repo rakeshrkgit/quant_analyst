@@ -45,7 +45,7 @@ from research_engine.service import (
     sample_settings,
 )
 from ui.access import require_password
-from ui.context import context_routes
+from ui.context import context_routes, hosted_context
 from ui.dashboard import routes as dashboard_routes
 from validation.windows import split_index
 
@@ -354,9 +354,13 @@ def _mount_market_features(
     )
 
 
-def _public_app(offline: bool) -> FastAPI:
-    app = FastAPI(title="AI Quant Research Analyst", version="0.1.0")
+def _public_app(offline: bool, database: Path) -> FastAPI:
+    app = FastAPI(
+        title="AI Quant Research Analyst", version="0.1.0", lifespan=hosted_context
+    )
     app.exception_handler(RequestValidationError)(_invalid_request)
+    app.state.refresh_context = getenv("RENDER") == "true" and not offline
+    app.state.context_database = database
 
     @app.get("/healthz")
     def health() -> dict[str, str]:
@@ -380,14 +384,14 @@ def create_app(
     access_password: str | None = None,
 ) -> FastAPI:
     """Build an app with an isolated output location when used in tests."""
-    app = _public_app(offline or disable_providers)
+    database = (storage or research_storage()).resolve()
+    app = _public_app(offline or disable_providers, database)
     dependencies = (
         [Depends(require_password(access_password))]
         if access_password is not None
         else None
     )
     router = APIRouter(dependencies=dependencies)
-    database = (storage or research_storage()).resolve()
     if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
         output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
 

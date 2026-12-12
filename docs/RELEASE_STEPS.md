@@ -16,6 +16,8 @@ Each app process admits two concurrent research submissions. A busy process retu
 
 The judge-facing [Pages demo](https://rakeshrkgit.github.io/quant_analyst/) serves the reports and walkthrough without a backend. The December 6 Render health check returned live mode. Use Compose for a reproducible synthetic app session.
 
+In Render live mode, the server refreshes its Market Context archive at startup and every six hours while the process is running. The first brief can be partial while providers respond. The latest view retries automatically for up to one minute. A historical cutoff only includes prices and exchange breadth collected by that cutoff. Keep the archive across deployments by configuring `QUANT_RESEARCH_DB` under an existing persistent disk mount where available.
+
 Select the submission branch in the existing Render service. Set `QUANT_WEB_DATA_MODE=synthetic` and `PYTHON_VERSION=3.13.17`, the build command `pip install -r requirements.txt`, the start command from [render.yaml](../render.yaml) and the health path `/healthz`. Deploy, then run `python scripts/smoke_live.py`. An unreachable deployment returns exit code 2 after retries, while a reachable service with an incorrect contract returns 1.
 
 ## Release publication

@@ -57,3 +57,5 @@ Measure Python and both inline and external JavaScript by parsed function spans.
 Test public health probes with malformed authorization headers. A route exemption after security dependency resolution cannot protect the probe if the parser has already rejected the header. Test provider adapters at the loader boundary as well as testing archived snapshots.
 
 During live UAT, check provider observation dates independently of response retrieval times. Yahoo can return closes from different sessions for an index and its constituent stocks. Capture both ends of the comparison and keep lagged basket readings out of same-session alerts.
+
+Verify hosted context on a fresh database. A live health response can coexist with an empty archive, and a localhost archive does not transfer with a code deployment. Query the hosted brief and check provider dates and actual input count after deploying the refresh worker.
