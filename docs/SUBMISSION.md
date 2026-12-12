@@ -25,9 +25,10 @@ Quant Analyst evaluates daily NSE trading rules against benchmarks, uncertainty 
 
 The browser audit exercised representative strategies and NSE tools. Historical membership and data vintages remain limitations, and modeled options use a pricing proxy. Market-data access depends on provider availability and authorization. [Limitations](../README.md#limitations) · [Data hygiene](DATA_HYGIENE.md)
 
+The [judging evidence pull request](https://github.com/rakeshrkgit/quant_analyst/pull/1) documents Codex skill use and carries the review request. The [scheduled daily brief](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48929392672), [scheduled weekly audit](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48939106666), and [clean-ZIP release gate](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48955514560) are available as public run records.
+
 ## Supporting documents
 
-- [Judging evidence pull request](https://github.com/rakeshrkgit/quant_analyst/pull/1) with the scheduled workflow and skill evidence, and a requested Codex review.
 - [Final evidence pack and requirements mapping](../evidence_pack/final_submission.md)
 - [Lifecycle and Codex usage evidence](LIFECYCLE.md)
 - [Submission scorecard](../SUBMISSION_SCORECARD.md)
