@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Competition submission documents (2026-12-12) — the README and evidence pack link to the [submission guide](docs/SUBMISSION.md), which collects the public walkthrough, source archive, reproduction steps, latest verification and data limitations. Local links, evidence references and the public demo and source URLs were verified.
+
 - Final submission UI audit (2026-12-12) — seven screens checked in Firefox at 1440 and 390 pixels using real NSE and Yahoo Finance data. Live exports, Market Context filters and both NSE Explorer sources passed. The live monitor no longer offers synthetic observations, lagged basket breadth keeps its actual session, and dashboard retrieval times are labeled explicitly. The WCAG A/AA automated scan found no violations in either theme. Windows verification passed with 335 tests, 20 opt-in skips and 92% coverage.
 
 - Senior review follow-up (2026-12-12) — the public health probe sits outside the protected application router, and the market loader validates provider bars before using or caching them. Regression tests cover malformed Basic headers, the OpenAPI security boundary and invalid provider OHLCV. An isolated Windows rerun passed with 334 tests, 20 opt-in skips and 92% coverage after an earlier demo smoke timeout. Ruff, strict mypy, the link check, evidence audit and secret scan passed.

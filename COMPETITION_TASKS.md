@@ -12,6 +12,10 @@ title: Competition finishing ledger
 - Working result and engineering craft. The offline demo and Pages workflow exist. Linux verification, runnable container packaging and release checks remain open.
 - Problem worth solving and originality. The holdout, trial and uncertainty controls are implemented. The README and demo need to show why they matter.
 
+## December 12 submission package
+
+- [x] When a reviewer opens the repository, the README shall link to a submission guide with the public demo, source archive, reproduction steps, verification results and limitations. [Submission guide](docs/SUBMISSION.md)
+
 ## December 6 submission readiness
 
 - [x] When a Linux type check fails, CI shall still run all three test lanes and retain their evidence. The repaired quality run passed mypy, coverage, source scans and the Compose smoke. [Linux run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47658027484)

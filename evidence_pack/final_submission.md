@@ -10,6 +10,8 @@ Research output only. Not investment advice.
 
 **SYNTHETIC DATA - results are not evidence of real-market performance.**
 
+The [submission guide](../docs/SUBMISSION.md) records the December 12 Windows, Linux, and live browser verification and links to the judge walkthrough and release documents. The lifecycle evidence below records the original acceptance runs.
+
 ## Lifecycle attribution
 
 | Stage | Codex capability used | Model | Reasoning effort | Why this model or effort | Output | What was corrected or rejected |

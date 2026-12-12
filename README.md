@@ -6,7 +6,7 @@ title: AI Quant Research Analyst
 
 Backtests can look convincing after repeated tuning. Quant Analyst reserves a protected 30% holdout, records trials with a Bonferroni adjustment, compares against seeded random schedules, and reports uncertainty intervals.
 
-[Captioned demo and two-minute review](https://rakeshrkgit.github.io/quant_analyst/#review-title) · [Download source ZIP](https://codeload.github.com/rakeshrkgit/quant_analyst/zip/refs/heads/codex/main-build) · [Codex evidence pack](evidence_pack/final_submission.md)
+[Submission guide](docs/SUBMISSION.md) · [Captioned demo](https://rakeshrkgit.github.io/quant_analyst/#review-title) · [Download source ZIP](https://codeload.github.com/rakeshrkgit/quant_analyst/zip/refs/heads/codex/main-build) · [Codex evidence pack](evidence_pack/final_submission.md)
 
 Start with the two public reports. The engineered fixture beats its development benchmark on 18 trades and has zero holdout trades. The EMA 9/25 case has 24 holdout trades and a −20.59% holdout CAGR. Both cases use synthetic data to illustrate how the validation works. [Compare the reports](https://rakeshrkgit.github.io/quant_analyst/#sample-title)
 
