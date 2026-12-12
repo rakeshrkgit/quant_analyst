@@ -27,6 +27,7 @@ The browser audit exercised representative strategies and NSE tools. Historical 
 
 ## Supporting documents
 
+- [Codex skills and GitHub Actions evidence](../evidence_pack/session_log.md#judging-artifacts)
 - [Final evidence pack and requirements mapping](../evidence_pack/final_submission.md)
 - [Lifecycle and Codex usage evidence](LIFECYCLE.md)
 - [Submission scorecard](../SUBMISSION_SCORECARD.md)
