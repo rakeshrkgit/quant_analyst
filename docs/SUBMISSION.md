@@ -16,10 +16,11 @@ Quant Analyst evaluates daily NSE trading rules against benchmarks, uncertainty 
 
 | Check | Verified result |
 |---|---|
-| Windows regression suite | 335 passed, 20 opt-in skips, and 92% combined coverage on December 12, 2026. |
-| Linux quality workflow | Strict typing, verification, source scanning, clean clone and Compose smoke passed for source revision `26983b4`. [Quality workflow](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48951213150) |
+| Windows regression suite | 338 passed, 20 opt-in skips, and 92% combined coverage on December 12, 2026. |
+| Linux quality workflow | Strict typing, verification, source scanning, clean clone and Compose smoke passed for source revision `f95cc58`. [Quality workflow](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48953451659) |
 | Public demo | GitHub Pages deployed the static walkthrough and labeled synthetic reports. [Pages deployment](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48951213217) |
 | Live local browser audit | Checked Research, Market Pulse, Watchlist, Stock Research, Sector Rotation, Market Context and NSE Explorer in Firefox at 1440 and 390 pixels. Verified report preview, four research export formats, NSE CSV and JSON, and selected chart and filter controls. Automated WCAG A/AA checks reported zero findings in both themes. |
+| Hosted Market Context | Render served 21 real observations after the archive refresh deployment. [Live monitor](https://quant-analyst-eeym.onrender.com/market-context) |
 | Live data provenance | Verified adjusted Yahoo Finance data in a local NIFTY backtest, NSE Bhavcopy and cash-market responses, and the Market Context archive. Index and exchange-wide breadth reached December 11. The Yahoo constituent basket reached December 10 and was displayed with its own session date. |
 
 The browser audit exercised representative strategies and NSE tools. Historical membership and data vintages remain limitations, and modeled options use a pricing proxy. Market-data access depends on provider availability and authorization. [Limitations](../README.md#limitations) · [Data hygiene](DATA_HYGIENE.md)

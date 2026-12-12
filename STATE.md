@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Submission attribution update (2026-12-12) — the evidence pack records the project owner's GPT-6.2 Sol Light attribution and uses linked outputs for the eight lifecycle stages. Exact-commit CI and the public Render brief were reverified for `f95cc58`.
+
 - Render Market Context refresh (2026-12-12) — live Render startup and periodic refresh populate the hosted archive directly from Yahoo Finance and NSE, with provider timestamps and replay cutoffs preserved. A fresh local archive using the Render startup path produced 21 real observations. Synthetic deployments skip the refresh.
 
 - Competition submission documents (2026-12-12) — the README and evidence pack link to the [submission guide](docs/SUBMISSION.md), which collects the public walkthrough, source archive, reproduction steps, latest verification and data limitations. Local links, evidence references and the public demo and source URLs were verified.

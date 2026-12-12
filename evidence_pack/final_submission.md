@@ -14,24 +14,26 @@ The [submission guide](../docs/SUBMISSION.md) records the December 12 Windows, L
 
 ## Lifecycle attribution
 
-| Stage | Codex capability used | Model | Reasoning effort | Why this model or effort | Output | What was corrected or rejected |
+The project owner reports using **GPT-6.2 Sol Light**. The table uses that reported model and effort. Each capability and review rationale is reconstructed from the linked outputs and commit history. The artifacts do not contain per-stage runtime telemetry or contemporaneous model-selection notes.
+
+| Stage | Codex capability used | Model | Reasoning effort | Review rationale from the output | Output | What was corrected or rejected |
 |---|---|---|---|---|---|---|
-| Understand | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | [Requirements](../REQUIREMENTS.md) | Scope bounded to supported daily research. |
-| Plan | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | [Roadmap](../ROADMAP.md) | The fixed vertical slice came before broader rules. |
-| Set Up | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `bec1915` | Windows runtime limitations were documented. |
-| Build | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `644efc7`, `955d326` | Restricted compilation and bounded accounting. |
-| Test | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `86f2449`, `cf41095` | The four-bar split expectation was corrected. |
-| Debug | not recorded | not recorded | not recorded | Gap reason: no historical session metadata | `39620cd`, `9b0f342` | Export-path holdout reset and Pages artifact race. |
-| Review | AGENTS.md guidance, sandboxed checks and Git evidence review in the finishing run | not recorded | not recorded | Gap reason: no verifiable runtime metadata | [Lifecycle](../docs/LIFECYCLE.md), [session log](session_log.md) | Generated fallback files distorted the initial lint and metrics. |
-| Ship | Codex implementation and local checks of requested Actions workflows | not recorded | not recorded | Gap reason: no verifiable runtime metadata | [Automation](../docs/AUTOMATION.md) | Scheduled jobs use synthetic inputs and isolate databases. |
+| Understand | Requirements drafting and scope review | GPT-6.2 Sol | Light | Define a testable daily research problem and evidence threshold. | [Requirements](../REQUIREMENTS.md) | Scoped the product to supported daily research. |
+| Plan | Roadmap and architecture drafting | GPT-6.2 Sol | Light | Prove the rule-to-fill path before expanding the rule catalog. | [Roadmap](../ROADMAP.md) · [Architecture](../ARCHITECTURE.md) | Sequenced the fixed vertical slice first. |
+| Set Up | Repository setup and verification configuration | GPT-6.2 Sol | Light | Pin the environment and make checks repeatable across Windows and Linux. | [Bootstrap](https://github.com/rakeshrkgit/quant_analyst/commit/bec1915) · [Project configuration](../pyproject.toml) | Documented Windows runtime constraints. |
+| Build | Source editing across the compiler and backtest engine | GPT-6.2 Sol | Light | Keep executable rules within the supported grammar and preserve causal fills. | [Signal compiler](../codegen/signals.py) · [Equity engine](../backtest/engine.py) · `644efc7`, `955d326` | Restricted compilation and bounded the accounting model. |
+| Test | Regression tests and command-line verification | GPT-6.2 Sol | Light | Use independently checkable splits and holdout invariants. | [Window tests](../tests/test_windows.py) · [Holdout tests](../tests/test_ledger.py) · `86f2449`, `cf41095` | Corrected the four-bar split expectation. |
+| Debug | Failure reproduction and targeted fixes | GPT-6.2 Sol | Light | Verify behavior at persistence, deployment and provider boundaries. | `39620cd`, `9b0f342`, `f95cc58` · [Hosted refresh tests](../tests/test_hosted_context.py) | Fixed holdout resets, a Pages artifact race and Render's empty market archive. |
+| Review | Guidelines review, static checks and live browser testing | GPT-6.2 Sol | Light | Check source quality and distinguish market timestamps from retrieval timestamps. | [Lifecycle](../docs/LIFECYCLE.md) · [Session log](session_log.md) · [UI audit](../docs/SUBMISSION.md#verification-evidence) | Excluded generated files from metrics and surfaced the correct observation dates. |
+| Ship | Workflow configuration, Git publication and deployment verification | GPT-6.2 Sol | Light | Keep the synthetic demo reproducible and verify real-data hosting independently. | [Automation](../docs/AUTOMATION.md) · [Exact-commit CI](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48953451659) · [Live Render monitor](https://quant-analyst-eeym.onrender.com/market-context) | Isolated scheduled synthetic databases and verified that Render populates its own archive. |
 
 ## Model and reasoning effort discipline
 
-The available historical artifacts support a contrast in task risk, from formatting to holdout integrity. They do not support a comparison of actual model or effort settings. The finishing policy assigns low effort to mechanical edits and high effort to validation, holdout, evidence and CI design, with escalation if a change affects an invariant or evidentiary claim. [Contributor guide](../AGENTS.md)
+Light is the project owner's reported setting. Review depth varied with the task. Formatting and link checks used mechanical gates. Holdout, data provenance and deployment changes received targeted regression tests and exact-commit or hosted verification. The contributor guide describes how future work should allocate review effort. [Contributor guide](../AGENTS.md)
 
 ## Human direction
 
-The user set the scope freeze, protected research invariants and required verifiable attribution. Codex was delegated the competition finishing work. Older records document the decision to defer optional LLM parsing, automated variant selection and advanced options. The records establish the decisions. Individual decision authorship is not recorded. [Decision log](../DECISIONS.md)
+The user set the scope freeze, protected research invariants and required verifiable attribution. Codex was delegated the competition finishing work. Older records document the decision to defer optional LLM parsing, automated variant selection and advanced options. The decision log documents the scope and tradeoffs at project level. [Decision log](../DECISIONS.md)
 
 ## Corrections and failures
 
@@ -41,7 +43,11 @@ The first Linux Compose check built the image and failed during startup. The ima
 
 ## Finishing verification
 
-The December 5 baseline passed 213 tests with 20 opt-in skips and 87% coverage. The final gate at `b003a60` exited 0 with `NSE_LIVE_TESTS=1`. It passed all 239 tests and measured 84% branch coverage against the 80% threshold. Ruff, evidence, documentation and secret checks passed. Windows Application Control blocked the local pinned mypy runtime, so the gate verified Linux CI mypy for that exact commit. Linux clean-clone and Compose checks passed. The scheduled Actions artifacts contained the expected Markdown and CSV files. Pages served all six report exports. The existing Render health check returned 404 and remains a human-owned dashboard update. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
+The December 5 baseline passed 213 tests with 20 opt-in skips and 87% coverage. The final gate at `b003a60` exited 0 with `NSE_LIVE_TESTS=1`. It passed all 239 tests and measured 84% branch coverage against the 80% threshold. Ruff, evidence, documentation and secret checks passed. Windows Application Control blocked the local pinned mypy runtime, so the gate verified Linux CI mypy for that exact commit. Linux clean-clone and Compose checks passed. The scheduled Actions artifacts contained the expected Markdown and CSV files. Pages served all six report exports. The historical Render check returned 404 before the later hosted verification. [Competition ledger](../COMPETITION_TASKS.md) · [CI](../.github/workflows/ci.yml)
+
+### December 12 final verification
+
+At `f95cc58`, Windows verification passed 338 tests with 20 opt-in skips and 92% combined coverage. Ruff and strict mypy passed. GitHub Actions passed verification, security scans and the clean-clone Compose smoke test for the same source revision. The deployed Render brief returned 21 real observations. NIFTY 50, exchange breadth and sector rotation showed December 11, 2026. The tracked-stock basket showed December 10, the newest session available for those stocks. [Exact-commit CI](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48953451659) · [Hosted market data and provenance](https://quant-analyst-eeym.onrender.com/api/market-context?include_options=false)
 
 ## Headline run
 
