@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Judging artifacts (2026-12-12) — the submission guide links the two successful scheduled workflows, clean-ZIP grading run and results from the Render computer-use and document review work.
+
 - Automated grading release check (2026-12-12) — the README and submission guide expose a one-command Compose check and Python fallback. The check runs a synthetic research request on an isolated loopback server, downloads all four report formats and returns a JSON result. The Python fallback passed twice from an extracted ZIP in a fresh pinned environment. Linux CI runs the exact Compose command from an extracted source ZIP. The final Windows suite passed with 339 tests, 20 opt-in skips and 91% combined coverage.
 
 - Submission attribution update (2026-12-12) — the evidence pack records the project owner's GPT-6.2 Sol Light attribution and uses linked outputs for the eight lifecycle stages. Exact-commit CI and the public Render brief were reverified for `f95cc58`.

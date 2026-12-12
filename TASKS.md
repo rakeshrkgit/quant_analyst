@@ -79,3 +79,4 @@ title: Research analyst tasks
 - [x] When the live app starts on Render with an empty archive, it shall fetch completed-session prices and exchange breadth in the background and retain the provider observation timestamps. Synthetic deployments shall not call live providers.
 - [x] When judges open the evidence pack, each lifecycle stage shall show the owner-reported model and effort, an artifact-backed description of the work, and links to current verification.
 - [x] When a grader runs the documented command from a clean source archive, the release shall use isolated synthetic inputs, check its HTTP endpoints and report downloads, and exit with a clear result.
+- [x] When judges open the submission guide, it shall link to successful scheduled GitHub Actions runs, the clean-ZIP release gate and artifacts from actual Codex skill use.

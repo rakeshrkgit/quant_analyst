@@ -4,6 +4,20 @@ title: Competition finishing session
 ---
 # Competition Finishing Session
 
+## Judging artifacts
+
+| Artifact | What it demonstrates | Public evidence |
+|---|---|---|
+| Scheduled daily research | The weekday schedule ran the synthetic research desk and uploaded a dated brief and stock diagnostics. | [Successful scheduled run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48929392672) · [Workflow](../.github/workflows/daily-research.yml) |
+| Scheduled weekly audit | The Friday schedule ran the synthetic catalog audit and uploaded its Markdown and CSV results. | [Successful scheduled run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48939106666) · [Workflow](../.github/workflows/weekly-catalog-audit.yml) |
+| GitHub Actions release gate | Linux CI extracted a source ZIP and ran the same one-command Docker check documented for reviewers. | [Successful quality run](https://github.com/rakeshrkgit/quant_analyst/actions/runs/48955514560) · [Grader instructions](../README.md#run-the-release-check) |
+| Codex computer-use skill | Codex used the Render dashboard to deploy the hosted context repair, then verified the public JSON response from the service. | [Deployed fix](https://github.com/rakeshrkgit/quant_analyst/commit/f95cc58) · [Live Market Context](https://quant-analyst-eeym.onrender.com/market-context) |
+| Codex documents skill | Codex inspected an earlier Word capabilities inventory while preparing the submission and used the current source and verification artifacts to write the public Markdown guide. | [Submission guide commit](https://github.com/rakeshrkgit/quant_analyst/commit/601c307) · [Current guide](../docs/SUBMISSION.md) |
+
+The hosted skill interactions are described here as workflow evidence. The public links let reviewers inspect the resulting artifacts and deployed behavior.
+
+## Review applied
+
 The project owner reports **GPT-6.2 Sol Light** for the Codex work. These entries describe the review applied to each task. The linked artifacts establish the work and its outcomes. They do not expose per-task runtime telemetry. [Lifecycle attribution](final_submission.md#lifecycle-attribution)
 
 | Task | Review applied |

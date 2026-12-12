@@ -4,6 +4,8 @@ title: Repository automation
 ---
 # Repository Automation
 
+[Successful scheduled runs and grader CI evidence](../evidence_pack/session_log.md#judging-artifacts)
+
 | Workflow | Trigger | Output | Rerun |
 |---|---|---|---|
 | Quality checks | Push or pull request | Linux Ruff, mypy, pytest, 80% coverage gate and metrics | Rerun in Actions or use the contributor guide commands. |
