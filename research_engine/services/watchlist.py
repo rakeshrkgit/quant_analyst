@@ -1,9 +1,36 @@
 """NSE watchlist entries and cached diagnostics."""
 
 from asyncio import gather
+from collections.abc import Sequence
 
 from research_engine.mcp_client import MCPFailure, NSEClient, Observation
 from research_engine.services.dashboard import Row, Widget
+
+_VOLUME_SPIKE_THRESHOLD_PERCENT = 100
+
+
+def _enriched_row(row: Row, items: Sequence[Observation | BaseException]) -> Row:
+    values = [item.data if isinstance(item, Observation) else None for item in items]
+    range_, sma50, sma200, volume, quote = values
+    cash = quote.get("stock", {}) if quote else {}
+    close = cash.get("lastTradedPrice", row.get("close"))
+    high, low = (
+        (range_.get("52w_high"), range_.get("52w_low")) if range_ else (None, None)
+    )
+    return {
+        **row,
+        "Quote ₹": close,
+        "Quote change %": cash.get("perChange", row.get("pct_change")),
+        "Quote time (IST)": cash.get("latestTimestamp"),
+        "From 52W high %": _distance(close, high),
+        "From 52W low %": _distance(close, low),
+        "52W position %": _range_position(close, high, low),
+        "50 DMA": _above(close, sma50),
+        "200 DMA": _above(close, sma200),
+        "Volume spike": volume["last_vs_avg_pct"] >= _VOLUME_SPIKE_THRESHOLD_PERCENT
+        if volume
+        else None,
+    }
 
 
 async def _enrich(client: NSEClient, row: Row) -> tuple[Row, list[str]]:
@@ -21,28 +48,7 @@ async def _enrich(client: NSEClient, row: Row) -> tuple[Row, list[str]]:
         for item in items
         if isinstance(item, MCPFailure)
     ]
-    values = [item.data if isinstance(item, Observation) else None for item in items]
-    range_, sma50, sma200, volume, quote = values
-    cash = quote.get("stock", {}) if quote else {}
-    close = cash.get("lastTradedPrice", row.get("close"))
-    high, low = (
-        (range_.get("52w_high"), range_.get("52w_low")) if range_ else (None, None)
-    )
-    return (
-        {
-            **row,
-            "Quote ₹": close,
-            "Quote change %": cash.get("perChange", row.get("pct_change")),
-            "Quote time (IST)": cash.get("latestTimestamp"),
-            "From 52W high %": _distance(close, high),
-            "From 52W low %": _distance(close, low),
-            "52W position %": _range_position(close, high, low),
-            "50 DMA": _above(close, sma50),
-            "200 DMA": _above(close, sma200),
-            "Volume spike": volume["last_vs_avg_pct"] >= 100 if volume else None,
-        },
-        errors,
-    )
+    return _enriched_row(row, items), errors
 
 
 def _range_position(

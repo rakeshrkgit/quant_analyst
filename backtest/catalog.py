@@ -7,6 +7,8 @@ from backtest.engine import Trade, _Position, _value
 from backtest.statistics import Metrics, summarize
 from research_engine.indicators import Bar
 
+_RETEST_MAX_SESSIONS = 5
+
 FRICTION = 0.001
 HOLD = {"Close": 10, "Retest": 12, "Higher Timeframe": 30}
 REWARD = {"Close": 1.5, "Retest": 2, "Higher Timeframe": 4}
@@ -22,7 +24,9 @@ def _retest(
     trigger: Sequence[bool],
     side: int,
 ) -> tuple[int | None, int | None]:
-    if pending is not None and (opposite[index] or index - pending > 5):
+    if pending is not None and (
+        opposite[index] or index - pending > _RETEST_MAX_SESSIONS
+    ):
         pending = None
     if pending is None:
         return None, index if trigger[index] else None
@@ -132,19 +136,25 @@ def _trail_catalog_stop(trade: Bracket, bar: Bar, side: int, profile: str) -> No
         trade.stop = trade.position.entry
 
 
+@dataclass(frozen=True)
+class _CatalogExitRules:
+    side: int
+    profile: str
+    opposite: Sequence[bool]
+    weekly: Sequence[float]
+
+
 def _finish_catalog_bar(
     trade: Bracket,
     bar: Bar,
     i: int,
-    side: int,
-    profile: str,
-    opposite: Sequence[bool],
-    weekly: Sequence[float],
+    exits: _CatalogExitRules,
     exit_next: bool,
     terminal: bool,
     trades: list[Trade],
 ) -> tuple[float, Bracket | None, bool]:
     position = trade.position
+    side, profile = exits.side, exits.profile
     fill = bar.open if exit_next else _price(bar, trade, side)
     cash = _value(position, bar.close, FRICTION, side < 0, closing=False)
     if fill is not None or cash == 0 or terminal:
@@ -158,7 +168,9 @@ def _finish_catalog_bar(
         trades.append(Trade(position.bar, i, cash / position.starting_equity - 1))
         return cash, None, False
     else:
-        exit_next = _close_signal(trade, bar, i, side, profile, opposite[i], weekly[i])
+        exit_next = _close_signal(
+            trade, bar, i, side, profile, exits.opposite[i], exits.weekly[i]
+        )
         _trail_catalog_stop(trade, bar, side, profile)
     return cash, trade, exit_next
 
@@ -177,6 +189,7 @@ def run(
     trades: list[Trade] = []
     equity = [1.0]
     exit_next = False
+    exits = _CatalogExitRules(side, profile, opposite, weekly)
     for i in range(1, len(bars)):
         bar, cash = bars[i], equity[-1]
         origin = entries[i - 1]
@@ -184,16 +197,7 @@ def run(
             trade = _open(bars, i, origin, cash, side, profile, atr[i - 1])
         if trade is not None:
             cash, trade, exit_next = _finish_catalog_bar(
-                trade,
-                bar,
-                i,
-                side,
-                profile,
-                opposite,
-                weekly,
-                exit_next,
-                i == len(bars) - 1,
-                trades,
+                trade, bar, i, exits, exit_next, i == len(bars) - 1, trades
             )
         equity.append(cash)
     return summarize(equity, [trade.net_return for trade in trades])

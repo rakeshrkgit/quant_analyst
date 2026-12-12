@@ -1,6 +1,7 @@
 """Describe the indicators available to daily strategies and the builder."""
 
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
@@ -12,6 +13,8 @@ from dsl.indicator_spec import Category as Category
 from dsl.indicator_spec import Indicator as Indicator
 from dsl.indicator_spec import Period as Period
 from research_engine.indicators import legacy_values
+
+MAX_TRANSFORM_PERIOD = 250
 
 _LEGACY = (
     Indicator(
@@ -100,7 +103,19 @@ _LEGACY = (
 )
 
 
-def _legacy(item: Indicator) -> Indicator:
+_LEGACY_WARMUP = {
+    "ema": "N bars; N + 1 for slope",
+    "sma": "N bars; N + 1 for slope",
+    "rsi": "N + 1 bars",
+    "atr": "N bars",
+    "rolling": "N + 1 bars",
+    "donchian": "N + 1 bars",
+}
+
+
+def _legacy_calculation(
+    item: Indicator,
+) -> Callable[[dict[str, Any], int], dict[str, Any]]:
     def calculate(context: dict[str, Any], n: int) -> dict[str, Any]:
         return {
             line: legacy_values(
@@ -112,9 +127,13 @@ def _legacy(item: Indicator) -> Indicator:
             for line, token in item.lines.items()
         }
 
+    return calculate
+
+
+def _legacy(item: Indicator) -> Indicator:
     return item.model_copy(
         update={
-            "compute": calculate,
+            "compute": _legacy_calculation(item),
             "legacy": True,
             "aliases": (item.id, "overbought", "oversold", "wilder momentum")
             if item.id == "rsi"
@@ -125,14 +144,7 @@ def _legacy(item: Indicator) -> Indicator:
             if item.id == "volume"
             else "price-scale",
             "bounds": (0, 100) if item.id == "rsi" else None,
-            "warmup": {
-                "ema": "N bars; N + 1 for slope",
-                "sma": "N bars; N + 1 for slope",
-                "rsi": "N + 1 bars",
-                "atr": "N bars",
-                "rolling": "N + 1 bars",
-                "donchian": "N + 1 bars",
-            }.get(item.id, "One bar"),
+            "warmup": _LEGACY_WARMUP.get(item.id, "One bar"),
             "output_kinds": {"daily change": "oscillator around zero"}
             if item.id in {"ema", "sma"}
             else {},
@@ -170,7 +182,11 @@ def operand_parts(text: str) -> tuple[str, str | None, int | None]:
         return text, None, None
     base, _, tail = text.partition("__")
     name, _, window = tail.partition("_")
-    if name not in TRANSFORMS or not window.isdecimal() or not 1 <= int(window) <= 250:
+    if (
+        name not in TRANSFORMS
+        or not window.isdecimal()
+        or not 1 <= int(window) <= MAX_TRANSFORM_PERIOD
+    ):
         raise ValueError(
             "Use a known indicator transform with a period from 1 to 250 bars"
         )

@@ -14,7 +14,7 @@ from backtest.catalog import HOLD, confirmations, run
 from backtest.engine import execute_reversals
 from backtest.statistics import Metrics
 from backtest.store import connect
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.catalog_rules import ENTRY, Daily, Unsupported
 from research_engine.market_data import (
     SYNTHETIC_BANNER,
@@ -26,6 +26,9 @@ from research_engine.service import DEFAULT_OUTPUT, ROOT, research_storage
 from scripts.universe_study import UNIVERSE, _common
 from validation.ledger import init_ledger
 from validation.windows import split_index
+
+_MIN_MEDIAN_TRADE_COUNT = 30
+_EXPECTED_CATALOG_COUNT = 1000
 
 CATALOG = ROOT / "outputs/strategy-catalog/trading_strategies.csv"
 
@@ -98,28 +101,31 @@ def _evaluate(rows: Sequence[dict[str, str]], daily: Daily, end: int) -> list[Ou
     return outcomes
 
 
+_CATALOG_COLUMNS = (
+    "strategy_id",
+    "strategy_name",
+    "strategy_family",
+    "market_bias",
+    "timeframe",
+)
+
+
+_RESULT_COLUMNS = (
+    *_CATALOG_COLUMNS,
+    "asset",
+    "status",
+    "reason",
+    "cagr",
+    "sharpe",
+    "max_drawdown",
+    "trades",
+)
+
+
 def _write_csv(output: Path, outcomes: Sequence[Outcome]) -> None:
     with (output / "results.csv").open("w", encoding="utf-8", newline="") as handle:
         csv = writer(handle)
-        columns = (
-            "strategy_id",
-            "strategy_name",
-            "strategy_family",
-            "market_bias",
-            "timeframe",
-        )
-        csv.writerow(
-            (
-                *columns,
-                "asset",
-                "status",
-                "reason",
-                "cagr",
-                "sharpe",
-                "max_drawdown",
-                "trades",
-            )
-        )
+        csv.writerow(_RESULT_COLUMNS)
         for item in outcomes:
             m = item.metrics
             values = (
@@ -127,7 +133,7 @@ def _write_csv(output: Path, outcomes: Sequence[Outcome]) -> None:
             )
             csv.writerow(
                 (
-                    *[item.rule[column] for column in columns],
+                    *[item.rule[column] for column in _CATALOG_COLUMNS],
                     item.asset,
                     item.status,
                     item.reason,
@@ -140,7 +146,10 @@ def _rank_row(
     identifier: str, group: list[Outcome]
 ) -> tuple[float, str, str, float, float, int] | None:
     metrics = [item.metrics for item in group if item.metrics is not None]
-    if len(metrics) != len(UNIVERSE) or median(m.trade_count for m in metrics) < 30:
+    if (
+        len(metrics) != len(UNIVERSE)
+        or median(m.trade_count for m in metrics) < _MIN_MEDIAN_TRADE_COUNT
+    ):
         return None
     return (
         median(m.sharpe for m in metrics),
@@ -185,39 +194,17 @@ _EXECUTION_NOTES = (
 )
 
 
-def _report(
-    output: Path,
-    outcomes: Sequence[Outcome],
-    market: MarketData,
-    end: int,
-    benchmark: float,
-) -> Path:
-    dates = market.dates
-    counts = Counter(item.status for item in outcomes)
-    reasons = Counter(item.reason for item in outcomes if item.reason)
-    ranked = _rank(outcomes)
+_DISPLAYED_RANKS = 10
+
+
+def _coverage_ranking(
+    ranked: list[tuple[float, str, str, float, float, int]], reasons: Counter[str]
+) -> list[str]:
     table = [
         f"| {identifier} | {name.replace('|', '/')} | {sharpe:.3f} | {cagr:.2%} | {dd:.2%} | {positive} |"
-        for sharpe, identifier, name, cagr, dd, positive in ranked[:10]
+        for sharpe, identifier, name, cagr, dd, positive in ranked[:_DISPLAYED_RANKS]
     ]
-    lines = [
-        "---",
-        "type: Research Report",
-        "title: Strategy catalog coverage and development screen",
-        "---",
-        "# Strategy Catalog Coverage and Development Screen",
-        "",
-        NOTICE,
-        "",
-        *([f"**{SYNTHETIC_BANNER}**", ""] if market.synthetic else []),
-        "Universe: " + ", ".join(UNIVERSE) + ".",
-        f"{market.provider}, {dates[0]} to {dates[-1]}. Development ends {dates[end - 1]}.",
-        "Later sessions were excluded from ranking and no holdout was evaluated in this screen.",
-        f"Audit: {len(outcomes):,} pairs. "
-        + "; ".join(f"{key}: {value:,}" for key, value in sorted(counts.items())),
-        f"Completed strategies: {len({x.rule['strategy_id'] for x in outcomes if x.metrics is not None}):,}.",
-        f"Candidates meeting the median 30-trade screen: {len(ranked):,}. "
-        f"Median buy-and-hold CAGR on the same development dates: {benchmark:.2%}.",
+    return [
         "",
         "## Development Ranking",
         "",
@@ -230,6 +217,38 @@ def _report(
         *(f"- {reason}: {count:,} pairs" for reason, count in reasons.most_common()),
         "",
         *_EXECUTION_NOTES,
+    ]
+
+
+_COVERAGE_HEADING = markdown_heading(
+    "Strategy catalog coverage and development screen",
+    "Strategy Catalog Coverage and Development Screen",
+)
+
+
+def _report(
+    output: Path,
+    outcomes: Sequence[Outcome],
+    market: MarketData,
+    end: int,
+    benchmark: float,
+) -> Path:
+    dates = market.dates
+    counts = Counter(item.status for item in outcomes)
+    reasons = Counter(item.reason for item in outcomes if item.reason)
+    ranked = _rank(outcomes)
+    lines = [
+        *_COVERAGE_HEADING,
+        *([f"**{SYNTHETIC_BANNER}**", ""] if market.synthetic else []),
+        "Universe: " + ", ".join(UNIVERSE) + ".",
+        f"{market.provider}, {dates[0]} to {dates[-1]}. Development ends {dates[end - 1]}.",
+        "Later sessions were excluded from ranking and no holdout was evaluated in this screen.",
+        f"Audit: {len(outcomes):,} pairs. "
+        + "; ".join(f"{key}: {value:,}" for key, value in sorted(counts.items())),
+        f"Completed strategies: {len({x.rule['strategy_id'] for x in outcomes if x.metrics is not None}):,}.",
+        f"Candidates meeting the median {_MIN_MEDIAN_TRADE_COUNT}-trade screen: {len(ranked):,}. "
+        f"Median buy-and-hold CAGR on the same development dates: {benchmark:.2%}.",
+        *_coverage_ranking(ranked, reasons),
     ]
     path = output / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -266,25 +285,9 @@ def _parser() -> ArgumentParser:
     return parser
 
 
-def main() -> None:
-    """Load a common daily panel and account for every catalog pair."""
-    parser = _parser()
-    args = parser.parse_args()
-    with args.catalog.open(encoding="utf-8", newline="") as handle:
-        rows = list(DictReader(handle))
-    if len(rows) != 1000 or len({row["strategy_id"] for row in rows}) != 1000:
-        parser.error("Expected the catalog of 1,000 unique strategies")
-    panel = _panel(args.end_date, args.offline)
-    dates = panel[0].dates
-    end = split_index(len(dates))
-    outcomes, benchmarks = [], []
-    for market in panel:
-        outcomes.extend(_evaluate(rows, Daily(market), end))
-        benchmarks.append(
-            execute_reversals(market.bars[:end], [1] + [0] * (end - 1)).metrics.cagr
-        )
-        print(f"{market.asset}: assessed {len(rows)} catalog rows", flush=True)
-    args.output.mkdir(parents=True, exist_ok=True)
+def _record_screen(
+    panel: Sequence[MarketData], end: int, outcomes: Sequence[Outcome], offline: bool
+) -> None:
     snapshot = sha256(
         repr(
             [(market.asset, market.dates[:end], market.bars[:end]) for market in panel]
@@ -298,13 +301,40 @@ def main() -> None:
                 [
                     (
                         f"catalog-screen-v1:{item.asset}"
-                        + (":synthetic" if args.offline else ""),
+                        + (":synthetic" if offline else ""),
                         f"{snapshot}:{item.rule['strategy_id']}",
                     )
                     for item in outcomes
                     if item.metrics is not None
                 ],
             )
+
+
+def main() -> None:
+    """Load a common daily panel and account for every catalog pair."""
+    parser = _parser()
+    args = parser.parse_args()
+    with args.catalog.open(encoding="utf-8", newline="") as handle:
+        rows = list(DictReader(handle))
+    if (
+        len(rows) != _EXPECTED_CATALOG_COUNT
+        or len({row["strategy_id"] for row in rows}) != _EXPECTED_CATALOG_COUNT
+    ):
+        parser.error(
+            f"Expected the catalog of {_EXPECTED_CATALOG_COUNT:,} unique strategies"
+        )
+    panel = _panel(args.end_date, args.offline)
+    dates = panel[0].dates
+    end = split_index(len(dates))
+    outcomes, benchmarks = [], []
+    for market in panel:
+        outcomes.extend(_evaluate(rows, Daily(market), end))
+        benchmarks.append(
+            execute_reversals(market.bars[:end], [1] + [0] * (end - 1)).metrics.cagr
+        )
+        print(f"{market.asset}: assessed {len(rows)} catalog rows", flush=True)
+    args.output.mkdir(parents=True, exist_ok=True)
+    _record_screen(panel, end, outcomes, args.offline)
     _write_csv(args.output, outcomes)
     print(_report(args.output, outcomes, panel[0], end, median(benchmarks)).resolve())
 

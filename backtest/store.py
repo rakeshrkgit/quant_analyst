@@ -92,6 +92,48 @@ def _save_managed(db: Connection, run_id: int, result: Result) -> None:
     )
 
 
+def _insert_run(
+    db: Connection, strategy: Strategy, market: MarketData, result: Result
+) -> int:
+    cursor = db.execute(
+        "INSERT INTO runs (strategy, seed, provider, adjustment, synthetic, "
+        "current_constituents, metrics) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            strategy.model_dump_json(),
+            result.seed,
+            market.provider,
+            market.adjustment,
+            market.synthetic,
+            market.current_constituents,
+            dumps(asdict(result.metrics), allow_nan=False),
+        ),
+    )
+    run_id = cursor.lastrowid
+    assert run_id is not None
+    return run_id
+
+
+def _insert_run_rows(
+    db: Connection, run_id: int, market: MarketData, result: Result
+) -> None:
+    db.executemany(
+        "INSERT INTO equity VALUES (?, ?, ?, ?)",
+        (
+            (run_id, index, day.isoformat(), value)
+            for index, (day, value) in enumerate(
+                zip(market.dates, result.equity, strict=True)
+            )
+        ),
+    )
+    db.executemany(
+        "INSERT INTO trades VALUES (?, ?, ?, ?, ?)",
+        (
+            (run_id, index, trade.entry_bar, trade.exit_bar, trade.net_return)
+            for index, trade in enumerate(result.trades)
+        ),
+    )
+
+
 def save_result(
     db: Connection, strategy: Strategy, market: MarketData, result: Result
 ) -> int:
@@ -99,37 +141,8 @@ def save_result(
     if strategy.asset != market.asset or len(market.dates) != len(result.equity):
         raise ValueError("Strategy, market and run equity must align")
     with db:
-        cursor = db.execute(
-            "INSERT INTO runs (strategy, seed, provider, adjustment, synthetic, "
-            "current_constituents, metrics) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                strategy.model_dump_json(),
-                result.seed,
-                market.provider,
-                market.adjustment,
-                market.synthetic,
-                market.current_constituents,
-                dumps(asdict(result.metrics), allow_nan=False),
-            ),
-        )
-        run_id = cursor.lastrowid
-        assert run_id is not None
-        db.executemany(
-            "INSERT INTO equity VALUES (?, ?, ?, ?)",
-            (
-                (run_id, index, day.isoformat(), value)
-                for index, (day, value) in enumerate(
-                    zip(market.dates, result.equity, strict=True)
-                )
-            ),
-        )
-        db.executemany(
-            "INSERT INTO trades VALUES (?, ?, ?, ?, ?)",
-            (
-                (run_id, index, trade.entry_bar, trade.exit_bar, trade.net_return)
-                for index, trade in enumerate(result.trades)
-            ),
-        )
+        run_id = _insert_run(db, strategy, market, result)
+        _insert_run_rows(db, run_id, market, result)
         if strategy.risk is not None:
             _save_managed(db, run_id, result)
     return run_id
@@ -143,6 +156,33 @@ def is_synthetic_run(db: Connection, run_id: int) -> bool:
         ).fetchone()
         is not None
     )
+
+
+def _load_trades(db: Connection, run_id: int) -> tuple[Trade, ...]:
+    trades = tuple(
+        _TRADE_ADAPTER.validate_json(detail)
+        if detail is not None
+        else Trade(entry, exit_, net)
+        for entry, exit_, net, detail in db.execute(
+            "SELECT entry_bar, exit_bar, net_return, detail FROM trades LEFT JOIN managed_trade USING (run_id, trade) "
+            "WHERE run_id = ? ORDER BY trade",
+            (run_id,),
+        )
+    )
+    return trades
+
+
+def _load_managed_notes(db: Connection, run_id: int) -> tuple[int, tuple[str, ...]]:
+    managed = db.execute(
+        "SELECT ambiguous_bars FROM managed_run WHERE run_id = ?", (run_id,)
+    ).fetchone()
+    notes = tuple(
+        note
+        for (note,) in db.execute(
+            "SELECT note FROM managed_note WHERE run_id = ? ORDER BY rowid", (run_id,)
+        )
+    )
+    return (managed[0] if managed else 0), notes
 
 
 def load_result(db: Connection, run_id: int) -> Result | None:
@@ -159,30 +199,13 @@ def load_result(db: Connection, run_id: int) -> Result | None:
             (run_id,),
         )
     )
-    trades = tuple(
-        _TRADE_ADAPTER.validate_json(detail)
-        if detail is not None
-        else Trade(entry, exit_, net)
-        for entry, exit_, net, detail in db.execute(
-            "SELECT entry_bar, exit_bar, net_return, detail FROM trades LEFT JOIN managed_trade USING (run_id, trade) "
-            "WHERE run_id = ? ORDER BY trade",
-            (run_id,),
-        )
-    )
-    managed = db.execute(
-        "SELECT ambiguous_bars FROM managed_run WHERE run_id = ?", (run_id,)
-    ).fetchone()
-    notes = tuple(
-        note
-        for (note,) in db.execute(
-            "SELECT note FROM managed_note WHERE run_id = ? ORDER BY rowid", (run_id,)
-        )
-    )
+    trades = _load_trades(db, run_id)
+    ambiguous_bars, notes = _load_managed_notes(db, run_id)
     return Result(
         equity,
         trades,
         _METRICS_ADAPTER.validate_json(row[1]),
         row[0],
-        managed[0] if managed else 0,
+        ambiguous_bars,
         notes,
     )

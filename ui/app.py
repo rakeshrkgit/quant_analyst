@@ -30,7 +30,7 @@ from dsl.builder import (
     schema,
 )
 from dsl.risk import Risk as RiskSettings
-from dsl.rules import parse_idea, validate
+from dsl.rules import MAX_STRATEGY_TEXT, parse_idea, validate
 from reports.export import SYNTHETIC_REPORT_MARKER
 from research_engine.context_data import IST
 from research_engine.indicators import indicator_values
@@ -51,6 +51,9 @@ from validation.windows import split_index
 
 ReportFormat = Literal["md", "html", "pdf", "csv"]
 _LOG = getLogger(__name__)
+_RESEARCH_SLOTS = 2
+_RESEARCH_RETRY_SECONDS = 5
+_RESEARCH_RETRY_HEADER = {"Retry-After": str(_RESEARCH_RETRY_SECONDS)}
 _MEDIA: dict[ReportFormat, str] = {
     "md": "text/markdown",
     "html": "text/html",
@@ -62,7 +65,7 @@ _MEDIA: dict[ReportFormat, str] = {
 class IdeaRequest(BaseModel):
     """A supported research idea and reproducible evaluation seed."""
 
-    idea: str = Field(min_length=1, max_length=2000)
+    idea: str = Field(min_length=1, max_length=MAX_STRATEGY_TEXT)
     asset: str | None = Field(default=None, min_length=1, max_length=32)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
     avoid_adverse_regime: bool = False
@@ -167,15 +170,7 @@ def _mount_pages(app: FastAPI, offline: bool) -> None:
         )
 
 
-def _mount_builder(app: FastAPI, disable_providers: bool) -> None:
-    @app.get("/api/strategy-builder/schema")
-    def builder_schema() -> dict[str, Any]:
-        return schema()
-
-    @app.post("/api/strategy-builder/compile")
-    def builder_compile(draft: Draft) -> dict[str, Any]:
-        return compile_draft(draft)
-
+def _mount_preview(app: FastAPI, disable_providers: bool) -> None:
     @app.post("/api/strategy-builder/preview")
     def builder_preview(request: IndicatorPreview) -> dict[str, Any]:
         try:
@@ -192,6 +187,18 @@ def _mount_builder(app: FastAPI, disable_providers: bool) -> None:
             }
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+def _mount_builder(app: FastAPI, disable_providers: bool) -> None:
+    @app.get("/api/strategy-builder/schema")
+    def builder_schema() -> dict[str, Any]:
+        return schema()
+
+    @app.post("/api/strategy-builder/compile")
+    def builder_compile(draft: Draft) -> dict[str, Any]:
+        return compile_draft(draft)
+
+    _mount_preview(app, disable_providers)
 
     @app.post("/api/strategy-builder/import")
     def builder_import(request: IdeaRequest) -> Draft:
@@ -254,6 +261,30 @@ def _run_summary(research: Research) -> RunSummary:
     )
 
 
+def _submit_research(
+    request: IdeaRequest,
+    output: Path,
+    cache: Path,
+    offline: bool,
+    database: Path,
+    disable_providers: bool,
+) -> RunSummary:
+    selected, market = _request_market(request, offline, disable_providers)
+    research, _ = research_and_export(
+        request.idea,
+        output,
+        cache=cache,
+        offline=offline,
+        seed=request.seed,
+        storage=database,
+        market=market,
+        asset_override=selected,
+        avoid_adverse_regime=request.avoid_adverse_regime,
+        risk=request.risk,
+    )
+    return _run_summary(research)
+
+
 def _mount_research(
     app: FastAPI,
     output: Path,
@@ -262,31 +293,17 @@ def _mount_research(
     database: Path,
     disable_providers: bool,
 ) -> None:
-    slots = BoundedSemaphore(2)
+    slots = BoundedSemaphore(_RESEARCH_SLOTS)
 
     @app.post("/api/research")
     def submit(request: IdeaRequest) -> RunSummary:
         if not slots.acquire(blocking=False):
-            raise HTTPException(
-                503,
-                "Research is busy. Try again shortly.",
-                headers={"Retry-After": "5"},
-            )
+            message = "Research is busy. Try again shortly."
+            raise HTTPException(503, message, headers=_RESEARCH_RETRY_HEADER)
         try:
-            selected, market = _request_market(request, offline, disable_providers)
-            research, _ = research_and_export(
-                request.idea,
-                output,
-                cache=cache,
-                offline=offline,
-                seed=request.seed,
-                storage=database,
-                market=market,
-                asset_override=selected,
-                avoid_adverse_regime=request.avoid_adverse_regime,
-                risk=request.risk,
+            return _submit_research(
+                request, output, cache, offline, database, disable_providers
             )
-            return _run_summary(research)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
         except (OSError, OperationalError) as error:
@@ -324,29 +341,9 @@ def _mount_reports(
         return False
 
 
-def create_app(
-    output: Path = DEFAULT_OUTPUT,
-    cache: Path = DEFAULT_CACHE,
-    *,
-    offline: bool = False,
-    storage: Path | None = None,
-    disable_providers: bool = False,
-    access_password: str | None = None,
-) -> FastAPI:
-    """Build an app with an isolated output location when used in tests."""
-    dependencies = (
-        [Depends(require_password(access_password))]
-        if access_password is not None
-        else None
-    )
-    app = FastAPI(
-        title="AI Quant Research Analyst", version="0.1.0", dependencies=dependencies
-    )
-    app.exception_handler(RequestValidationError)(_invalid_request)
-    database = (storage or research_storage()).resolve()
-    if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
-        output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
-
+def _mount_market_features(
+    app: FastAPI, database: Path, disable_providers: bool
+) -> None:
     def require_providers() -> None:
         if disable_providers:
             raise HTTPException(
@@ -365,6 +362,36 @@ def create_app(
         name="ui-assets",
     )
 
+
+def _configured_app(access_password: str | None) -> FastAPI:
+    dependencies = (
+        [Depends(require_password(access_password))]
+        if access_password is not None
+        else None
+    )
+    app = FastAPI(
+        title="AI Quant Research Analyst", version="0.1.0", dependencies=dependencies
+    )
+    app.exception_handler(RequestValidationError)(_invalid_request)
+    return app
+
+
+def create_app(
+    output: Path = DEFAULT_OUTPUT,
+    cache: Path = DEFAULT_CACHE,
+    *,
+    offline: bool = False,
+    storage: Path | None = None,
+    disable_providers: bool = False,
+    access_password: str | None = None,
+) -> FastAPI:
+    """Build an app with an isolated output location when used in tests."""
+    app = _configured_app(access_password)
+    database = (storage or research_storage()).resolve()
+    if output == DEFAULT_OUTPUT and database != DEFAULT_STORAGE.resolve():
+        output = output / "web-runs" / sha256(str(database).encode()).hexdigest()
+
+    _mount_market_features(app, database, disable_providers)
     _mount_pages(app, offline or disable_providers)
     _mount_builder(app, disable_providers)
     _mount_research(app, output, cache, offline, database, disable_providers)

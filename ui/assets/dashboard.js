@@ -80,9 +80,7 @@
       return '"'+safe.replaceAll('"','""')+'"';
     };
     const csv=[keys.map(quote).join(","),...rows.map(row=>keys.map(key=>quote(row[key])).join(","))].join("\r\n");
-    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-    const link=document.createElement("a");link.href=url;link.download=name+".csv";link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    window.downloadArtifact(csv,"text/csv;charset=utf-8",name+".csv");
   }
   function cellText(item, key) {
     const value=item[key];
@@ -104,6 +102,24 @@
     if (/DMA$/.test(key) && (value==="Above" || value==="Below")) cell.className=value==="Above"?"gain":"loss";
   }
 
+  function drawRows(body, visible, keys) {
+    for(const item of visible) {
+      const tr=body.insertRow();
+      for(const key of keys) {
+        const cell=tr.insertCell();
+        cell.textContent=cellText(item,key);
+        styleCell(cell,key,item[key]);
+      }
+    }
+  }
+  function drawHeaders(head, keys, sortable, sortBy) {
+    for(const key of keys) {
+      const th=add(head,"th");th.scope="col";
+      const label=key.replaceAll("_"," ").replace(/^./, letter=>letter.toUpperCase());
+      if(sortable) action(th,label,()=>sortBy(key,th));
+      else th.textContent=label;
+    }
+  }
   function drawTable(parent, rows, sortable) {
     const keys=[...new Set(rows.flatMap(Object.keys))];
     let sort="", direction=1, sortedHeader;
@@ -118,28 +134,17 @@
       const visible=rows.filter(row=>Object.values(row).some(value=>String(value??"").toLowerCase().includes(pattern)));
       if(sort) visible.sort((a,b)=>direction*(typeof a[sort]==="number"&&typeof b[sort]==="number"?
         a[sort]-b[sort]:String(a[sort]??"").localeCompare(String(b[sort]??""))));
-      for(const item of visible) {
-        const tr=body.insertRow();
-        for(const key of keys) {
-          const cell=tr.insertCell();
-          cell.textContent=cellText(item,key);
-          styleCell(cell,key,item[key]);
-        }
-      }
+      drawRows(body, visible, keys);
     }
-    for(const key of keys) {
-      const th=add(head,"th");th.scope="col";
-      const label=key.replaceAll("_"," ").replace(/^./, letter=>letter.toUpperCase());
-      if(sortable) action(th,label,()=>{
-        direction=sort===key?-direction:1;
-        sort=key;
-        sortedHeader?.removeAttribute("aria-sort");
-        th.setAttribute("aria-sort",direction===1?"ascending":"descending");
-        sortedHeader=th;
-        redraw();
-      });
-      else th.textContent=label;
+    function sortBy(key, header) {
+      direction=sort===key?-direction:1;
+      sort=key;
+      sortedHeader?.removeAttribute("aria-sort");
+      header.setAttribute("aria-sort",direction===1?"ascending":"descending");
+      sortedHeader=header;
+      redraw();
     }
+    drawHeaders(head, keys, sortable, sortBy);
     if(filter)filter.oninput=redraw;
     redraw();
   }

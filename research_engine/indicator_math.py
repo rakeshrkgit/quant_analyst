@@ -6,6 +6,9 @@ from typing import Any
 
 from research_engine.catalog_patterns import supertrend as trail_supertrend
 
+_MINIMUM_PAIRED_BARS = 2
+_DOJI_BODY_PERCENT = 10
+
 np = import_module("numpy")
 pd = import_module("pandas")
 
@@ -52,40 +55,59 @@ def true_range(frame: Any) -> Any:
     ).max(axis=1)
 
 
+def _central_pivot_range(high: Any, low: Any, pivot: Any) -> dict[str, Any]:
+    bc = (high + low) / 2
+    tc = 2 * pivot - bc
+    return {
+        "pivot": pivot,
+        "bc": bc,
+        "tc": tc,
+        "lower": np.minimum(bc, tc),
+        "upper": np.maximum(bc, tc),
+        "width_pct": 100 * divide((tc - bc).abs(), pivot),
+    }
+
+
+_CAMARILLA_DIVISORS = (12, 6, 4, 2)
+_CAMARILLA_RANGE_FACTOR = 1.1
+_FIBONACCI_FACTORS = (0.382, 0.618, 1.0)
+
+
+def _camarilla_levels(pivot: Any, close: Any, width: Any) -> dict[str, Any]:
+    return {
+        "pivot": pivot,
+        **{
+            f"{side}{i}": close + sign * width * _CAMARILLA_RANGE_FACTOR / divisor
+            for side, sign in (("r", 1), ("s", -1))
+            for i, divisor in enumerate(_CAMARILLA_DIVISORS, 1)
+        },
+    }
+
+
+def _pivot_levels(
+    pivot: Any, center: Any, width: Any, factors: tuple[float, ...]
+) -> dict[str, Any]:
+    return {
+        "pivot": pivot,
+        **{
+            f"{side}{i}": center + sign * width * factor
+            for side, sign in (("r", 1), ("s", -1))
+            for i, factor in enumerate(factors, 1)
+        },
+    }
+
+
 def pivots(frame: Any, n: int, kind: str) -> dict[str, Any]:
     """Use only the previous session to compute daily levels."""
     high, low, close = frame.high.shift(), frame.low.shift(), frame.close.shift()
     pivot = (high + low + close) / 3
     width = high - low
     if kind == "cpr":
-        bc = (high + low) / 2
-        tc = 2 * pivot - bc
-        return {
-            "pivot": pivot,
-            "bc": bc,
-            "tc": tc,
-            "lower": np.minimum(bc, tc),
-            "upper": np.maximum(bc, tc),
-            "width_pct": 100 * divide((tc - bc).abs(), pivot),
-        }
+        return _central_pivot_range(high, low, pivot)
     if kind == "camarilla":
-        return {
-            "pivot": pivot,
-            **{
-                f"{side}{i}": close + sign * width * 1.1 / divisor
-                for side, sign in (("r", 1), ("s", -1))
-                for i, divisor in enumerate((12, 6, 4, 2), 1)
-            },
-        }
+        return _camarilla_levels(pivot, close, width)
     if kind == "fibonacci":
-        return {
-            "pivot": pivot,
-            **{
-                f"{side}{i}": pivot + sign * width * factor
-                for side, sign in (("r", 1), ("s", -1))
-                for i, factor in enumerate((0.382, 0.618, 1), 1)
-            },
-        }
+        return _pivot_levels(pivot, pivot, width, _FIBONACCI_FACTORS)
     return {
         "pivot": pivot,
         "r1": 2 * pivot - low,
@@ -238,7 +260,7 @@ def sar(frame: Any, n: int) -> Any:
     """Use a 0.02 acceleration step capped at 0.20 and two-bar clamps."""
     highs, lows = frame.high.to_numpy(), frame.low.to_numpy()
     result = np.full(len(frame), np.nan)
-    if len(frame) < 2:
+    if len(frame) < _MINIMUM_PAIRED_BARS:
         return pd.Series(result)
     rising = frame.close.iloc[1] >= frame.close.iloc[0]
     level = min(lows[:2]) if rising else max(highs[:2])
@@ -378,7 +400,7 @@ def candle(frame: Any, n: int) -> dict[str, Any]:
         "outside": ((high > high.shift()) & (low < low.shift())).where(known),
         "bullish_engulfing": bull.where(known),
         "bearish_engulfing": bear.where(known),
-        "doji": (body <= 10).where(body.notna()),
+        "doji": (body <= _DOJI_BODY_PERCENT).where(body.notna()),
     }
 
 

@@ -147,25 +147,10 @@ def _excursion(lot: Lot, price: float, side: int) -> None:
     lot.mfe = max(lot.mfe, change)
 
 
-def _exit(
-    market: Market,
-    account: Account,
-    lot: Lot,
-    index: int,
-    price: float,
-    reason: str,
-    qty: float | None = None,
+def _complete_lot(
+    market: Market, account: Account, lot: Lot, exit_fill: ExitFill
 ) -> None:
-    qty = lot.remaining if qty is None else qty
-    fill = market.fill(price, -market.side)
-    pnl = (fill - lot.entry) * market.side * qty - market.fee(fill, qty)
-    account.cash += pnl
-    lot.pnl += pnl
-    lot.remaining -= qty
-    _excursion(lot, price, market.side)
-    lot.fills.append(ExitFill(index, fill, qty, reason, pnl))
-    if lot.remaining > 0:
-        return
+    index, fill, reason = exit_fill.bar, exit_fill.price, exit_fill.reason
     multiple = lot.pnl / (lot.initial_risk * lot.qty) if lot.initial_risk else None
     account.trades.append(
         Trade(
@@ -189,6 +174,28 @@ def _exit(
     if market.risk.loss_streak and account.streak >= market.risk.loss_streak:
         account.pause_until = index + market.risk.pause_sessions
         account.streak = 0
+
+
+def _exit(
+    market: Market,
+    account: Account,
+    lot: Lot,
+    index: int,
+    price: float,
+    reason: str,
+    qty: float | None = None,
+) -> None:
+    qty = lot.remaining if qty is None else qty
+    fill = market.fill(price, -market.side)
+    pnl = (fill - lot.entry) * market.side * qty - market.fee(fill, qty)
+    account.cash += pnl
+    lot.pnl += pnl
+    lot.remaining -= qty
+    _excursion(lot, price, market.side)
+    lot.fills.append(ExitFill(index, fill, qty, reason, pnl))
+    if lot.remaining > 0:
+        return
+    _complete_lot(market, account, lot, lot.fills[-1])
 
 
 def _target(
@@ -393,18 +400,12 @@ def _finish_session(
     index: int,
     terminal: bool,
     close_entry: bool,
-    flags: Sequence[Signal],
     fresh: bool,
 ) -> None:
     if terminal:
         for lot in state.lots[:]:
             _exit(market, state, lot, index, bar.close, "end of data")
-    if (
-        close_entry
-        and not terminal
-        and not flags[index][1]
-        and _allowed(market, state, index, fresh)
-    ):
+    if close_entry and not terminal and _allowed(market, state, index, fresh):
         _enter(market, state, index, index, bar.close)
 
 
@@ -412,6 +413,32 @@ def _entry_edge(state: Account, enter: bool, prior: bool) -> bool:
     if not enter:
         state.fresh_required = False
     return enter and not prior
+
+
+def _managed_session(
+    market: Market,
+    state: Account,
+    flags: Sequence[Signal],
+    values: list[float],
+    index: int,
+    prior: bool,
+    terminal: bool,
+) -> bool:
+    bar = market.bars[market.offset + index]
+    capital = market.risk.starting_capital
+    same_close = market.risk.execution.entry_fill == "same_bar_close"
+    next_enter, leave = flags[index - 1] if index else (False, False)
+    enter = flags[index][0] if same_close else next_enter
+    fresh = _entry_edge(state, enter, prior)
+    _session_open(market, state, index, bar, leave, not same_close and enter, fresh)
+    _close_orders(market, state, index, bar)
+    _limits(
+        market, state, index, bar.close, values[-1] * capital if values else capital
+    )
+    close_entry = same_close and enter and not flags[index][1]
+    _finish_session(market, state, bar, index, terminal, close_entry, fresh)
+    values.append(max(0, _mark(state, bar.close, market.side)) / capital)
+    return enter
 
 
 def run(
@@ -428,19 +455,8 @@ def run(
     same_close = market.risk.execution.entry_fill == "same_bar_close"
     bars = market.bars[market.offset :]
     terminal_index = len(bars) - 1 if liquidate else -1
-    for index, bar in enumerate(bars):
-        terminal = index == terminal_index
-        next_enter, leave = flags[index - 1] if index else (False, False)
-        enter = flags[index][0] if same_close else next_enter
-        fresh = _entry_edge(state, enter, prior)
-        _session_open(market, state, index, bar, leave, not same_close and enter, fresh)
-        _close_orders(market, state, index, bar)
-        _limits(
-            market, state, index, bar.close, values[-1] * capital if values else capital
+    for index in range(len(bars)):
+        prior = _managed_session(
+            market, state, flags, values, index, prior, index == terminal_index
         )
-        _finish_session(
-            market, state, bar, index, terminal, same_close and enter, flags, fresh
-        )
-        values.append(max(0, _mark(state, bar.close, market.side)) / capital)
-        prior = enter
     return _result(state, values, seed, same_close)

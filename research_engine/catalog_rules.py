@@ -33,6 +33,23 @@ class Unsupported(ValueError):
     """A catalog rule requires an unavailable primitive."""
 
 
+_WEEKLY_TREND_PERIOD = 20
+
+
+def _prior_weekly_trend(market: MarketData, price: Any) -> Any:
+    weeks = pd.Series([day - pd.Timedelta(days=day.weekday()) for day in market.dates])
+    previous = price.groupby(weeks).last()
+    average = previous.ewm(
+        span=_WEEKLY_TREND_PERIOD, adjust=False, min_periods=_WEEKLY_TREND_PERIOD
+    ).mean()
+    return weeks.map((previous - average).shift())
+
+
+def _rolling_zscore(values: Any, window: int) -> Any:
+    rolling = values.rolling(window)
+    return (values - rolling.mean()) / rolling.std(ddof=0)
+
+
 class Daily:
     """Causal rolling data and a restricted expression interpreter."""
 
@@ -60,12 +77,7 @@ class Daily:
         self.fields["previous_period_pivot"] = (
             (self.fields["high"] + self.fields["low"] + price) / 3
         ).shift()
-        weeks = pd.Series(
-            [day - pd.Timedelta(days=day.weekday()) for day in market.dates]
-        )
-        previous = price.groupby(weeks).last()
-        average = previous.ewm(span=20, adjust=False, min_periods=20).mean()
-        self.weekly = weeks.map((previous - average).shift())
+        self.weekly = _prior_weekly_trend(market, price)
         self.cache: dict[tuple[str, int], Any] = {}
         self.patterns = Patterns(self.fields, self.indicator)
         self.functions = self._functions() | self.patterns.functions()
@@ -93,21 +105,8 @@ class Daily:
             lambda a: a.dot(weights) / sum(weights), raw=True
         )
 
-    def _functions(self) -> dict[str, Callable[..., Any]]:
-        price = self.fields["close"]
+    def _indicator_functions(self, price: Any) -> dict[str, Callable[..., Any]]:
         return {
-            "abs": abs,
-            "lag": lambda x, n: x.shift(n),
-            "slope": lambda x, n: (x - x.shift(n)) / n,
-            "side": lambda a, b, d: a if d == 1 else b,
-            "dir_gt": lambda a, b, d: (a - b) * d > 0,
-            "dir_lt": lambda a, b, d: (a - b) * d < 0,
-            "cross_dir": cross,
-            "becomes": lambda x: x & ~x.shift(fill_value=False),
-            "rising_dir": lambda x, n, d: (x.diff() * d > 0).rolling(n).sum() == n,
-            "ordered_dir": lambda items, d: and_series(
-                [(a - b) * d > 0 for a, b in zip(items, items[1:])]
-            ),
             "EMA": lambda *x: self.moving("ema", *x),
             "SMA": lambda *x: self.moving("sma", *x),
             "WMA": lambda *x: self.moving("wma", *x),
@@ -124,12 +123,30 @@ class Daily:
             ),
             "percentile_rank": lambda x, n: 100 * x.rolling(n).rank(pct=True),
             "rolling_median": lambda x, n: x.rolling(n).median(),
-            "ZSCORE": lambda x, n: (x - x.rolling(n).mean()) / x.rolling(n).std(ddof=0),
+            "ZSCORE": _rolling_zscore,
             "annualized_volatility": lambda n: (
                 price.pct_change().rolling(n).std() * 252**0.5
             ),
             "mean": lambda x: sum(x) / len(x),
-            "zscore": lambda x, n: (x - x.rolling(n).mean()) / x.rolling(n).std(ddof=0),
+            "zscore": _rolling_zscore,
+        }
+
+    def _functions(self) -> dict[str, Callable[..., Any]]:
+        price = self.fields["close"]
+        return {
+            "abs": abs,
+            "lag": lambda x, n: x.shift(n),
+            "slope": lambda x, n: (x - x.shift(n)) / n,
+            "side": lambda a, b, d: a if d == 1 else b,
+            "dir_gt": lambda a, b, d: (a - b) * d > 0,
+            "dir_lt": lambda a, b, d: (a - b) * d < 0,
+            "cross_dir": cross,
+            "becomes": lambda x: x & ~x.shift(fill_value=False),
+            "rising_dir": lambda x, n, d: (x.diff() * d > 0).rolling(n).sum() == n,
+            "ordered_dir": lambda items, d: and_series(
+                [(a - b) * d > 0 for a, b in zip(items, items[1:])]
+            ),
+            **self._indicator_functions(price),
             **self._channel_functions(price),
         }
 

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from dsl.registry import INDICATORS
+from dsl.registry import INDICATORS, Indicator
 
 _REFERENCE_NOTES = (
     "",
@@ -40,6 +40,18 @@ _REFERENCE_NOTES = (
 )
 
 
+def _indicator_row(item: Indicator) -> str:
+    defaults = {parameter.name: parameter.default for parameter in item.parameters}
+    params = (
+        ", ".join(f"{p.name}={p.default} ({p.min}–{p.max})" for p in item.parameters)
+        or "Fixed"
+    )
+    tokens = ", ".join(
+        f"`{token.format(id=item.id, **defaults)}`" for token in item.lines.values()
+    )
+    return f"| `{item.id}` | {item.category} | {params} | {tokens} | {item.warmup} | {item.explanation} |"
+
+
 def main() -> None:
     """Write the stable Markdown inventory and calculation conventions."""
     lines = [
@@ -54,20 +66,7 @@ def main() -> None:
         "| ID | Category | Parameters | Output tokens | Warm-up | Formula note |",
         "|---|---|---|---|---|---|",
     ]
-    for item in INDICATORS:
-        defaults = {parameter.name: parameter.default for parameter in item.parameters}
-        params = (
-            ", ".join(
-                f"{p.name}={p.default} ({p.min}–{p.max})" for p in item.parameters
-            )
-            or "Fixed"
-        )
-        tokens = ", ".join(
-            f"`{token.format(id=item.id, **defaults)}`" for token in item.lines.values()
-        )
-        lines.append(
-            f"| `{item.id}` | {item.category} | {params} | {tokens} | {item.warmup} | {item.explanation} |"
-        )
+    lines.extend(_indicator_row(item) for item in INDICATORS)
     lines.extend(_REFERENCE_NOTES)
     Path("docs/indicators.md").write_text("\n".join(lines), encoding="utf-8")
 

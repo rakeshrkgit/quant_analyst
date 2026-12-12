@@ -6,22 +6,30 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from hashlib import sha256
 from importlib import import_module
+from logging import getLogger
 from math import exp, isclose, isfinite, sqrt
 from pathlib import Path
 from random import Random
 from re import fullmatch
 from tempfile import NamedTemporaryFile
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import TypeAdapter
 
 from research_engine.indicators import Bar
+
+_WEEKDAY_COUNT = 5
+_SYNTHETIC_REGIME_SWITCH_PROBABILITY = 0.03
 
 SYNTHETIC_BANNER = (
     "SYNTHETIC DATA - results are not evidence of real-market performance."
 )
 _DEFAULT_ADJUSTMENT = "No corporate actions in synthetic input"
 _HISTORY_SLACK = timedelta(days=14)
+_MIN_SESSIONS = 2
+_HISTORY_TIMEOUT = 15
+_RECENT_TIMEOUT = 5
+_LOG = getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -37,7 +45,7 @@ class MarketData:
     current_constituents: bool = False
 
     def __post_init__(self) -> None:
-        if len(self.dates) != len(self.bars) or len(self.bars) < 2:
+        if len(self.dates) != len(self.bars) or len(self.bars) < _MIN_SESSIONS:
             raise ValueError(
                 "Market dates and OHLCV must align across at least two sessions"
             )
@@ -60,7 +68,7 @@ def _sessions(end: date, count: int) -> tuple[date, ...]:
     days: list[date] = []
     current = end
     while len(days) < count:
-        if current.weekday() < 5:
+        if current.weekday() < _WEEKDAY_COUNT:
             days.append(current)
         current -= timedelta(days=1)
     return tuple(reversed(days))
@@ -70,7 +78,7 @@ def _synthetic_bars(rng: Random, count: int) -> tuple[Bar, ...]:
     price, variance, regime = 100.0, 0.0001, 1
     bars: list[Bar] = []
     for _ in range(count):
-        if rng.random() < 0.03:
+        if rng.random() < _SYNTHETIC_REGIME_SWITCH_PROBABILITY:
             regime = rng.choice((-1, 0, 1))
         shock = rng.gauss(0, 1) / sqrt(rng.gammavariate(2.5, 0.4))
         move = max(-0.2, min(0.2, 0.0008 * regime + sqrt(variance) * shock))
@@ -93,7 +101,7 @@ def _synthetic_bars(rng: Random, count: int) -> tuple[Bar, ...]:
 
 def synthetic_market(asset: str, end: date, sessions: int, seed: int) -> MarketData:
     """Generate weekday prices with regimes, clustered volatility and fat-tailed shocks."""
-    if sessions < 2:
+    if sessions < _MIN_SESSIONS:
         raise ValueError("At least two market sessions are required")
     rng = Random(f"{asset}:{seed}")
     return MarketData(
@@ -148,10 +156,31 @@ def _fetch(
 ) -> MarketData | None:
     try:
         result = provider.fetch(asset, end, sessions)
-        return result if _matches(result, asset, end, sessions) else None
-    except Exception:
-        # Provider libraries expose network and schema failures through different exceptions.
+    except (ImportError, KeyError, OSError, ValueError) as error:
+        _LOG.warning(
+            "Market provider unavailable (%s); using synthetic data",
+            type(error).__name__,
+        )
         return None
+    if not _matches(result, asset, end, sessions):
+        _LOG.warning(
+            "Market provider returned a mismatched window; using synthetic data"
+        )
+        return None
+    return result
+
+
+def _cached_market(
+    path: Path, asset: str, end: date, sessions: int
+) -> MarketData | None:
+    try:
+        stored = read_market_snapshot(path)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        _LOG.warning("Market cache unavailable (%s)", type(error).__name__)
+        return None
+    return stored if _matches(stored, asset, end, sessions) else None
 
 
 def load_market(
@@ -163,22 +192,19 @@ def load_market(
     provider: DataProvider | None = None,
 ) -> MarketData:
     """Prefer a matching authorized cache or provider and otherwise generate local data."""
-    if sessions < 2:
+    if sessions < _MIN_SESSIONS:
         raise ValueError("At least two market sessions are required")
     path = cache / _cache_key(asset, end, sessions)
-    try:
-        stored = read_market_snapshot(path)
-        if _matches(stored, asset, end, sessions):
-            return stored
-    except (OSError, ValueError):
-        pass
+    stored = _cached_market(path, asset, end, sessions)
+    if stored is not None:
+        return stored
     if provider is not None:
         data = _fetch(provider, asset, end, sessions)
         if data is not None:
             try:
                 _write_cache(path, data)
-            except OSError:
-                pass
+            except OSError as error:
+                _LOG.warning("Market cache write failed (%s)", type(error).__name__)
             return data
     return synthetic_market(asset, end, sessions, seed)
 
@@ -236,31 +262,35 @@ class YahooProvider:
             multi_level_index=False,
             progress=False,
             threads=False,
-            timeout=15 if sessions is None else 5,
+            timeout=_HISTORY_TIMEOUT if sessions is None else _RECENT_TIMEOUT,
         )
-        if frame is None:
-            raise ValueError(f"Yahoo returned no adjusted daily prices for {asset}")
-        prices = frame[["Open", "High", "Low", "Close", "Volume"]].dropna()
-        if sessions is not None:
-            prices = prices.tail(sessions)
-        dates = []
-        bars = []
-        for row in prices.itertuples():
-            timestamp, *fields = row
-            bars.append(_provider_bar(fields))
-            dates.append(date.fromisoformat(str(timestamp)[:10]))
-        if len(dates) < 2:
-            raise ValueError(
-                f"Yahoo returned fewer than two adjusted daily bars for {asset}"
-            )
-        return MarketData(
-            asset,
-            tuple(dates),
-            tuple(bars),
-            "Yahoo Finance via yfinance",
-            "Provider adjusted daily OHLC (auto_adjust=True)",
-            False,
+        return _adjusted_market(asset, frame, sessions)
+
+
+def _adjusted_market(asset: str, frame: Any, sessions: int | None) -> MarketData:
+    if frame is None:
+        raise ValueError(f"Yahoo returned no adjusted daily prices for {asset}")
+    prices = frame[["Open", "High", "Low", "Close", "Volume"]].dropna()
+    if sessions is not None:
+        prices = prices.tail(sessions)
+    dates = []
+    bars = []
+    for row in prices.itertuples():
+        timestamp, *fields = row
+        bars.append(_provider_bar(fields))
+        dates.append(date.fromisoformat(str(timestamp)[:10]))
+    if len(dates) < _MIN_SESSIONS:
+        raise ValueError(
+            f"Yahoo returned fewer than two adjusted daily bars for {asset}"
         )
+    return MarketData(
+        asset,
+        tuple(dates),
+        tuple(bars),
+        "Yahoo Finance via yfinance",
+        "Provider adjusted daily OHLC (auto_adjust=True)",
+        False,
+    )
 
 
 def _yahoo_ticker(asset: str) -> str:

@@ -7,7 +7,7 @@ from pathlib import Path
 from time import sleep
 from typing import Any
 
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.context_data import (
     IST,
     ContextStore,
@@ -89,6 +89,17 @@ def _options_lines(data: dict[str, Any]) -> list[str]:
     ]
 
 
+def _flow_lines(data: Any) -> list[str]:
+    return [
+        f"{r['source']['provider']} · {r['source']['session']} · {r['status']} · "
+        f"{r['data']['segment']} ({r['data']['unit']}, {r['data']['publication']}): "
+        f"FII {r['data']['fii']}, DII {r['data']['dii']}; 5 observations "
+        f"{r['data']['fii_5']} / {r['data']['dii_5']}; streaks "
+        f"{r['data']['fii_streak']} / {r['data']['dii_streak']}."
+        for r in data
+    ]
+
+
 def _summary(panel: str, data: Any) -> list[str]:
     if not data:
         return []
@@ -100,14 +111,7 @@ def _summary(panel: str, data: Any) -> list[str]:
     if panel == "options":
         return _options_lines(data)
     if panel == "flows":
-        return [
-            f"{r['source']['provider']} · {r['source']['session']} · {r['status']} · "
-            f"{r['data']['segment']} ({r['data']['unit']}, {r['data']['publication']}): "
-            f"FII {r['data']['fii']}, DII {r['data']['dii']}; 5 observations "
-            f"{r['data']['fii_5']} / {r['data']['dii_5']}; streaks "
-            f"{r['data']['fii_streak']} / {r['data']['dii_streak']}."
-            for r in data
-        ]
+        return _flow_lines(data)
     if panel == "breadth":
         return [
             f"{data['universe']}: {data['up']} up / {data['down']} down / {data['unchanged']} unchanged; "
@@ -143,25 +147,8 @@ def _panel_lines(report: dict[str, Any]) -> list[str]:
     return lines
 
 
-def write_context(report: dict[str, Any], output: Path) -> Path:
-    """Write matching Markdown and replayable JSON artifacts."""
-    output.mkdir(parents=True, exist_ok=True)
-    lines = [
-        "---",
-        "type: Research Brief",
-        'title: "NIFTY Market Context Monitor"',
-        "---",
-        "# NIFTY Market Context Monitor",
-        "",
-        NOTICE,
-        "",
-        f"As of {report['as_of']}.",
-        "",
-    ]
-    if report["synthetic"]:
-        lines.extend((f"**{SYNTHETIC_BANNER}**", ""))
-    lines.extend(_panel_lines(report))
-    lines.extend(("## Research alerts", ""))
+def _alert_lines(report: dict[str, Any]) -> list[str]:
+    lines = ["## Research alerts", ""]
     lines.extend(
         f"- {alert['severity'].title()} · {alert['metric']}: {alert['value']:.4g} "
         f"({alert['comparison']}). {alert['provider']}, {alert['session']}, "
@@ -170,15 +157,35 @@ def write_context(report: dict[str, Any], output: Path) -> Path:
     )
     if not report["alerts"]:
         lines.append("No alert met its evidence threshold.")
-    lines.extend(
-        (
-            "",
-            "Unavailable comparisons are null in the JSON. OI and max pain are descriptive proxies. "
-            "Dealer gamma is unavailable.",
-            "",
-            "[Replay inputs and full diagnostics](context.json)",
-        )
-    )
+    return lines
+
+
+_BRIEF_FOOTER = (
+    "",
+    "Unavailable comparisons are null in the JSON. OI and max pain are descriptive proxies. "
+    "Dealer gamma is unavailable.",
+    "",
+    "[Replay inputs and full diagnostics](context.json)",
+)
+
+
+def write_context(report: dict[str, Any], output: Path) -> Path:
+    """Write matching Markdown and replayable JSON artifacts."""
+    output.mkdir(parents=True, exist_ok=True)
+    lines = [
+        *markdown_heading(
+            '"NIFTY Market Context Monitor"',
+            "NIFTY Market Context Monitor",
+            kind="Research Brief",
+        ),
+        f"As of {report['as_of']}.",
+        "",
+    ]
+    if report["synthetic"]:
+        lines.extend((f"**{SYNTHETIC_BANNER}**", ""))
+    lines.extend(_panel_lines(report))
+    lines.extend(_alert_lines(report))
+    lines.extend(_BRIEF_FOOTER)
     (output / "context.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
@@ -217,6 +224,15 @@ def _parser() -> ArgumentParser:
     return parser
 
 
+def _import_option_csv(store: ContextStore, args: Namespace) -> None:
+    with args.input.open(encoding="utf-8-sig", newline="") as file:
+        snapshot_chain = read_chain(file, args.expiry, args.observed_at, args.spot)
+    print(
+        f"Imported {store.insert([snapshot_chain])} option snapshots "
+        f"({len(snapshot_chain.strikes)} strikes)"
+    )
+
+
 def _archive_command(args: Namespace) -> dict[str, Any] | None:
     store = ContextStore(args.database)
     if args.command == "import":
@@ -225,12 +241,7 @@ def _archive_command(args: Namespace) -> dict[str, Any] | None:
         )
         return None
     if args.command == "import-option-csv":
-        with args.input.open(encoding="utf-8-sig", newline="") as file:
-            snapshot_chain = read_chain(file, args.expiry, args.observed_at, args.spot)
-        print(
-            f"Imported {store.insert([snapshot_chain])} option snapshots "
-            f"({len(snapshot_chain.strikes)} strikes)"
-        )
+        _import_option_csv(store, args)
         return None
     if args.command == "refresh-prices":
         _refresh(store, args.end_date or datetime.now(IST).date())
@@ -251,6 +262,18 @@ def _archive_command(args: Namespace) -> dict[str, Any] | None:
     )
 
 
+def _replay(source: Path) -> dict[str, Any]:
+    snapshot = json.loads(source.read_text(encoding="utf-8"))
+    cutoff = datetime.fromisoformat(snapshot["as_of"])
+    expiry = snapshot["requested_expiry"]
+    return build_context(
+        parse_import(snapshot["inputs"]),
+        cutoff,
+        date.fromisoformat(expiry) if expiry else None,
+        synthetic=snapshot["synthetic"],
+    )
+
+
 def main() -> None:
     """Run the explicit refresh, import, brief or offline replay command."""
     parser = _parser()
@@ -258,15 +281,7 @@ def main() -> None:
     report: dict[str, Any] | None
     try:
         if args.command == "replay":
-            snapshot = json.loads(args.input.read_text(encoding="utf-8"))
-            cutoff = datetime.fromisoformat(snapshot["as_of"])
-            expiry = snapshot["requested_expiry"]
-            report = build_context(
-                parse_import(snapshot["inputs"]),
-                cutoff,
-                date.fromisoformat(expiry) if expiry else None,
-                synthetic=snapshot["synthetic"],
-            )
+            report = _replay(args.input)
         else:
             report = _archive_command(args)
             if report is None:

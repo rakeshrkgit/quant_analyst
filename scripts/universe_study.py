@@ -13,13 +13,16 @@ from statistics import median
 from backtest.engine import execute_reversals
 from backtest.statistics import Metrics
 from backtest.store import connect
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.indicators import Bar, indicator_values
 from research_engine.market_data import SYNTHETIC_BANNER, MarketData, YahooProvider
 from research_engine.service import DEFAULT_OUTPUT, research_storage
 from research_engine.swing import swing_crossings
 from validation.ledger import Holdout, init_ledger, record_trial, reveal_holdout
 from validation.windows import split_index
+
+_RSI_OVERSOLD = 30
+_RSI_OVERBOUGHT = 70
 
 UNIVERSE = (
     "TCS.NS",
@@ -63,7 +66,7 @@ def _rsi_directions(bars: Sequence[Bar]) -> list[int]:
     return (
         [0]
         + [
-            int(old <= 30 < new) - int(old >= 70 > new)
+            int(old <= _RSI_OVERSOLD < new) - int(old >= _RSI_OVERBOUGHT > new)
             if old is not None and new is not None
             else 0
             for old, new in zip(rsi, rsi[1:])
@@ -236,6 +239,18 @@ def _write_results(output: Path, rows: list[Row]) -> None:
             csv.writerow((row.period, row.asset, row.rule, *values_row, row.status))
 
 
+_STUDY_LIMITATIONS = (
+    "Medians describe separate stock backtests and cannot be interpreted as a portfolio.",
+    "Fixed rules: confirmed swing r=5 plus EMA9/25, prior 55-session Donchian breakout, "
+    "and RSI14 crossing back out of 30/70. EMA9/25 and buy-and-hold are controls.",
+    "Next-open fills, 5 bps fees plus 5 bps slippage per fill, 100% long and 50% short sizing.",
+    "The current-name sample has survivorship bias. Returns are descriptive and unadjusted "
+    "for selection. The strategies can share market exposure. Short availability and borrow costs are unmodeled.",
+    "",
+    "[Per-stock results](results.csv)",
+)
+
+
 def _write(
     output: Path,
     markets: Sequence[MarketData],
@@ -249,14 +264,7 @@ def _write(
     _write_results(output, rows)
     statuses = ", ".join(sorted({row.status for row in rows if row.status}))
     lines = [
-        "---",
-        "type: Research Report",
-        "title: NSE strategy screen",
-        "---",
-        "# NSE Strategy Screen",
-        "",
-        NOTICE,
-        "",
+        *markdown_heading("NSE strategy screen", "NSE Strategy Screen"),
         f"Data: {markets[0].provider}, {markets[0].adjustment}.",
         *([SYNTHETIC_BANNER] if any(market.synthetic for market in markets) else []),
         f"Common positive-volume calendar: {len(dates):,} sessions, {dates[0]} to {dates[-1]}.",
@@ -266,14 +274,7 @@ def _write(
         "",
         *table,
         "",
-        "Medians describe separate stock backtests and cannot be interpreted as a portfolio.",
-        "Fixed rules: confirmed swing r=5 plus EMA9/25, prior 55-session Donchian breakout, "
-        "and RSI14 crossing back out of 30/70. EMA9/25 and buy-and-hold are controls.",
-        "Next-open fills, 5 bps fees plus 5 bps slippage per fill, 100% long and 50% short sizing.",
-        "The current-name sample has survivorship bias. Returns are descriptive and unadjusted "
-        "for selection. The strategies can share market exposure. Short availability and borrow costs are unmodeled.",
-        "",
-        "[Per-stock results](results.csv)",
+        *_STUDY_LIMITATIONS,
     ]
     report = output / "report.md"
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")

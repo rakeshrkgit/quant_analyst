@@ -95,6 +95,65 @@ const loading = document.querySelector("#results-loading");
 const verdict = document.querySelector("#verdict");
 const jump = document.querySelector(".jump-results");
 document.querySelector("#reset-workspace").onclick = () => location.reload();
+function renderMetrics(result) {
+  metrics.replaceChildren();
+  const fields = [
+    ["Scrip", result.asset], ["Data range", result.first_session + " to " + result.last_session],
+    ["Benchmark", result.benchmark],
+    ["Overfit risk", result.overfit_score + "/100"],
+    ["Development trades", result.trade_count], ["Data source", result.provider]
+  ];
+  if (Object.keys(result.exit_reasons || {}).length) fields.push(["Exit reasons",Object.entries(result.exit_reasons).map(([reason,count])=>reason+" · "+count).join(", ")]);
+  if (result.ambiguous_bars) fields.push(["Ambiguous stop / target touches",result.ambiguous_bars]);
+  if (result.risk_notes?.length) fields.push(["Risk settings notes",result.risk_notes.join(" ")]);
+  for (const [label, value] of fields) {
+    const card = create("div"); card.className = "metric"; metrics.append(card);
+    card.append(create("dt", label), create("dd", value));
+    if (label === "Overfit risk") {
+      const progress = create("progress");
+      progress.max = 100; progress.value = result.overfit_score;
+      progress.setAttribute("aria-label", "Overfit risk");
+      card.lastElementChild.append(progress);
+    }
+  }
+}
+function renderDownloads(result) {
+  downloads.replaceChildren();
+  for (const [format, url] of Object.entries(result.downloads)) {
+    const link = create("a", format === "csv" ? "Signal CSV" : format.toUpperCase());
+    link.href = url;
+    link.className = "button download";
+    link.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>');
+    if (format === "html") { link.target = "_blank"; link.rel = "noopener"; }
+    downloads.append(link);
+  }
+}
+function renderResult(result) {
+  renderMetrics(result);
+  verdict.textContent = result.grade;
+  verdict.dataset.level = /insufficient|overfit|reject|fail/i.test(result.grade) ? "risk" :
+    /validation|inconclusive/i.test(result.grade) ? "caution" : "positive";
+  renderDownloads(result);
+  document.querySelector("#provenance").hidden = !result.synthetic;
+  statusLine.textContent = "Report ready.";
+  details.hidden = false;
+  verdict.hidden = downloads.hidden = jump.hidden = false;
+  document.dispatchEvent(new CustomEvent("research-report", {detail:result.downloads.html}));
+  if (matchMedia("(max-width:1279px)").matches) document.querySelector("#results-title").scrollIntoView();
+}
+async function requestResearch() {
+  const response = await fetch("/api/research", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ asset: form.asset.value.trim(), idea: form.idea.value, seed: Number(form.seed.value),
+      avoid_adverse_regime: form.avoid_adverse_regime.checked, risk: window.researchRisk?.value() })
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.[0]?.msg || "Check the idea and seed.");
+  }
+  return result;
+}
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   button.disabled = true;
@@ -105,54 +164,8 @@ form.addEventListener("submit", async (event) => {
   loading.hidden = false;
   statusLine.textContent = "Loading adjusted market history and running validation…";
   try {
-    const response = await fetch("/api/research", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ asset: form.asset.value.trim(), idea: form.idea.value, seed: Number(form.seed.value),
-        avoid_adverse_regime: form.avoid_adverse_regime.checked, risk: window.researchRisk?.value() })
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.[0]?.msg || "Check the idea and seed.");
-    }
-    metrics.replaceChildren();
-    const fields = [
-      ["Scrip", result.asset], ["Data range", result.first_session + " to " + result.last_session],
-      ["Benchmark", result.benchmark],
-      ["Overfit risk", result.overfit_score + "/100"],
-      ["Development trades", result.trade_count], ["Data source", result.provider]
-    ];
-    if (Object.keys(result.exit_reasons || {}).length) fields.push(["Exit reasons",Object.entries(result.exit_reasons).map(([reason,count])=>reason+" · "+count).join(", ")]);
-    if (result.ambiguous_bars) fields.push(["Ambiguous stop / target touches",result.ambiguous_bars]);
-    if (result.risk_notes?.length) fields.push(["Risk settings notes",result.risk_notes.join(" ")]);
-    for (const [label, value] of fields) {
-      const card = create("div"); card.className = "metric"; metrics.append(card);
-      card.append(create("dt", label), create("dd", value));
-      if (label === "Overfit risk") {
-        const progress = create("progress");
-        progress.max = 100; progress.value = result.overfit_score;
-        progress.setAttribute("aria-label", "Overfit risk");
-        card.lastElementChild.append(progress);
-      }
-    }
-    verdict.textContent = result.grade;
-    verdict.dataset.level = /insufficient|overfit|reject|fail/i.test(result.grade) ? "risk" :
-      /validation|inconclusive/i.test(result.grade) ? "caution" : "positive";
-    downloads.replaceChildren();
-    for (const [format, url] of Object.entries(result.downloads)) {
-      const link = create("a", format === "csv" ? "Signal CSV" : format.toUpperCase());
-      link.href = url;
-      link.className = "button download";
-      link.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>');
-      if (format === "html") { link.target = "_blank"; link.rel = "noopener"; }
-      downloads.append(link);
-    }
-    document.querySelector("#provenance").hidden = !result.synthetic;
-    statusLine.textContent = "Report ready.";
-    details.hidden = false;
-    verdict.hidden = downloads.hidden = jump.hidden = false;
-    document.dispatchEvent(new CustomEvent("research-report", {detail:result.downloads.html}));
-    if (matchMedia("(max-width:1279px)").matches) document.querySelector("#results-title").scrollIntoView();
+    const result = await requestResearch();
+    renderResult(result);
   } catch (error) {
     statusLine.textContent = error.message || "The research run failed.";
     empty.hidden = false;

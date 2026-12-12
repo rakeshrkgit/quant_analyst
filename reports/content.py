@@ -9,6 +9,7 @@ from backtest.engine import Trade
 from backtest.options import OPTION_ALLOCATION, OPTION_EXPIRY_SESSIONS, RISK_FREE_RATE
 from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns, drawdowns
 from codegen.signals import SignalTrace
+from dsl.risk import Risk as RiskSettings
 from dsl.rules import Strategy
 from reports.integrity import audit_sections, development_equity, development_trace
 from reports.model import Chart as Chart
@@ -19,6 +20,7 @@ from reports.validation_content import validation_sections
 from research_engine.market_data import SYNTHETIC_BANNER
 from research_engine.pipeline import Research
 from research_engine.regimes import TREND_DESCRIPTION
+from risk.analysis import Risk
 from risk.overfit import HIGH_RISK_SCORE, MINIMUM_TRADES
 from validation.ledger import OOS_CONTAMINATED
 from validation.resampling import Interval
@@ -34,6 +36,22 @@ _PERCENT = {
     "max_drawdown",
     "average_trade",
 }
+
+
+def markdown_heading(
+    title: str, heading: str, *, kind: str = "Research Report"
+) -> tuple[str, ...]:
+    """Build the shared Markdown frontmatter, title and research notice."""
+    return (
+        "---",
+        f"type: {kind}",
+        f"title: {title}",
+        "---",
+        f"# {heading}",
+        "",
+        NOTICE,
+        "",
+    )
 
 
 def _metrics(metrics: Metrics, intervals: dict[str, Interval | None]) -> Section:
@@ -88,7 +106,7 @@ def _portfolio_charts(result: Research) -> tuple[Section, ...]:
     )
 
 
-def _benchmark(result: Research) -> Section:
+def _benchmark_rows(result: Research, random_label: str) -> tuple[tuple[str, ...], ...]:
     b = result.benchmarks
     underlying_label = (
         "Buy-and-hold (not like-for-like)" if b.buy_and_hold_context else "Buy-and-hold"
@@ -98,6 +116,24 @@ def _benchmark(result: Research) -> Section:
         if b.ema
         else ("—", "—")
     )
+    return (
+        ("Comparator", "CAGR", "Sharpe"),
+        (
+            underlying_label,
+            _number(b.buy_and_hold.cagr, percent=True),
+            _number(b.buy_and_hold.sharpe),
+        ),
+        (b.ema_note, *ema),
+        (
+            f"{random_label} median",
+            _number(b.random_median_cagr, percent=True),
+            _number(b.random_median_sharpe),
+        ),
+    )
+
+
+def _benchmark(result: Research) -> Section:
+    b = result.benchmarks
     random_label = (
         "Shuffled entry signals"
         if result.strategy.risk
@@ -113,21 +149,36 @@ def _benchmark(result: Research) -> Section:
             f"Empirical upper-tail p: {b.random_p:.4g}. Bonferroni-adjusted p: {result.adjusted_p:.4g}. "
             "The unadjusted figure is optimistic when selecting among evaluated variants.",
         ),
-        (
-            ("Comparator", "CAGR", "Sharpe"),
-            (
-                underlying_label,
-                _number(b.buy_and_hold.cagr, percent=True),
-                _number(b.buy_and_hold.sharpe),
-            ),
-            (b.ema_note, *ema),
-            (
-                f"{random_label} median",
-                _number(b.random_median_cagr, percent=True),
-                _number(b.random_median_sharpe),
-            ),
-        ),
+        _benchmark_rows(result, random_label),
     )
+
+
+def _regime_rows(risk: Risk) -> tuple[tuple[str, ...], ...]:
+    table = [("Dimension", "Segment", "Sessions", "Conditional CAGR")]
+    for dimension, rows in (
+        ("Market regime", risk.by_regime),
+        ("Volatility", risk.by_volatility),
+        ("Decade", risk.by_decade),
+    ):
+        table.extend(
+            (dimension, row.label, str(row.sessions), _number(row.cagr, percent=True))
+            for row in rows
+        )
+    return tuple(table)
+
+
+def _entry_filter_note(result: Research) -> tuple[str, ...]:
+    if result.strategy.avoid_adverse_regime:
+        excluded = (
+            "Bull short"
+            if result.strategy.strategy_type == "SHORT_EQUITY"
+            else "Bear long"
+        )
+        return (
+            f"Entry filter active: skips new {excluded} entries. Existing positions use their exit rules. "
+            "Sideways and Warm-up entries remain eligible. Benchmarks use their own unfiltered entry rules.",
+        )
+    return ()
 
 
 def _risk(result: Research) -> Section:
@@ -147,32 +198,13 @@ def _risk(result: Research) -> Section:
         )
         + ".",
     ]
-    if result.strategy.avoid_adverse_regime:
-        excluded = (
-            "Bull short"
-            if result.strategy.strategy_type == "SHORT_EQUITY"
-            else "Bear long"
-        )
-        lines.append(
-            f"Entry filter active: skips new {excluded} entries. Existing positions use their exit rules. "
-            "Sideways and Warm-up entries remain eligible. Benchmarks use their own unfiltered entry rules."
-        )
+    lines.extend(_entry_filter_note(result))
     lines.extend(
         f"Stress {row.start} to {row.end}: underlying {_number(row.market_return, percent=True)}, "
         f"strategy {_number(row.strategy_return, percent=True)}."
         for row in risk.stress_periods
     )
-    table = [("Dimension", "Segment", "Sessions", "Conditional CAGR")]
-    for dimension, rows in (
-        ("Market regime", risk.by_regime),
-        ("Volatility", risk.by_volatility),
-        ("Decade", risk.by_decade),
-    ):
-        table.extend(
-            (dimension, row.label, str(row.sessions), _number(row.cagr, percent=True))
-            for row in rows
-        )
-    return Section("Risk Analysis", tuple(lines), tuple(table))
+    return Section("Risk Analysis", tuple(lines), _regime_rows(risk))
 
 
 def _exit_breakdown(trades: Sequence[Trade]) -> tuple[tuple[str, ...], ...]:
@@ -191,11 +223,9 @@ def _exit_breakdown(trades: Sequence[Trade]) -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _management(result: Research) -> tuple[Section, ...]:
-    settings = result.strategy.risk
-    if settings is None:
-        return ()
-    trades = result.development.trades
+def _management_notes(
+    result: Research, settings: RiskSettings, trades: Sequence[Trade]
+) -> tuple[str, ...]:
     multiples = [trade.r_multiple for trade in trades if trade.r_multiple is not None]
     held = [
         trade.exit_bar
@@ -218,10 +248,26 @@ def _management(result: Research) -> tuple[Section, ...]:
             f"Daily OHLC ambiguity affected {result.development.ambiguous_bars} lot-bar events. "
             f"Priority: {settings.execution.ambiguity}."
         )
+    return tuple(notes)
+
+
+def _risk_configuration(settings: RiskSettings) -> Section:
+    values = settings.model_dump(mode="json", exclude_none=True)
+    lines = tuple(
+        f"{name.replace('_', ' ').title()} — {value}" for name, value in values.items()
+    )
+    return Section("Risk Configuration", lines)
+
+
+def _management(result: Research) -> tuple[Section, ...]:
+    settings = result.strategy.risk
+    if settings is None:
+        return ()
+    trades = result.development.trades
     return (
         Section(
             "Risk and Exit Management",
-            tuple(notes),
+            _management_notes(result, settings, trades),
             (
                 ("Exit reason", "Orders", "Win rate", "Avg P&L (INR)"),
                 *_exit_breakdown(trades),
@@ -229,15 +275,7 @@ def _management(result: Research) -> tuple[Section, ...]:
         ),
         _managed_comparison(result),
         _managed_orders(result),
-        Section(
-            "Risk Configuration",
-            tuple(
-                f"{name.replace('_', ' ').title()} — {value}"
-                for name, value in settings.model_dump(
-                    mode="json", exclude_none=True
-                ).items()
-            ),
-        ),
+        _risk_configuration(settings),
     )
 
 
@@ -353,6 +391,18 @@ def _trading_rules(strategy: Strategy) -> Section:
     )
 
 
+def _data_sources(result: Research) -> Section:
+    market = result.market
+    return Section(
+        "Data Sources",
+        (
+            f"{market.provider} · {market.asset} · {market.dates[0]} to {market.dates[-1]}.",
+            f"Adjustments — {market.adjustment}. Seed — {result.development.seed}.",
+            f"Development ends {market.dates[result.development_end - 1]}. Remaining sessions form final holdout.",
+        ),
+    )
+
+
 def _overview(result: Research, modeled: bool) -> tuple[Section, ...]:
     strategy, market = result.strategy, result.market
     banners = tuple(
@@ -378,31 +428,12 @@ def _overview(result: Research, modeled: bool) -> tuple[Section, ...]:
             (result.idea, f"{strategy.asset} · {strategy.strategy_type}."),
         ),
         _trading_rules(strategy),
-        Section(
-            "Data Sources",
-            (
-                f"{market.provider} · {market.asset} · {market.dates[0]} to {market.dates[-1]}.",
-                f"Adjustments — {market.adjustment}. Seed — {result.development.seed}.",
-                f"Development ends {market.dates[result.development_end - 1]}. Remaining sessions form final holdout.",
-            ),
-        ),
+        _data_sources(result),
     )
 
 
-def sections(result: Research, trace: SignalTrace | None = None) -> tuple[Section, ...]:
-    """Build the full section list shared by all export paths."""
-    modeled = result.strategy.strategy_type.startswith("OPTIONS_")
+def _assessment_sections(result: Research, modeled: bool) -> tuple[Section, ...]:
     return (
-        *_overview(result, modeled),
-        _metrics(result.development.metrics, result.intervals),
-        _benchmark(result),
-        *_management(result),
-        *audit_sections(
-            result, trace if trace is not None else development_trace(result)
-        ),
-        *_portfolio_charts(result),
-        _risk(result),
-        *validation_sections(result),
         Section(
             "Overfitting Assessment",
             (
@@ -424,4 +455,22 @@ def sections(result: Research, trace: SignalTrace | None = None) -> tuple[Sectio
             ),
         ),
         _limitations(result, modeled),
+    )
+
+
+def sections(result: Research, trace: SignalTrace | None = None) -> tuple[Section, ...]:
+    """Build the full section list shared by all export paths."""
+    modeled = result.strategy.strategy_type.startswith("OPTIONS_")
+    return (
+        *_overview(result, modeled),
+        _metrics(result.development.metrics, result.intervals),
+        _benchmark(result),
+        *_management(result),
+        *audit_sections(
+            result, trace if trace is not None else development_trace(result)
+        ),
+        *_portfolio_charts(result),
+        _risk(result),
+        *validation_sections(result),
+        *_assessment_sections(result, modeled),
     )

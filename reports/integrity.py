@@ -10,6 +10,11 @@ from codegen.signals import SignalTrace, compile_strategy, trace_signals
 from reports.model import Section, number
 from research_engine.pipeline import Research
 
+_MINIMUM_TRUNCATION_OBSERVATIONS = 3
+
+_EXPECTED_SHORTFALL_TAIL_FRACTION = 0.05
+_MINIMUM_TAIL_OBSERVATIONS = 20
+
 
 def development_trace(result: Research) -> SignalTrace:
     """Trace only development sessions, including input warm-up rows."""
@@ -51,7 +56,7 @@ def write_signal_audit(path: Path, result: Research, trace: SignalTrace) -> None
 
 def _prefix_status(result: Research, trace: SignalTrace) -> str:
     bars = result.market.bars[: result.development_end]
-    if len(bars) <= 2:
+    if len(bars) < _MINIMUM_TRUNCATION_OBSERVATIONS:
         return "Insufficient development history for a truncation check."
     program = compile_strategy(result.strategy)
     for end in sorted({max(2, len(bars) // 2), len(bars) - 1}):
@@ -79,36 +84,38 @@ def _membership_status(result: Research) -> str:
     return "Single series. Point-in-time universe membership was not evaluated."
 
 
-def _integrity(result: Research, trace: SignalTrace) -> Section:
-    market = result.market
+def _entry_timing(result: Research) -> str:
     risk = result.strategy.risk
-    same_close = risk is not None and risk.execution.entry_fill == "same_bar_close"
+    if risk is not None and risk.execution.entry_fill == "same_bar_close":
+        return "Modeled same-close execution"
+    return "Signal at close, fill at next open"
+
+
+def _price_vintage(result: Research) -> str:
+    if result.market.synthetic:
+        return "Synthetic fixture."
+    return "Provider-adjusted history. Historical data vintages and corporate-action availability are unverified."
+
+
+def _integrity(result: Research, trace: SignalTrace) -> Section:
+    bars = result.market.bars[: result.development_end]
+    zero_volume = sum(bar.volume <= 0 for bar in bars)
     return Section(
         "Backtest Integrity",
         table=(
             ("Check", "Evidence"),
             ("Chronology", "Unique, chronologically ordered OHLCV sessions."),
             ("Look-ahead diagnostic", _prefix_status(result, trace)),
-            (
-                "Rule entry timing",
-                "Modeled same-close execution"
-                if same_close
-                else "Signal at close, fill at next open",
-            ),
+            ("Rule entry timing", _entry_timing(result)),
             ("Survivorship", _membership_status(result)),
-            (
-                "Point-in-time prices",
-                "Synthetic fixture."
-                if market.synthetic
-                else "Provider-adjusted history. Historical data vintages and corporate-action availability are unverified.",
-            ),
+            ("Point-in-time prices", _price_vintage(result)),
             (
                 "Costs",
                 "See Trading Rules for configured friction. Market-specific statutory taxes and exchange charges are not independently verified.",
             ),
             (
                 "Volume coverage",
-                f"{sum(bar.volume <= 0 for bar in market.bars[: result.development_end]):,} development sessions with zero volume.",
+                f"{zero_volume:,} development sessions with zero volume.",
             ),
         ),
     )
@@ -116,13 +123,15 @@ def _integrity(result: Research, trace: SignalTrace) -> Section:
 
 def _tail_risk(result: Research) -> Section:
     returns = sorted(daily_returns(development_equity(result)))
-    count = ceil(len(returns) * 0.05)
-    loss = -fmean(returns[:count]) if len(returns) >= 20 else None
+    count = ceil(len(returns) * _EXPECTED_SHORTFALL_TAIL_FRACTION)
+    loss = (
+        -fmean(returns[:count]) if len(returns) >= _MINIMUM_TAIL_OBSERVATIONS else None
+    )
     return Section(
         "Historical Tail Risk",
         (
             f"Historical expected shortfall (95%, daily): {number(loss, percent=True)}.",
-            "This is the negative mean of the worst 5% of development session returns, rounded up to whole observations. At least 20 returns are required.",
+            f"This is the negative mean of the worst {_EXPECTED_SHORTFALL_TAIL_FRACTION:.0%} of development session returns, rounded up to whole observations. At least {_MINIMUM_TAIL_OBSERVATIONS} returns are required.",
         ),
     )
 

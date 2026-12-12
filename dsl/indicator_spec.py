@@ -1,7 +1,7 @@
 """Define reusable metadata and computation adapters for daily indicators."""
 
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict, Unpack
 
 from pydantic import BaseModel, Field
 
@@ -83,6 +83,71 @@ def _line_tokens(identifier: str, lines: str, with_period: bool) -> dict[str, st
     }
 
 
+class _IndicatorOptions(TypedDict, total=False):
+    period: int | None
+    lines: str
+    kind: str
+    aliases: str
+    warmup: str
+    minimum: int
+    output_kinds: dict[str, str] | None
+    bounds: tuple[float, float] | None
+    typical: str | None
+    common: tuple[int, ...] | None
+
+
+def _frame_calculator(
+    function: Callable[[Any, int], Any],
+) -> Callable[[dict[str, Any], int], dict[str, Any]]:
+    def compute(context: dict[str, Any], n: int) -> dict[str, Any]:
+        calculated = function(context["frame"], n)
+        return calculated if isinstance(calculated, dict) else {"value": calculated}
+
+    return compute
+
+
+class _IndicatorMetadata(TypedDict):
+    parameters: tuple[Period, ...]
+    lines: dict[str, str]
+    aliases: tuple[str, ...]
+    value_kind: str
+    unit: str
+    bounds: tuple[float, float] | None
+    typical_range: str
+    common_values: tuple[int, ...]
+    output_kinds: dict[str, str]
+    typical_use: str
+    warmup: str
+
+
+def _metadata(
+    identifier: str, use: str, options: _IndicatorOptions
+) -> _IndicatorMetadata:
+    period = options.get("period")
+    kind = options.get("kind", "price-scale")
+    unit, range_text, defaults, domain = RANGES[kind]
+    periods = (
+        ()
+        if period is None
+        else (Period(default=period, min=options.get("minimum", 2)),)
+    )
+    return {
+        "parameters": periods,
+        "lines": _line_tokens(
+            identifier, options.get("lines", "value"), period is not None
+        ),
+        "aliases": (identifier, *options.get("aliases", "").split()),
+        "value_kind": kind,
+        "unit": unit,
+        "bounds": options.get("bounds") or domain,
+        "typical_range": options.get("typical") or range_text,
+        "common_values": options.get("common") or defaults,
+        "output_kinds": options.get("output_kinds") or {},
+        "typical_use": use,
+        "warmup": options.get("warmup", "One completed session"),
+    }
+
+
 def indicator(
     identifier: str,
     name: str,
@@ -90,42 +155,15 @@ def indicator(
     explanation: str,
     function: Callable[[Any, int], Any],
     *,
-    period: int | None = None,
-    lines: str = "value",
-    kind: str = "price-scale",
-    aliases: str = "",
     use: str,
-    warmup: str = "One completed session",
-    minimum: int = 2,
-    output_kinds: dict[str, str] | None = None,
-    bounds: tuple[float, float] | None = None,
-    typical: str | None = None,
-    common: tuple[int, ...] | None = None,
+    **options: Unpack[_IndicatorOptions],
 ) -> Indicator:
     """Build metadata for a frame-based indicator."""
-
-    def compute(context: dict[str, Any], n: int) -> dict[str, Any]:
-        calculated = function(context["frame"], n)
-        return calculated if isinstance(calculated, dict) else {"value": calculated}
-
-    unit, range_text, defaults, domain = RANGES[kind]
     return Indicator(
         id=identifier,
         name=name,
         category=category,
         explanation=explanation,
-        compute=compute,
-        parameters=()
-        if period is None
-        else (Period(default=period, min=minimum, max=1000),),
-        lines=_line_tokens(identifier, lines, period is not None),
-        aliases=(identifier, *aliases.split()),
-        value_kind=kind,
-        unit=unit,
-        bounds=bounds or domain,
-        typical_range=typical or range_text,
-        common_values=common or defaults,
-        output_kinds=output_kinds or {},
-        typical_use=use,
-        warmup=warmup,
+        compute=_frame_calculator(function),
+        **_metadata(identifier, use, options),
     )

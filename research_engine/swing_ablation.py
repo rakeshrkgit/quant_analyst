@@ -168,6 +168,27 @@ def _gain_giveback(
     return giveback / excursion if excursion else None
 
 
+def _execute_variant(
+    daily: Daily,
+    bars: Sequence[Bar],
+    rule: tuple[str, str],
+    side: int,
+    start: int,
+    end: int,
+    bps: float,
+) -> tuple[Result, float]:
+    parameters = Parameters(costs_bps=bps / 2, slippage_bps=bps / 2)
+    strategy = Strategy(
+        asset=daily.market.asset,
+        parameters=parameters,
+        strategy_type="LONG_EQUITY" if side == 1 else "SHORT_EQUITY",
+    )
+    allocation = 1.0 if rule[0] == BUY_HOLD else 0.5
+    engine = prepare_execution(bars, strategy, long_allocation=allocation)
+    raw = engine.run(_flags(daily, rule, side, start, end), 42)
+    return raw, allocation
+
+
 def evaluate(
     daily: Daily,
     rule: tuple[str, str],
@@ -179,15 +200,7 @@ def evaluate(
 ) -> StudyResult:
     """Execute one fixed rule and score completed trades after the fact."""
     bars = daily.market.bars[start:end]
-    parameters = Parameters(costs_bps=bps / 2, slippage_bps=bps / 2)
-    strategy = Strategy(
-        asset=daily.market.asset,
-        parameters=parameters,
-        strategy_type="LONG_EQUITY" if side == 1 else "SHORT_EQUITY",
-    )
-    allocation = 1.0 if rule[0] == BUY_HOLD else 0.5
-    engine = prepare_execution(bars, strategy, long_allocation=allocation)
-    raw = engine.run(_flags(daily, rule, side, start, end), 42)
+    raw, allocation = _execute_variant(daily, bars, rule, side, start, end, bps)
     labels = label_swings([bar.close for bar in bars])
     timing = score_swings(
         bars, labels, raw.trades, side, friction=bps / 10000, long_allocation=allocation

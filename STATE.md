@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Maintenance audit follow-up (2026-12-12) — all 783 Python and 270 JavaScript production functions are shorter than 30 physical lines. Ruff reports zero `PLR2004` findings in Python source. The market loader logs recoverable failure categories, and Edge verified the shared dashboard CSV and Explorer JSON download paths. Windows verification passed with 332 tests, 20 opt-in skips and 91% combined coverage. Ruff lint and formatting, strict mypy, local links and the evidence audit passed.
+
 - UAT corrections — all five reported defects reproduced before the changes and passed after the changes in the Edge and Firefox regression suite. NSE boundary tests cover empty and Unicode-whitespace required strings and retained optional input behavior.
 
 - Structural follow-up — the audit found zero length, cyclomatic and cognitive violations across 914 Python functions in 129 files. The highest scores were 49 physical lines, 9 cyclomatic and 14 estimated cognitive. JavaScript has zero findings under the same limits. The Edge dashboard and Builder regressions passed. At `5652125`, all Linux jobs passed, with zero mypy errors, 290 tests passed, 20 opt-in skips and 90.82% combined coverage. The deterministic offline Markdown report matched the pre-refactor output byte for byte. [Linux verification](https://github.com/rakeshrkgit/quant_analyst/actions/runs/47650187626)

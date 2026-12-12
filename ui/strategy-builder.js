@@ -90,6 +90,18 @@
     }
   }
 
+  const SUGGESTED_PERIODS = [5,9,10,14,20,25,30,50,100,200,252];
+  function operandPeriods(parent, value, meta) {
+    for (const spec of meta.parameters) {
+      const period = node(node(parent,"label",spec.label),"select");
+      const choices = [...new Set([spec.default,...SUGGESTED_PERIODS,
+        ...Array.from({length:Math.floor((spec.max-spec.min)/spec.step)+1},(_,i)=>spec.min+i*spec.step)])]
+        .filter(n=>n>=spec.min && n<=spec.max).sort((a,b)=>a-b);
+      choices.forEach(n=>period.add(new Option(n,n)));
+      period.value = value[spec.name] ?? spec.default;
+      period.onchange = () => { value[spec.name] = Number(period.value); schedule(); };
+    }
+  }
   function operand(parent, name, value, change) {
     const meta = indicator(value.id);
     const label = node(parent, "label", name), el = node(label, "select");
@@ -107,15 +119,7 @@
       root.querySelectorAll("select")[position]?.focus();
     };
     operandHelp(parent, el, meta);
-    for (const spec of meta.parameters) {
-      const period = node(node(parent,"label",spec.label),"select");
-      const choices = [...new Set([spec.default,5,9,10,14,20,25,30,50,100,200,252,
-        ...Array.from({length:Math.floor((spec.max-spec.min)/spec.step)+1},(_,i)=>spec.min+i*spec.step)])]
-        .filter(n=>n>=spec.min && n<=spec.max).sort((a,b)=>a-b);
-      choices.forEach(n=>period.add(new Option(n,n)));
-      period.value = value[spec.name] ?? spec.default;
-      period.onchange = () => { value[spec.name] = Number(period.value); schedule(); };
-    }
+    operandPeriods(parent, value, meta);
     const lines = Object.keys(meta.lines);
     if (lines.length > 1) select(parent,"Output",lines.map(line=>[line,line]),value.line ?? lines[0],
       line=>{value.line=line; render();});
@@ -203,15 +207,15 @@
     if(!nested) action(parent,"Add group",()=>{value.items.push({logic:"and",items:[blank()]});render();})
       .disabled=value.items.length>=schema.max_rules;
   }
-  function render() {
-    root.replaceChildren();
+  const PRIMARY_PRESET_COUNT = 4;
+  function renderPresets() {
     const presets=node(root,"div"); node(presets,"h3","Start from an example");
     const choices=node(presets,"div"); choices.className="preset-row";
-    const more=node(presets,"details"); more.open=schema.presets.slice(4).some(p=>p.name===selectedPreset);
+    const more=node(presets,"details"); more.open=schema.presets.slice(PRIMARY_PRESET_COUNT).some(p=>p.name===selectedPreset);
     node(more,"summary","More examples");
     const extra=node(more,"div"); extra.className="preset-row";
     for(const [index,preset] of schema.presets.entries()) {
-      const item=node(index<4?choices:extra,"div"); item.className="preset-item";
+      const item=node(index<PRIMARY_PRESET_COUNT?choices:extra,"div"); item.className="preset-item";
       const btn=action(item,preset.name,()=>{draft=structuredClone(preset.draft);
         window.researchRisk.load(draft.risk);selectedPreset=preset.name;visibleSide="entry";render();});
       btn.setAttribute("aria-pressed",String(selectedPreset===preset.name));
@@ -220,7 +224,8 @@
       const info=node(details,"summary","ⓘ");info.setAttribute("aria-label","About "+preset.name);
       node(details,"p",preset.description);
     }
-    const ruleNavigation=node(root,"div"); ruleNavigation.className="rule-navigation";
+  }
+  function renderDirection(ruleNavigation) {
     const direction=node(ruleNavigation,"div"); direction.className="direction-row";
     direction.setAttribute("role","group"); direction.setAttribute("aria-label","Direction");
     node(direction,"strong","Direction");
@@ -229,6 +234,12 @@
       radio.type="radio"; radio.name="builder-direction"; radio.value=value; radio.checked=draft.direction===value;
       radio.onchange=()=>{draft.direction=value;schedule();}; node(label,"span",text);
     }
+  }
+  function render() {
+    root.replaceChildren();
+    renderPresets();
+    const ruleNavigation=node(root,"div"); ruleNavigation.className="rule-navigation";
+    renderDirection(ruleNavigation);
     const tabs=node(ruleNavigation,"div"); tabs.className="rule-tabs";
     const panels={}, switches={};
     function show(side) {

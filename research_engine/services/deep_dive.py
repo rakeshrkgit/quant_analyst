@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from statistics import fmean
 from typing import Any
 
-from research_engine.mcp_client import MCPFailure, NSEClient
+from research_engine.mcp_client import MCPFailure, NSEClient, Observation
 from research_engine.services.dashboard import (
     Cell,
     Row,
@@ -15,6 +15,8 @@ from research_engine.services.dashboard import (
     list_widget,
     table,
 )
+
+_MIN_ALPHA_CLOSES = 3
 
 
 def months_before(day: date, months: int) -> date:
@@ -51,6 +53,13 @@ def _history_cursor(
     return following
 
 
+_SUMMARY_MAX_MONTHS = 24
+_HISTORY_PAGE_MONTHS = 3
+_HISTORY_COLUMNS = {
+    key: key for key in ("date", "open", "high", "low", "close", "volume")
+}
+
+
 async def history(
     client: NSEClient, symbol: str, end: date, months: int, *, index: bool = False
 ) -> list[Row]:
@@ -60,11 +69,11 @@ async def history(
     start = months_before(end, months)
     cursor = end
     records: dict[str, dict[str, Any]] = {}
-    for _ in range((months + 2) // 3 + 2):
+    for _ in range((months + _HISTORY_PAGE_MONTHS - 1) // _HISTORY_PAGE_MONTHS + 2):
         reply = await client.call(
             tool,
             ttl="historical" if cursor == end else "completed",
-            months=min(3, months),
+            months=min(_HISTORY_PAGE_MONTHS, months),
             endDate=str(cursor),
             **{key: symbol},
         )
@@ -77,10 +86,7 @@ async def history(
         cursor = following
     else:
         raise MCPFailure(tool, "NSE history did not reach the selected range")
-    return table(
-        (records[d] for d in sorted(records)),
-        {key: key for key in ("date", "open", "high", "low", "close", "volume")},
-    )
+    return table((records[d] for d in sorted(records)), _HISTORY_COLUMNS)
 
 
 def series(rows: list[Row], name: str) -> list[Row]:
@@ -130,6 +136,47 @@ def _align_series(
     return stock, benchmark, common
 
 
+async def _relative_summary(
+    client: NSEClient,
+    symbol: str,
+    index: str,
+    end: date,
+    months: int,
+    two_indices: bool,
+) -> Observation:
+    max_months = min(months, _SUMMARY_MAX_MONTHS)
+    if two_indices:
+        return await client.call(
+            "compare_indices",
+            ttl="analytical",
+            indexNames=[symbol, index],
+            months=max_months,
+            date=str(end),
+        )
+    return await client.call(
+        "get_stock_vs_index",
+        ttl="analytical",
+        symbol=symbol,
+        indexName=index,
+        months=max_months,
+        date=str(end),
+    )
+
+
+def _relative_note(
+    stock: list[Row], benchmark: list[Row], summary: Observation, two_indices: bool
+) -> str:
+    detail = summary.data.get("outperformance_pct_points")
+    note = "Aligned NSE closing prices rebased to 100."
+    if detail is not None:
+        note += f" NSE reported relative outperformance: {detail:+g} percentage points over its comparison window."
+    if not two_indices and (alpha := daily_alpha(stock, benchmark)) is not None:
+        note += (
+            f" Raw-price daily regression alpha: {alpha:+.3f}% (zero risk-free rate)."
+        )
+    return note
+
+
 async def relative(
     client: NSEClient,
     symbol: str,
@@ -143,38 +190,14 @@ async def relative(
     left, right, summary = await gather(
         history(client, symbol, end, months, index=two_indices),
         history(client, index, end, months, index=True),
-        client.call(
-            "compare_indices",
-            ttl="analytical",
-            indexNames=[symbol, index],
-            months=min(months, 24),
-            date=str(end),
-        )
-        if two_indices
-        else client.call(
-            "get_stock_vs_index",
-            ttl="analytical",
-            symbol=symbol,
-            indexName=index,
-            months=min(months, 24),
-            date=str(end),
-        ),
+        _relative_summary(client, symbol, index, end, months, two_indices),
     )
     stock, benchmark, common = _align_series(left, right, symbol, index)
-    rows = stock + benchmark
-    detail = summary.data.get("outperformance_pct_points")
-    note = "Aligned NSE closing prices rebased to 100."
-    if detail is not None:
-        note += f" NSE reported relative outperformance: {detail:+g} percentage points over its comparison window."
-    if not two_indices and (alpha := daily_alpha(stock, benchmark)) is not None:
-        note += (
-            f" Raw-price daily regression alpha: {alpha:+.3f}% (zero risk-free rate)."
-        )
     return Widget(
-        rows=rows,
+        rows=stock + benchmark,
         as_of=str(max(common, key=str)) if common else summary.retrieved_at,
         chart="lines",
-        note=note,
+        note=_relative_note(stock, benchmark, summary, two_indices),
     )
 
 
@@ -187,7 +210,7 @@ def _simple_returns(rows: list[Row]) -> list[float] | None:
 
 def daily_alpha(stock: list[Row], index: list[Row]) -> float | None:
     """Return the percentage intercept of aligned daily simple returns."""
-    if len(stock) != len(index) or len(stock) < 3:
+    if len(stock) != len(index) or len(stock) < _MIN_ALPHA_CLOSES:
         return None
     left, right = _simple_returns(stock), _simple_returns(index)
     if left is None or right is None:

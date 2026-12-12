@@ -4,6 +4,18 @@ from reports.model import Chart, Section, interval, number
 from research_engine.pipeline import Research
 from validation.ledger import OOS_CONTAMINATED
 
+_MINIMUM_COMPARABLE_TRIALS = 2
+
+_WALK_COLUMNS = (
+    "Train start",
+    "Train end",
+    "Test start",
+    "Test end",
+    "Test CAGR",
+    "Test Sharpe",
+)
+_MONTE_CARLO_CHART_PATHS = 80
+
 
 def _holdout_lines(result: Research) -> tuple[str, ...]:
     days = result.market.dates
@@ -37,27 +49,29 @@ def _walk_section(result: Research) -> Section:
     return Section(
         "Walk-Forward Results",
         () if walks else ("Insufficient history for a complete rolling window.",),
+        (_WALK_COLUMNS, *walks) if walks else (),
+    )
+
+
+def _monte_carlo_section(result: Research) -> Section:
+    mc = result.monte_carlo
+    paths = mc.curves[:_MONTE_CARLO_CHART_PATHS]
+    unit = "sessions" if result.strategy.risk else "trades"
+    return Section(
+        "Monte Carlo Results",
         (
-            (
-                "Train start",
-                "Train end",
-                "Test start",
-                "Test end",
-                "Test CAGR",
-                "Test Sharpe",
-            ),
-            *walks,
-        )
-        if walks
-        else (),
+            f"Permuted paths by {unit}: {len(mc.curves):,}. 95% maximum drawdown interval: "
+            f"{interval(mc.drawdown, percent=True)}.",
+            f"95% losing-streak interval: {interval(mc.losing_streak)} {unit}.",
+        ),
+        chart=Chart(tuple(range(len(paths[0]))), paths, "Growth of one unit")
+        if paths
+        else None,
     )
 
 
 def validation_sections(result: Research) -> tuple[Section, ...]:
     """Describe the walk-forward, holdout and resampling evidence."""
-    mc = result.monte_carlo
-    paths = mc.curves[:80]
-    unit = "sessions" if result.strategy.risk else "trades"
     sample = (
         "five-session portfolio blocks and independently sampled lots"
         if result.strategy.risk
@@ -67,17 +81,7 @@ def validation_sections(result: Research) -> tuple[Section, ...]:
         _walk_section(result),
         _sensitivity_section(result),
         Section("Out-of-Sample Results", _holdout_lines(result)),
-        Section(
-            "Monte Carlo Results",
-            (
-                f"Permuted paths by {unit}: {len(mc.curves):,}. 95% maximum drawdown interval: "
-                f"{interval(mc.drawdown, percent=True)}.",
-                f"95% losing-streak interval: {interval(mc.losing_streak)} {unit}.",
-            ),
-            chart=Chart(tuple(range(len(paths[0]))), paths, "Growth of one unit")
-            if paths
-            else None,
-        ),
+        _monte_carlo_section(result),
         Section(
             "Bootstrap Results",
             (
@@ -90,7 +94,7 @@ def validation_sections(result: Research) -> tuple[Section, ...]:
 
 def _sensitivity_section(result: Research) -> Section:
     grid = result.window_grid
-    if len(grid) < 2:
+    if len(grid) < _MINIMUM_COMPARABLE_TRIALS:
         return Section(
             "Parameter Sensitivity",
             ("No distinct valid neighboring rule windows were available.",),

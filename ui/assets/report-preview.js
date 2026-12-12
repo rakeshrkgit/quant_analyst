@@ -1,4 +1,4 @@
-(() => {
+{
   const tabs = document.getElementById("report-tabs");
   const preview = document.getElementById("report-preview");
   const views = {
@@ -45,4 +45,4 @@
   document.addEventListener("research-report", event => {
     active = "Summary"; preview.hidden = false; preview.src = event.detail;
   });
-})();
+}

@@ -11,6 +11,11 @@ from typing import Self
 from research_engine.indicators import Bar
 from research_engine.market_data import MarketData
 
+_MIN_VOLUME_HISTORY = 10
+_UNUSUAL_MOVE_Z = 2
+_UNUSUAL_VOLUME_MULTIPLE = 2
+_MIN_ALIGNED_HISTORY = 51
+
 
 @dataclass(frozen=True)
 class StockPulse:
@@ -47,7 +52,7 @@ def _volume_multiple(bars: Sequence[Bar]) -> float | None:
     sizes = [bar.volume for bar in bars[-21:-1] if bar.volume > 0]
     multiple = (
         bars[-1].volume / median(sizes)
-        if len(sizes) >= 10 and bars[-1].volume > 0
+        if len(sizes) >= _MIN_VOLUME_HISTORY and bars[-1].volume > 0
         else None
     )
     return multiple
@@ -61,9 +66,9 @@ def _pulse(asset: str, bars: Sequence[Bar], benchmark_return: float) -> StockPul
     z = (changes[-1] - fmean(history)) / deviation if deviation else None
     multiple = _volume_multiple(bars)
     flags = []
-    if z is not None and abs(z) >= 2:
+    if z is not None and abs(z) >= _UNUSUAL_MOVE_Z:
         flags.append("large move")
-    if multiple is not None and multiple >= 2:
+    if multiple is not None and multiple >= _UNUSUAL_VOLUME_MULTIPLE:
         flags.append("unusual volume")
     if multiple is None:
         flags.append("volume unavailable")
@@ -126,7 +131,7 @@ def _aligned_sessions(
 ) -> tuple[list[date], list[dict[date, Bar]]]:
     lookups = [dict(zip(market.dates, market.bars, strict=True)) for market in panel]
     dates = sorted(set.intersection(*(set(lookup) for lookup in lookups)))[-51:]
-    if len(dates) < 51:
+    if len(dates) < _MIN_ALIGNED_HISTORY:
         raise ValueError(
             "The desk requires 51 common sessions for SMA50 and return comparisons"
         )

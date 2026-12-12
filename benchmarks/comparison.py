@@ -8,13 +8,18 @@ from typing import Literal
 
 from backtest.engine import Result, execute, prepare_execution, run_backtest
 from backtest.options import OPTION_EXPIRY_SESSIONS
-from backtest.statistics import Metrics
+from backtest.statistics import MINIMUM_BACKTEST_SESSIONS, Metrics
 from codegen.signals import Signal, compile_strategy, signals
 from dsl.rules import ENTRY, EXIT, Strategy, parse_comparison
 from research_engine.indicators import Bar
 
 Verdict = Literal["Outperforms", "Inconclusive", "Underperforms"]
 RANDOM_RUNS = 1000
+
+
+_OUTPERFORMANCE_PERCENTILE = 95
+_UNDERPERFORMANCE_PERCENTILE = 5
+_RETURN_COMPARISON_TOLERANCE = 1e-12
 
 
 @dataclass(frozen=True)
@@ -57,34 +62,28 @@ def assess(
     """Require both comparable metrics and both empirical ranks to agree."""
     returns = observed.cagr - reference.cagr
     risk = observed.sharpe - reference.sharpe
-    epsilon = 1e-12
     verdict: Verdict = "Inconclusive"
-    if min(returns, risk) > epsilon and min(sharpe_percentile, cagr_percentile) >= 95:
-        verdict = "Outperforms"
-    if max(returns, risk) < -epsilon and max(sharpe_percentile, cagr_percentile) <= 5:
-        verdict = "Underperforms"
-    return Assessment(returns > epsilon, risk > epsilon, verdict)
-
-
-def random_schedule(
-    durations: Sequence[int],
-    sessions: int,
-    rng: Random,
-) -> tuple[tuple[int, int], ...]:
-    """Shuffle durations and sample an ordered fit over disjoint fill intervals."""
     if (
-        sessions < 2
-        or any(duration < 0 for duration in durations)
-        or durations.count(0) > 1
+        min(returns, risk) > _RETURN_COMPARISON_TOLERANCE
+        and min(sharpe_percentile, cagr_percentile) >= _OUTPERFORMANCE_PERCENTILE
     ):
-        raise ValueError("Trade durations cannot fit in the sample")
-    terminal = 0 in durations
-    spans = [duration + 1 for duration in durations if duration]
-    rng.shuffle(spans)
+        verdict = "Outperforms"
+    if (
+        max(returns, risk) < -_RETURN_COMPARISON_TOLERANCE
+        and max(sharpe_percentile, cagr_percentile) <= _UNDERPERFORMANCE_PERCENTILE
+    ):
+        verdict = "Underperforms"
+    return Assessment(
+        returns > _RETURN_COMPARISON_TOLERANCE,
+        risk > _RETURN_COMPARISON_TOLERANCE,
+        verdict,
+    )
+
+
+def _sample_intervals(
+    spans: list[int], slack: int, rng: Random
+) -> list[tuple[int, int]]:
     count = len(spans)
-    slack = sessions - 1 - sum(spans) - terminal
-    if slack < 0:
-        raise ValueError("Trade durations cannot fit in the sample")
     separators = sorted(rng.sample(range(slack + count), count))
     cursor = 1
     prior = -1
@@ -94,6 +93,28 @@ def random_schedule(
         schedule.append((cursor, cursor + span - 1))
         cursor += span
         prior = separator
+    return schedule
+
+
+def random_schedule(
+    durations: Sequence[int],
+    sessions: int,
+    rng: Random,
+) -> tuple[tuple[int, int], ...]:
+    """Shuffle durations and sample an ordered fit over disjoint fill intervals."""
+    if (
+        sessions < MINIMUM_BACKTEST_SESSIONS
+        or any(duration < 0 for duration in durations)
+        or durations.count(0) > 1
+    ):
+        raise ValueError("Trade durations cannot fit in the sample")
+    terminal = 0 in durations
+    spans = [duration + 1 for duration in durations if duration]
+    rng.shuffle(spans)
+    slack = sessions - 1 - sum(spans) - terminal
+    if slack < 0:
+        raise ValueError("Trade durations cannot fit in the sample")
+    schedule = _sample_intervals(spans, slack, rng)
     if terminal:
         schedule.append((sessions - 1, sessions - 1))
     return tuple(schedule)
@@ -156,9 +177,10 @@ def _managed_random(
 
 
 def _rank(value: float, alternatives: Sequence[float]) -> tuple[float, float]:
-    epsilon = 1e-12
-    below = sum(other < value - epsilon for other in alternatives)
-    tied = sum(abs(other - value) <= epsilon for other in alternatives)
+    below = sum(other < value - _RETURN_COMPARISON_TOLERANCE for other in alternatives)
+    tied = sum(
+        abs(other - value) <= _RETURN_COMPARISON_TOLERANCE for other in alternatives
+    )
     count = len(alternatives)
     return 100 * (below + 0.5 * tied) / count, (count - below + 1) / (count + 1)
 
@@ -190,15 +212,20 @@ def _ema(strategy: Strategy, bars: Sequence[Bar], seed: int) -> Metrics | None:
     return run_backtest(baseline, bars, seed).metrics
 
 
-def compare(strategy: Strategy, bars: Sequence[Bar], result: Result) -> Benchmarks:
-    """Compare a strategy with unconditional equity, directional EMA and matched entries."""
+def _buy_and_hold(strategy: Strategy, bars: Sequence[Bar], seed: int) -> Metrics:
     holding_flags = [(True, False)] + [(False, False)] * (len(bars) - 1)
     buy = execute(
         bars,
         holding_flags,
         strategy.model_copy(update={"strategy_type": "LONG_EQUITY", "risk": None}),
-        result.seed,
+        seed,
     ).metrics
+    return buy
+
+
+def compare(strategy: Strategy, bars: Sequence[Bar], result: Result) -> Benchmarks:
+    """Compare a strategy with unconditional equity, directional EMA and matched entries."""
+    buy = _buy_and_hold(strategy, bars, result.seed)
     reference = _ema(strategy, bars, result.seed)
     alternatives = _random_results(strategy, bars, result)
     sharpes = [item.sharpe for item in alternatives]

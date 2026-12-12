@@ -54,6 +54,26 @@ def _draw_paths(drawing: Any, chart: Chart, low: float, high: float) -> None:
             )
 
 
+def _draw_axis_label(drawing: Any, chart: Chart, values: Sequence[float]) -> None:
+    shapes = import_module("reportlab.graphics.shapes")
+    colors = import_module("reportlab.lib.colors")
+    label = f"{chart.y_axis}  |  observed range " + (
+        f"{min(values):.1%} to {max(values):.1%}"
+        if chart.percent
+        else f"{min(values):.3g} to {max(values):.3g}"
+    )
+    drawing.add(
+        shapes.String(
+            34,
+            8,
+            label,
+            fontSize=8,
+            fontName=_FONT,
+            fillColor=colors.HexColor("#254765"),
+        )
+    )
+
+
 def _figure(chart: Chart) -> Any:
     shapes = import_module("reportlab.graphics.shapes")
     colors = import_module("reportlab.lib.colors")
@@ -74,21 +94,7 @@ def _figure(chart: Chart) -> Any:
         _histogram(drawing, values, low, high)
     else:
         _draw_paths(drawing, chart, low, high)
-    label = f"{chart.y_axis}  |  observed range " + (
-        f"{min(values):.1%} to {max(values):.1%}"
-        if chart.percent
-        else f"{min(values):.3g} to {max(values):.3g}"
-    )
-    drawing.add(
-        shapes.String(
-            34,
-            8,
-            label,
-            fontSize=8,
-            fontName=_FONT,
-            fillColor=colors.HexColor("#254765"),
-        )
-    )
+    _draw_axis_label(drawing, chart, values)
     return drawing
 
 
@@ -152,6 +158,27 @@ def _section_table(section: Section, body: Any, layout: Any, colors: Any) -> Any
     return table
 
 
+def _story_sections(
+    model: tuple[Section, ...], body: Any, heading: Any, layout: Any, colors: Any
+) -> list[Any]:
+    story: list[Any] = []
+    for section in model:
+        block = [layout.Paragraph(escape(section.title), heading)]
+        for line in section.text:
+            value = escape(line)
+            if line.startswith(
+                ("SYNTHETIC DATA", "MODELED OPTION PRICES", "OOS CONTAMINATED")
+            ):
+                value = f"<b>{value}</b>"
+            block.append(layout.Paragraph(value, body))
+        if section.table:
+            block.append(_section_table(section, body, layout, colors))
+        if section.chart:
+            block.append(_figure(section.chart))
+        story.append(layout.KeepTogether(block))
+    return story
+
+
 def write_pdf(path: Path, model: tuple[Section, ...]) -> None:
     """Write readable tables, vector charts and a footer on each page."""
     _fonts()
@@ -167,20 +194,7 @@ def write_pdf(path: Path, model: tuple[Section, ...]) -> None:
     heading.textColor = colors.HexColor("#133d5a")
     styles["Title"].fontName = _FONT + "Bold"
     story = [layout.Paragraph(TITLE, styles["Title"]), layout.Paragraph(NOTICE, body)]
-    for section in model:
-        block = [layout.Paragraph(escape(section.title), heading)]
-        for line in section.text:
-            value = escape(line)
-            if line.startswith(
-                ("SYNTHETIC DATA", "MODELED OPTION PRICES", "OOS CONTAMINATED")
-            ):
-                value = f"<b>{value}</b>"
-            block.append(layout.Paragraph(value, body))
-        if section.table:
-            block.append(_section_table(section, body, layout, colors))
-        if section.chart:
-            block.append(_figure(section.chart))
-        story.append(layout.KeepTogether(block))
+    story.extend(_story_sections(model, body, heading, layout, colors))
     doc = layout.SimpleDocTemplate(
         str(path),
         leftMargin=58,

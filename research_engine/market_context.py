@@ -14,8 +14,24 @@ from research_engine.context_data import (
     utc_key,
 )
 from research_engine.context_options import options_panel
-from research_engine.context_panels import difference, history_by_session, panel, stamp
+from research_engine.context_panels import (
+    OBSERVATION_STALE_DAYS,
+    difference,
+    history_by_session,
+    panel,
+    stamp,
+)
 from scripts.universe_study import UNIVERSE
+
+_MINIMUM_BREADTH_HISTORY = 2
+_CALENDAR_WEEK_DAYS = 7
+_WEEKDAY_COUNT = 5
+_FLOW_LOOKBACK_SESSIONS = 5
+_SHORT_TREND_SESSIONS = 5
+_LONG_TREND_SESSIONS = 20
+_SKEW_ALERT_POINTS = 3
+_OI_ALERT_DROP = 0.15
+_BREADTH_ALERT_DROP = 0.15
 
 SECTORS = {
     "Bank": "^NSEBANK",
@@ -44,7 +60,11 @@ def _flow_movement(history: list[Flows], data: dict[str, Any]) -> None:
     for field in ("fii", "dii"):
         values = [getattr(item, field) for item in history]
         streak = _signed_streak(values)
-        data[field + "_5"] = sum(values[-5:]) if len(values) >= 5 else None
+        data[field + "_5"] = (
+            sum(values[-_FLOW_LOOKBACK_SESSIONS:])
+            if len(values) >= _FLOW_LOOKBACK_SESSIONS
+            else None
+        )
         data[field + "_streak"] = streak
 
 
@@ -66,7 +86,11 @@ def _flows(items: list[Flows], day: date) -> dict[str, Any]:
         current = history[-1]
         data = current.model_dump(mode="json")
         _flow_movement(history, data)
-        groups.append(panel(data, current, day, insufficient=len(history) < 5))
+        groups.append(
+            panel(
+                data, current, day, insufficient=len(history) < _FLOW_LOOKBACK_SESSIONS
+            )
+        )
     return panel(groups, latest, day)
 
 
@@ -108,8 +132,31 @@ def _recorded_breadth(items: list[Breadth], day: date) -> dict[str, Any]:
         {"universe": universe, **entries[-1], "history": entries},
         latest,
         day,
-        insufficient=len(entries) < 2
+        insufficient=len(entries) < _MINIMUM_BREADTH_HISTORY
         or entries[-1]["covered"] < entries[-1]["members"],
+    )
+
+
+def _basket_history(
+    prices: dict[str, Prices], dates: list[date]
+) -> list[dict[str, Any]]:
+    history_rows = []
+    for first, last in zip(dates, dates[1:]):
+        members = {
+            symbol: _return(prices.get(symbol), first, last) for symbol in UNIVERSE
+        }
+        history_rows.append({"session": str(last), **_movement(members)})
+    return history_rows
+
+
+def _latest_breadth_input(prices: dict[str, Prices], start: date, end: date) -> Prices:
+    return max(
+        (
+            series
+            for symbol, series in prices.items()
+            if symbol in UNIVERSE and _return(series, start, end) is not None
+        ),
+        key=lambda row: utc_key(row.observed_at),
     )
 
 
@@ -122,23 +169,11 @@ def _breadth(
     if not index:
         return panel(None, None, day)
     dates = sorted(index.closes)
-    history_rows = []
-    for first, last in zip(dates, dates[1:]):
-        members = {
-            symbol: _return(prices.get(symbol), first, last) for symbol in UNIVERSE
-        }
-        history_rows.append({"session": str(last), **_movement(members)})
+    history_rows = _basket_history(prices, dates)
     current = history_rows[-1]
     if not current["covered"]:
         return panel({"universe": "Ten-stock research basket", **current}, None, day)
-    latest_price = max(
-        (
-            series
-            for symbol, series in prices.items()
-            if symbol in UNIVERSE and _return(series, dates[-2], dates[-1]) is not None
-        ),
-        key=lambda row: utc_key(row.observed_at),
-    )
+    latest_price = _latest_breadth_input(prices, dates[-2], dates[-1])
     result = panel(
         {"universe": "Ten-stock research basket", **current, "history": history_rows},
         index,
@@ -165,7 +200,7 @@ def _rotation_periods(index: Prices, day: date) -> PeriodBounds:
     monday = (
         day
         - timedelta(days=day.weekday())
-        + timedelta(days=7 if day.weekday() >= 5 else 0)
+        + timedelta(days=_CALENDAR_WEEK_DAYS if day.weekday() >= _WEEKDAY_COUNT else 0)
     )
     completed = [d for d in dates if d < monday]
     week_end = completed[-1] if completed else None
@@ -176,7 +211,9 @@ def _rotation_periods(index: Prices, day: date) -> PeriodBounds:
         and (week_end - timedelta(days=week_end.weekday()) - d).days in range(1, 8)
     ]
     return {
-        "five_sessions": (dates[-6], dates[-1]) if len(dates) >= 6 else None,
+        "five_sessions": (dates[-(_SHORT_TREND_SESSIONS + 1)], dates[-1])
+        if len(dates) > _SHORT_TREND_SESSIONS
+        else None,
         "completed_week": (prior_week[-1], week_end)
         if prior_week and week_end
         else None,
@@ -188,7 +225,7 @@ def _sector_status(
 ) -> str:
     if series is None:
         return "missing"
-    if (day - series.session).days > 7:
+    if (day - series.session).days > OBSERVATION_STALE_DAYS:
         return "stale"
     if any(row[key] is None for key in periods):
         return "insufficient history"
@@ -258,7 +295,7 @@ def _options_alerts(options: dict[str, Any]) -> list[dict[str, Any]]:
     if options["status"] not in {"missing", "stale"}:
         data = options["data"]
         change = difference(data["skew_pp"], data["prior_skew_pp"])
-        if change is not None and change >= 3:
+        if change is not None and change >= _SKEW_ALERT_POINTS:
             alerts.append(
                 {
                     "severity": "watch",
@@ -269,7 +306,7 @@ def _options_alerts(options: dict[str, Any]) -> list[dict[str, Any]]:
                 }
             )
         oi = data["near_spot_oi_change"]
-        if oi is not None and oi <= -0.15:
+        if oi is not None and oi <= -_OI_ALERT_DROP:
             alerts.append(
                 {
                     "severity": "watch",
@@ -285,7 +322,10 @@ def _options_alerts(options: dict[str, Any]) -> list[dict[str, Any]]:
 def _flow_alerts(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     alerts = []
     for group in groups:
-        if group["status"] != "stale" and group["data"]["fii_streak"] <= -5:
+        if (
+            group["status"] != "stale"
+            and group["data"]["fii_streak"] <= -_FLOW_LOOKBACK_SESSIONS
+        ):
             alerts.append(
                 {
                     "severity": "watch",
@@ -305,14 +345,14 @@ def _breadth_alerts(
     if (
         breadth["status"] == "available"
         and price["status"] == "available"
-        and len(breadth["data"]["history"]) >= 2
+        and len(breadth["data"]["history"]) >= _MINIMUM_BREADTH_HISTORY
     ):
         history = breadth["data"]["history"]
         latest, prior = history[-1], history[-2]
         change = difference(latest["advance_share"], prior["advance_share"])
         if (
             change is not None
-            and change <= -0.15
+            and change <= -_BREADTH_ALERT_DROP
             and price["data"]["daily_return"] > 0
             and latest["session"] == price["source"]["session"]
             and prior["covered"] == prior["members"]
@@ -351,16 +391,20 @@ def _nifty_panel(index: Prices | None, day: date) -> dict[str, Any]:
         {
             "close": index.closes[dates[-1]],
             "daily_return": _return(index, dates[-2], dates[-1]),
-            "five_session_return": _return(index, dates[-6], dates[-1])
-            if len(dates) >= 6
+            "five_session_return": _return(
+                index, dates[-(_SHORT_TREND_SESSIONS + 1)], dates[-1]
+            )
+            if len(dates) > _SHORT_TREND_SESSIONS
             else None,
-            "twenty_session_return": _return(index, dates[-21], dates[-1])
-            if len(dates) >= 21
+            "twenty_session_return": _return(
+                index, dates[-(_LONG_TREND_SESSIONS + 1)], dates[-1]
+            )
+            if len(dates) > _LONG_TREND_SESSIONS
             else None,
             "drawdown_from_20_session_high": index.closes[dates[-1]]
-            / max(index.closes[d] for d in dates[-20:])
+            / max(index.closes[d] for d in dates[-_LONG_TREND_SESSIONS:])
             - 1
-            if len(dates) >= 20
+            if len(dates) >= _LONG_TREND_SESSIONS
             else None,
             "history": [{"session": str(d), "close": index.closes[d]} for d in dates],
             "adjustment": index.adjustment,
@@ -412,6 +456,19 @@ def _options_context(
     }
 
 
+def _market_panels(items: list[Observation], day: date) -> dict[str, Any]:
+    prices = _latest_prices(items)
+    return {
+        "nifty": _nifty_panel(prices.get("NIFTY"), day),
+        "flows": _flows([item for item in items if isinstance(item, Flows)], day),
+        "breadth": _breadth(
+            [item for item in items if isinstance(item, Breadth)], prices, day
+        ),
+        "exchange_breadth": _exchange_panel(items, day),
+        "rotation": _rotation(prices, day),
+    }
+
+
 def build_context(
     observations: list[Observation],
     cutoff: datetime,
@@ -430,17 +487,10 @@ def build_context(
         and item.synthetic == synthetic
         and (include_options or not isinstance(item, Options))
     ]
-    prices = _latest_prices(items)
     report = {
         "as_of": as_of,
         "synthetic": synthetic,
-        "nifty": _nifty_panel(prices.get("NIFTY"), day),
-        "flows": _flows([item for item in items if isinstance(item, Flows)], day),
-        "breadth": _breadth(
-            [item for item in items if isinstance(item, Breadth)], prices, day
-        ),
-        "exchange_breadth": _exchange_panel(items, day),
-        "rotation": _rotation(prices, day),
+        **_market_panels(items, day),
         "inputs": [item.model_dump(mode="json") for item in items],
     }
     if include_options:

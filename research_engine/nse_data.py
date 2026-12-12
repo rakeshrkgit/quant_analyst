@@ -17,6 +17,12 @@ ENDPOINTS: dict[Server, str] = {
     "bhavcopy": ENDPOINT,
     "cash-market": "https://mcp.nseindia.in/cmmkt/mcp",
 }
+MAX_BULK_SYMBOLS = 50
+_MAX_RESPONSE_BYTES = 1_000_000
+_MAX_SYMBOL_LENGTH = 100
+_MAX_QUERY_TEXT = 250
+_MAX_QUERY_INTEGER = 500
+
 MARKET_TOOLS = {
     "bhavcopy": frozenset(
         """
@@ -50,8 +56,8 @@ def _post(
             headers["Mcp-Session-Id"] = session_id
         if "id" not in message:
             return {}
-        body = response.read(1_000_001)
-        if len(body) > 1_000_000:
+        body = response.read(_MAX_RESPONSE_BYTES + 1)
+        if len(body) > _MAX_RESPONSE_BYTES:
             raise ValueError("NSE MCP response exceeded one megabyte")
     reply = json.loads(body)
     if (
@@ -139,16 +145,18 @@ def tool_catalog(server: Server) -> tuple[dict[str, Any], ...]:
 def _valid_symbols(value: object) -> bool:
     return (
         isinstance(value, list)
-        and len(value) <= 50
-        and all(isinstance(item, str) and len(item) <= 100 for item in value)
+        and len(value) <= MAX_BULK_SYMBOLS
+        and all(
+            isinstance(item, str) and len(item) <= _MAX_SYMBOL_LENGTH for item in value
+        )
     )
 
 
 def _valid_argument(kind: str | None, value: object) -> bool:
     if kind == "string":
-        return isinstance(value, str) and len(value) <= 250
+        return isinstance(value, str) and len(value) <= _MAX_QUERY_TEXT
     if kind == "integer":
-        return type(value) is int and 0 <= value <= 500
+        return type(value) is int and 0 <= value <= _MAX_QUERY_INTEGER
     return kind == "array" and _valid_symbols(value)
 
 

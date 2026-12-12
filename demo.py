@@ -25,16 +25,12 @@ from research_engine.service import (
 )
 from risk.overfit import HIGH_RISK_SCORE
 
+_FEBRUARY = 2
+_NON_LEAP_FEBRUARY_LAST_DAY = 28
+_LEAP_DAY = 29
 
-def _parser() -> ArgumentParser:
-    parser = ArgumentParser(description=__doc__)
-    ideas = parser.add_mutually_exclusive_group()
-    ideas.add_argument(
-        "--idea", default=DEFAULT_IDEA, help="Supported plain-English strategy idea."
-    )
-    ideas.add_argument(
-        "--bad", action="store_true", help="Run the deliberately overfit fixture."
-    )
+
+def _market_arguments(parser: ArgumentParser) -> None:
     parser.add_argument(
         "--offline",
         action="store_true",
@@ -51,6 +47,18 @@ def _parser() -> ArgumentParser:
         type=date.fromisoformat,
         help="Exclusive end for --years (YYYY-MM-DD).",
     )
+
+
+def _parser() -> ArgumentParser:
+    parser = ArgumentParser(description=__doc__)
+    ideas = parser.add_mutually_exclusive_group()
+    ideas.add_argument(
+        "--idea", default=DEFAULT_IDEA, help="Supported plain-English strategy idea."
+    )
+    ideas.add_argument(
+        "--bad", action="store_true", help="Run the deliberately overfit fixture."
+    )
+    _market_arguments(parser)
     parser.add_argument(
         "--output",
         type=Path,
@@ -118,7 +126,11 @@ def _demo_inputs(args: Namespace) -> tuple[str, Path, Path | None, MarketData | 
 
 def _fetch_history(idea: str, years: int, end_date: date | None) -> MarketData:
     end = end_date or date.today()
-    day = 28 if end.month == 2 and end.day == 29 else end.day
+    day = (
+        _NON_LEAP_FEBRUARY_LAST_DAY
+        if end.month == _FEBRUARY and end.day == _LEAP_DAY
+        else end.day
+    )
     start = date(end.year - years, end.month, day)
     return YahooProvider().fetch_range(parse_idea(idea).asset, start, end)
 

@@ -145,6 +145,19 @@
     Plotly.react(target,[{x:ordered.map(row=>row.date),y:ordered.map(row=>row.close),mode:"lines",name:"Close"}],
       {height:310,margin:{l:65,r:20,t:20,b:50},yaxis:{title:"Provider close"}},{responsive:true,displaylogo:false});
   }
+  function showResponse(data, server, name) {
+    response = data;
+    $("title").textContent = readable(name);
+    $("provenance").textContent = "NSE " + server + " · Retrieved " + data.retrieved_at + " · Use the provider dates to identify the market session.";
+    $("raw").textContent = JSON.stringify(data,null,2);
+    $("data").replaceChildren();
+    const values = contents(data.result);
+    if (Array.isArray(values)) values.forEach(value => render($("data"),value));
+    else render($("data"),values);
+    if (!$("data").children.length) add($("data"),"p","No displayable rows. See the provider response below.");
+    $("results").hidden = false; $("status").textContent = "NSE response received.";
+    plot(values);
+  }
   $("form").addEventListener("submit", async event => {
     event.preventDefault();
     const token = ++generation, server = $("server").value, name = $("tool").value;
@@ -162,24 +175,12 @@
       const data = await res.json();
       if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the entered arguments.");
       if (token !== generation) return;
-      response = data;
-      $("title").textContent = readable(name);
-      $("provenance").textContent = "NSE " + server + " · Retrieved " + data.retrieved_at + " · Use the provider dates to identify the market session.";
-      $("raw").textContent = JSON.stringify(data,null,2);
-      $("data").replaceChildren();
-      const values = contents(data.result);
-      if (Array.isArray(values)) values.forEach(value => render($("data"),value));
-      else render($("data"),values);
-      if (!$("data").children.length) add($("data"),"p","No displayable rows. See the provider response below.");
-      $("results").hidden = false; $("status").textContent = "NSE response received.";
-      plot(values);
+      showResponse(data, server, name);
     } catch (error) { if (token === generation) $("status").textContent = error.message; }
     finally { if (token === generation) $("run").disabled = false; }
   });
   $("download").addEventListener("click", () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(response,null,2)],{type:"application/json"}));
-    const link = document.createElement("a");
-    link.href = url; link.download = response.tool + ".json"; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
+    window.downloadArtifact(JSON.stringify(response,null,2), "application/json", response.tool + ".json");
   });
   $("server").addEventListener("change",loadCatalog);
   $("tool").addEventListener("change", () => { ++generation; $("results").hidden = true; fields(); });

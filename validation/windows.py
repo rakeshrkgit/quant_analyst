@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from backtest.engine import Result, execute
-from backtest.statistics import SESSIONS_PER_YEAR, Metrics
+from backtest.statistics import MINIMUM_BACKTEST_SESSIONS, SESSIONS_PER_YEAR, Metrics
 from codegen.signals import compile_strategy, signals
 from dsl.rules import Strategy
 from research_engine.indicators import Bar
@@ -25,7 +25,7 @@ class WalkResult:
 def split_index(sessions: int) -> int:
     """Return the exclusive development boundary, reserving the final 30%."""
     development = sessions * 7 // 10
-    if min(development, sessions - development) < 2:
+    if min(development, sessions - development) < MINIMUM_BACKTEST_SESSIONS:
         raise ValueError("Development and holdout each require at least two sessions")
     return development
 
@@ -38,7 +38,7 @@ def run_period(
     seed: int,
 ) -> Result:
     """Backtest an exclusive-ended window with causal indicators and a fresh position."""
-    if not 0 <= start < end <= len(bars) or end - start < 2:
+    if not 0 <= start < end <= len(bars) or end - start < MINIMUM_BACKTEST_SESSIONS:
         raise ValueError("Invalid backtest range")
     history = bars[:end]
     flags = signals(compile_strategy(strategy), history)
@@ -57,7 +57,7 @@ def walk_forward(
     fit: Fit | None = None,
 ) -> tuple[WalkResult, ...]:
     """Roll adjacent train/test windows wholly within development data."""
-    if min(train_sessions, test_sessions) < 2:
+    if min(train_sessions, test_sessions) < MINIMUM_BACKTEST_SESSIONS:
         raise ValueError("Training and test windows each require at least two sessions")
     windows = []
     width = train_sessions + test_sessions

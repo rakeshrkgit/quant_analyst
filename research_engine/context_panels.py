@@ -6,6 +6,8 @@ from typing import Any, TypeVar
 
 from research_engine.context_data import Breadth, Flows, Observation, Options, utc_key
 
+OBSERVATION_STALE_DAYS = 7
+
 T = TypeVar("T", Options, Flows, Breadth)
 
 
@@ -34,7 +36,7 @@ def panel(
         return {"status": "missing", "source": None, "data": data}
     status = (
         "stale"
-        if (day - record.session).days > 7
+        if (day - record.session).days > OBSERVATION_STALE_DAYS
         else ("insufficient history" if insufficient else "available")
     )
     return {"status": status, "source": stamp(record), "data": data}

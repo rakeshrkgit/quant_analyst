@@ -51,3 +51,5 @@ Validate report access against both run metadata and artifact provenance when a 
 Exercise optional deployment credentials with an actual browser and report download. Keep service health independent of credentials. Test overload and storage failure together so an error cannot consume a research slot indefinitely.
 
 Test the serialized error response when request validation rejects Infinity or NaN. Validate ASCII ticker characters before uppercasing so Unicode case expansion cannot select a different listing.
+
+Measure Python and both inline and external JavaScript by parsed function spans. Recheck source file lengths after extracting helpers. Verify the dashboard CSV and NSE Explorer JSON through actual browser download events when changing the shared download helper.

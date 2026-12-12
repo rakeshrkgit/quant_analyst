@@ -140,10 +140,12 @@ def _put_call_metrics(current: Options, peers: list[Options]) -> dict[str, Any]:
     return {
         "pcr": pcr,
         "pcr_1": difference(pcr, previous_pcr[-1] if peers else None),
-        "pcr_5": difference(pcr, previous_pcr[-5] if len(peers) >= 5 else None),
+        "pcr_5": difference(
+            pcr, previous_pcr[-_PCR_LOOKBACK] if len(peers) >= _PCR_LOOKBACK else None
+        ),
         "pcr_percentile": (
             100 * sum(v <= pcr for v in values) / len(values)
-            if pcr is not None and len(values) >= 5
+            if pcr is not None and len(values) >= _PCR_LOOKBACK
             else None
         ),
         "pcr_history": [
@@ -177,6 +179,45 @@ def _peak_oi_strikes(current: Options) -> dict[str, list[float]]:
     }
 
 
+_PCR_LOOKBACK = 5
+
+
+def _chain_diagnostics(
+    history: list[Options], current: Options, choices: list[date], peers: list[Options]
+) -> dict[str, Any]:
+    prior = peers[-1] if peers else None
+    iv = _iv(current)
+    return {
+        "expiry": str(current.expiry),
+        "expiries": list(map(str, choices)),
+        "spot": current.spot,
+        "strike_scope": "all imported strikes; comparisons require identical strike sets",
+        **_put_call_metrics(current, peers),
+        "iv": iv,
+        "iv_basis": "same strike nearest spot; ties favor the lower strike",
+        "skew_pp": iv["skew_pp"],
+        "prior_skew_pp": _iv(prior)["skew_pp"] if prior else None,
+        "term": _iv_term(history, current),
+        "max_pain": _max_pain(current),
+        **_near_spot_oi(current, prior),
+        **_peak_oi_strikes(current),
+        "dealer_gamma": None,
+        "strikes": _strike_table(current, prior),
+    }
+
+
+def _add_metric_status(raw: dict[str, Any], stale: bool) -> None:
+    for key in (
+        "pcr",
+        "pcr_1",
+        "pcr_5",
+        "pcr_percentile",
+        "skew_pp",
+        "near_spot_oi_change",
+    ):
+        raw.setdefault("metric_status", {})[key] = _metric_status(key, raw[key], stale)
+
+
 def options_panel(
     history: list[Options], expiry: date | None, day: date
 ) -> dict[str, Any]:
@@ -192,34 +233,7 @@ def options_panel(
     if current is None:
         return panel({"expiries": list(map(str, choices))}, None, day)
     peers = _comparable_chains(available, current)
-    prior = peers[-1] if peers else None
-    raw: dict[str, Any] = {
-        "expiry": str(current.expiry),
-        "expiries": list(map(str, choices)),
-        "spot": current.spot,
-        "strike_scope": "all imported strikes; comparisons require identical strike sets",
-        **_put_call_metrics(current, peers),
-        "iv": _iv(current),
-        "iv_basis": "same strike nearest spot; ties favor the lower strike",
-        "skew_pp": _iv(current)["skew_pp"],
-        "prior_skew_pp": _iv(prior)["skew_pp"] if prior else None,
-        "term": _iv_term(history, current),
-        "max_pain": _max_pain(current),
-        **_near_spot_oi(current, prior),
-        **_peak_oi_strikes(current),
-        "dealer_gamma": None,
-        "strikes": _strike_table(current, prior),
-    }
-    result = panel(raw, current, day, insufficient=len(peers) < 5)
-    for key in (
-        "pcr",
-        "pcr_1",
-        "pcr_5",
-        "pcr_percentile",
-        "skew_pp",
-        "near_spot_oi_change",
-    ):
-        raw.setdefault("metric_status", {})[key] = _metric_status(
-            key, raw[key], result["status"] == "stale"
-        )
+    raw = _chain_diagnostics(history, current, choices, peers)
+    result = panel(raw, current, day, insufficient=len(peers) < _PCR_LOOKBACK)
+    _add_metric_status(raw, result["status"] == "stale")
     return result

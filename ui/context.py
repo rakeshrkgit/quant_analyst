@@ -31,46 +31,59 @@ class NSEQuery(BaseModel):
     arguments: dict[str, Any] = Field(max_length=20)
 
 
+def _catalog(server: Server) -> tuple[dict[str, Any], ...]:
+    try:
+        return tool_catalog(server)
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            502, "NSE tool catalog is temporarily unavailable"
+        ) from error
+
+
+def _query(server: Server, name: str, request: NSEQuery) -> dict[str, Any]:
+    try:
+        data = run_tool(server, name, request.arguments)
+    except OSError as error:
+        raise HTTPException(502, "NSE data is temporarily unavailable") from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return {
+        "source": server,
+        "tool": name,
+        "retrieved_at": datetime.now(timezone.utc),
+        "result": data,
+    }
+
+
+def _explorer() -> FileResponse:
+    return FileResponse(Path(__file__).with_name("nse.html"), media_type="text/html")
+
+
+def _require_provider(disabled: bool) -> None:
+    if disabled:
+        raise HTTPException(503, "Live NSE providers are disabled in this deployment")
+
+
 def _nse_routes(disabled: bool) -> APIRouter:
     router = APIRouter()
 
-    @router.get("/market-context/nse", include_in_schema=False)
-    def explorer() -> FileResponse:
-        return FileResponse(
-            Path(__file__).with_name("nse.html"), media_type="text/html"
-        )
+    router.add_api_route(
+        "/market-context/nse",
+        _explorer,
+        methods=["GET"],
+        include_in_schema=False,
+        name="explorer",
+    )
 
     @router.get("/api/nse/{server}/tools")
     def catalog(server: Server) -> tuple[dict[str, Any], ...]:
-        if disabled:
-            raise HTTPException(
-                503, "Live NSE providers are disabled in this deployment"
-            )
-        try:
-            return tool_catalog(server)
-        except (OSError, ValueError) as error:
-            raise HTTPException(
-                502, "NSE tool catalog is temporarily unavailable"
-            ) from error
+        _require_provider(disabled)
+        return _catalog(server)
 
     @router.post("/api/nse/{server}/tools/{name}")
     def query(server: Server, name: str, request: NSEQuery) -> dict[str, Any]:
-        if disabled:
-            raise HTTPException(
-                503, "Live NSE providers are disabled in this deployment"
-            )
-        try:
-            data = run_tool(server, name, request.arguments)
-        except OSError as error:
-            raise HTTPException(502, "NSE data is temporarily unavailable") from error
-        except ValueError as error:
-            raise HTTPException(422, str(error)) from error
-        return {
-            "source": server,
-            "tool": name,
-            "retrieved_at": datetime.now(timezone.utc),
-            "result": data,
-        }
+        _require_provider(disabled)
+        return _query(server, name, request)
 
     return router
 
@@ -79,7 +92,13 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
     """Create page, offline diagnostics and journal routes."""
     router = APIRouter()
     router.include_router(_nse_routes(disable_providers))
+    _mount_context_pages(router)
+    _mount_brief(router, storage, disable_providers)
+    _mount_journal(router, storage)
+    return router
 
+
+def _mount_context_pages(router: APIRouter) -> None:
     @router.get("/market-context", include_in_schema=False)
     def page() -> FileResponse:
         return FileResponse(
@@ -95,6 +114,8 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
+
+def _mount_brief(router: APIRouter, storage: Path, disable_providers: bool) -> None:
     @router.get("/api/market-context")
     def brief(
         as_of: datetime | None = None,
@@ -120,6 +141,8 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
+
+def _mount_journal(router: APIRouter, storage: Path) -> None:
     @router.post("/api/market-context/hypotheses", status_code=201)
     def hypothesis(item: ContextHypothesis) -> dict[str, Any]:
         try:
@@ -129,5 +152,3 @@ def context_routes(storage: Path, *, disable_providers: bool = False) -> APIRout
                 )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-
-    return router

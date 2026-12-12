@@ -57,21 +57,7 @@ def stage(subject: str, paths: list[str]) -> tuple[str, bool]:
     return _infer_stage(subject, paths), True
 
 
-def generate() -> str:
-    """Read each commit once and render the stage index."""
-    raw = subprocess.check_output(
-        ["git", "log", "--reverse", "--format=%x1e%h%x1f%as%x1f%s", "--name-only"],
-        cwd=ROOT,
-        encoding="utf-8",
-    )
-    groups: dict[str, list[str]] = {name: [] for name in STAGES}
-    for record in raw.split("\x1e")[1:]:
-        header, *paths = record.strip().splitlines()
-        oid, date, subject = header.split("\x1f", 2)
-        name, inferred = stage(subject, [path for path in paths if path])
-        groups[name].append(
-            f"- {date} `{oid}` {subject}" + (" (inferred)" if inferred else "")
-        )
+def _render_index(groups: dict[str, list[str]]) -> str:
     lines = [
         "---",
         "type: Commit Index",
@@ -87,6 +73,24 @@ def generate() -> str:
             (f"## {name}", "", *(rows or ["No commits classified in this stage."]), "")
         )
     return "\n".join(lines)
+
+
+def generate() -> str:
+    """Read each commit once and render the stage index."""
+    raw = subprocess.check_output(
+        ["git", "log", "--reverse", "--format=%x1e%h%x1f%as%x1f%s", "--name-only"],
+        cwd=ROOT,
+        encoding="utf-8",
+    )
+    groups: dict[str, list[str]] = {name: [] for name in STAGES}
+    for record in raw.split("\x1e")[1:]:
+        header, *paths = record.strip().splitlines()
+        oid, date, subject = header.split("\x1f", 2)
+        name, inferred = stage(subject, [path for path in paths if path])
+        groups[name].append(
+            f"- {date} `{oid}` {subject}" + (" (inferred)" if inferred else "")
+        )
+    return _render_index(groups)
 
 
 if __name__ == "__main__":

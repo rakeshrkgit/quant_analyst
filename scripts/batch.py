@@ -13,6 +13,7 @@ from examples.fixtures import (
     load_fixtures,
 )
 from reports.content import NOTICE
+from reports.export import ReportPaths
 from research_engine.market_data import MarketData, synthetic_market
 from research_engine.pipeline import Research
 from research_engine.service import (
@@ -68,6 +69,22 @@ def _fixture_market(key: str, asset: str, sample: Sample) -> MarketData:
     )
 
 
+def _fixture_outcome(
+    fixture: Fixture, root: Path, result: Research, paths: ReportPaths
+) -> Outcome:
+    metrics = result.development.metrics
+    oos = result.holdout.metrics
+    return Outcome(
+        fixture.key,
+        _status(result),
+        paths.markdown.relative_to(root).as_posix(),
+        metrics.trade_count,
+        metrics.profit_factor,
+        result.overfit.score,
+        oos.cagr if oos else None,
+    )
+
+
 def _evaluate(fixture: Fixture, root: Path, sample: Sample) -> Outcome:
     if fixture.key == "lookahead":
         return Outcome(
@@ -91,17 +108,7 @@ def _evaluate(fixture: Fixture, root: Path, sample: Sample) -> Outcome:
         if fixture.key != "contradiction" or "contradictory" not in str(error):
             raise
         return Outcome(fixture.key, "rejected", reason=str(error))
-    metrics = result.development.metrics
-    oos = result.holdout.metrics
-    return Outcome(
-        fixture.key,
-        _status(result),
-        paths.markdown.relative_to(root).as_posix(),
-        metrics.trade_count,
-        metrics.profit_factor,
-        result.overfit.score,
-        oos.cagr if oos else None,
-    )
+    return _fixture_outcome(fixture, root, result, paths)
 
 
 def run_batch(output: Path) -> tuple[Outcome, ...]:

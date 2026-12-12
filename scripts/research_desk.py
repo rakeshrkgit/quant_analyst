@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.context_data import ContextStore, ExchangeBreadth
 from research_engine.market_data import (
     SYNTHETIC_BANNER,
@@ -24,22 +24,23 @@ def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.2f}"
 
 
+_STOCK_COLUMNS = (
+    "session",
+    "synthetic",
+    "asset",
+    "daily_return",
+    "relative_20",
+    "move_z",
+    "volume_ratio",
+    "above_sma50",
+    "flags",
+)
+
+
 def _write_stocks(output: Path, brief: DeskBrief) -> None:
     with (output / "stocks.csv").open("w", newline="", encoding="utf-8") as handle:
         csv = writer(handle)
-        csv.writerow(
-            (
-                "session",
-                "synthetic",
-                "asset",
-                "daily_return",
-                "relative_20",
-                "move_z",
-                "volume_ratio",
-                "above_sma50",
-                "flags",
-            )
-        )
+        csv.writerow(_STOCK_COLUMNS)
         for stock in brief.stocks:
             csv.writerow(
                 (
@@ -110,28 +111,15 @@ def _activity_lines(brief: DeskBrief) -> list[str]:
     return lines
 
 
-def write_brief(
-    brief: DeskBrief,
-    due: Sequence[Hypothesis],
-    directory: Path,
-    exchange: ExchangeBreadth | None = None,
-) -> Path:
-    """Write a readable daily briefing and the matching machine-readable universe."""
-    mode = "synthetic" if brief.synthetic else "market"
-    output = directory / f"{brief.session}-{mode}"
-    output.mkdir(parents=True, exist_ok=True)
-    _write_stocks(output, brief)
+def _brief_overview(brief: DeskBrief) -> list[str]:
     breadth_total = len(brief.stocks)
     unchanged = breadth_total - brief.advance_count - brief.decline_count
     lines = [
-        "---",
-        "type: Research Brief",
-        f'title: "NSE Research Desk {brief.session}"',
-        "---",
-        f"# NSE Research Desk — {brief.session}",
-        "",
-        NOTICE,
-        "",
+        *markdown_heading(
+            f'"NSE Research Desk {brief.session}"',
+            f"NSE Research Desk — {brief.session}",
+            kind="Research Brief",
+        ),
         *([f"**{SYNTHETIC_BANNER}**", ""] if brief.synthetic else []),
         f"Source: {', '.join(brief.providers)}. Latest common completed session: {brief.session}.",
         f"Price adjustments: {', '.join(brief.adjustments)}.",
@@ -146,6 +134,21 @@ def write_brief(
         "| Stock | Session return | 20-session relative | Move z-score | Volume multiple | Flags |",
         "|---|---:|---:|---:|---:|---|",
     ]
+    return lines
+
+
+def write_brief(
+    brief: DeskBrief,
+    due: Sequence[Hypothesis],
+    directory: Path,
+    exchange: ExchangeBreadth | None = None,
+) -> Path:
+    """Write a readable daily briefing and the matching machine-readable universe."""
+    mode = "synthetic" if brief.synthetic else "market"
+    output = directory / f"{brief.session}-{mode}"
+    output.mkdir(parents=True, exist_ok=True)
+    _write_stocks(output, brief)
+    lines = _brief_overview(brief)
     lines.extend(_activity_lines(brief))
     lines.extend(_exchange_lines(brief, exchange))
     lines.extend(_review_lines(due))
@@ -169,11 +172,7 @@ def _load(end: date, offline: bool) -> tuple[MarketData, list[MarketData]]:
     return panel[0], panel[1:]
 
 
-def _parser() -> ArgumentParser:
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, default=research_storage())
-    commands = parser.add_subparsers(dest="command", required=True)
-    brief = commands.add_parser("brief")
+def _brief_arguments(brief: ArgumentParser) -> None:
     brief.add_argument(
         "--end-date",
         type=date.fromisoformat,
@@ -187,6 +186,14 @@ def _parser() -> ArgumentParser:
         type=datetime.fromisoformat,
         help="Include matching archived NSE breadth available by this offset-aware timestamp.",
     )
+
+
+def _parser() -> ArgumentParser:
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, default=research_storage())
+    commands = parser.add_subparsers(dest="command", required=True)
+    brief = commands.add_parser("brief")
+    _brief_arguments(brief)
     note = commands.add_parser("note")
     note.add_argument("asset")
     note.add_argument("question")

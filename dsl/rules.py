@@ -11,7 +11,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from dsl.registry import REGISTRY, operand_parts, resolve_indicator
-from dsl.risk import Risk
+from dsl.risk import MAX_PERCENT, Risk
+
+_FULL_NOTIONAL_BPS = 10_000
 
 StrategyType = Literal["LONG_EQUITY", "SHORT_EQUITY", "OPTIONS_PUT", "OPTIONS_CALL"]
 Operand = str | float
@@ -21,6 +23,10 @@ _IDEA = re.compile(
     r"(?ai:(buy|long|short) (nifty|[a-z0-9&-]+\.ns)(?: (puts?|calls?))? when)\s*:?\s*(.+)",
     re.S,
 )
+MAX_STRATEGY_RULES = 48
+MAX_STRATEGY_TEXT = 2000
+_MAX_STRATEGY_OPERANDS = 24
+
 OPERATORS = {
     "<": "Is below",
     ">": "Is above",
@@ -117,13 +123,33 @@ def _parse_sides(
     sides = re.split(r"\s*;?\s*exit when\s*:?\s*", conditions, maxsplit=1)
     entries, *entry_alternatives = map(_conditions, sides[0].split(" or "))
     exit_alternatives: list[tuple[str, ...]] = []
-    if len(sides) == 2:
+    if len(sides) > 1:
         exits, *exit_alternatives = map(_conditions, sides[1].split(" or "))
     elif kind == "OPTIONS_PUT" and EXIT in entries:
         exits = (ENTRY,)
     else:
         raise ValueError("Specify an exit with 'exit when'")
     return entries, exits, entry_alternatives, exit_alternatives
+
+
+def _parse_matched_idea(match: re.Match[str], asset_override: str | None) -> Strategy:
+    verb, asset, option, conditions = match.groups()
+    if asset_override is not None and asset.upper() != asset_override:
+        raise ValueError(
+            f"The idea names {asset.upper()}, but the scrip field selects {asset_override}"
+        )
+    kind = _strategy_type(verb.lower(), option.lower() if option else None)
+    entries, exits, entry_alternatives, exit_alternatives = _parse_sides(
+        conditions.lower(), kind
+    )
+    return Strategy(
+        asset=asset.upper(),
+        strategy_type=kind,
+        entry_conditions=entries,
+        exit_conditions=exits,
+        entry_alternatives=tuple(entry_alternatives),
+        exit_alternatives=tuple(exit_alternatives),
+    )
 
 
 def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
@@ -144,23 +170,7 @@ def parse_idea(idea: str, *, asset_override: str | None = None) -> Strategy:
             "Expected a supported entry such as 'Buy NIFTY when RSI < 30; exit when RSI > 65'. "
             "Use the Strategy Builder to select rules."
         )
-    verb, asset, option, conditions = match.groups()
-    if asset_override is not None and asset.upper() != asset_override:
-        raise ValueError(
-            f"The idea names {asset.upper()}, but the scrip field selects {asset_override}"
-        )
-    kind = _strategy_type(verb.lower(), option.lower() if option else None)
-    entries, exits, entry_alternatives, exit_alternatives = _parse_sides(
-        conditions.lower(), kind
-    )
-    return Strategy(
-        asset=asset.upper(),
-        strategy_type=kind,
-        entry_conditions=entries,
-        exit_conditions=exits,
-        entry_alternatives=tuple(entry_alternatives),
-        exit_alternatives=tuple(exit_alternatives),
-    )
+    return _parse_matched_idea(match, asset_override)
 
 
 def _unknown_operand(text: str, base: str) -> ValueError:
@@ -231,7 +241,7 @@ def parse_comparison(condition: str) -> Comparison:
     lhs, operation, rhs = match.groups()
     if (
         operation.startswith("within")
-        and not 0 < float(operation.split()[1][:-1]) <= 100
+        and not 0 < float(operation.split()[1][:-1]) <= MAX_PERCENT
     ):
         raise ValueError("Use a distance greater than 0 and at most 100%")
     rule = Comparison(_operand(lhs), operation, _operand(rhs))
@@ -321,17 +331,17 @@ def validate(strategy: Strategy) -> Validation:
     operands: set[str] = set()
     for label in ("entry", "exit"):
         groups = strategy.branches(label)
-        if sum(map(len, groups)) > 48:
+        if sum(map(len, groups)) > MAX_STRATEGY_RULES:
             return Validation(False, f"Too many {label} conditions")
         outcome = _validate_branches(groups, label, operands)
         if not outcome.valid:
             return outcome
-    if len(operands) > 24:
+    if len(operands) > _MAX_STRATEGY_OPERANDS:
         return Validation(
             False, "Use at most 24 distinct indicator outputs or transforms"
         )
     parameters = strategy.parameters
-    if parameters.costs_bps + parameters.slippage_bps >= 10_000:
+    if parameters.costs_bps + parameters.slippage_bps >= _FULL_NOTIONAL_BPS:
         return Validation(False, "Total trading costs must be below 100%")
     return Validation(True)
 
@@ -347,27 +357,28 @@ def _validate_group(group: tuple[str, ...], label: str) -> Validation:
     return Validation(True)
 
 
+def _scaled_operand(value: Operand, scale: float) -> str:
+    base, transform, length = (
+        operand_parts(value) if isinstance(value, str) else ("", None, None)
+    )
+    indicator = resolve_indicator(base) if base else None
+    if indicator is None:
+        return value if isinstance(value, str) else format(Decimal(str(value)), "f")
+    identifier, line, window = indicator
+    if window is None:
+        return str(value)
+    parameter = REGISTRY[identifier].parameters[0]
+    resized = min(parameter.max, max(parameter.min, round(window * scale)))
+    token = REGISTRY[identifier].lines[line].format(id=identifier, period=resized)
+    return f"{token}__{transform}_{length}" if transform else token
+
+
 def vary_windows(strategy: Strategy, scale: float) -> Strategy:
     """Scale only explicit indicator lookbacks, leaving thresholds and costs stable."""
 
-    def operand(value: Operand) -> str:
-        base, transform, length = (
-            operand_parts(value) if isinstance(value, str) else ("", None, None)
-        )
-        indicator = resolve_indicator(base) if base else None
-        if indicator is None:
-            return value if isinstance(value, str) else format(Decimal(str(value)), "f")
-        identifier, line, window = indicator
-        if window is None:
-            return str(value)
-        parameter = REGISTRY[identifier].parameters[0]
-        resized = min(parameter.max, max(parameter.min, round(window * scale)))
-        token = REGISTRY[identifier].lines[line].format(id=identifier, period=resized)
-        return f"{token}__{transform}_{length}" if transform else token
-
     def comparison(text: str) -> str:
         rule = parse_comparison(text)
-        return f"{operand(rule.left)} {rule.operator} {operand(rule.right)}"
+        return f"{_scaled_operand(rule.left, scale)} {rule.operator} {_scaled_operand(rule.right, scale)}"
 
     return strategy.model_copy(
         update={

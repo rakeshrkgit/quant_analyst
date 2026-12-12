@@ -4,6 +4,9 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+MAX_PERCENT = 100
+_MAX_DISTANCE_MULTIPLE = 100
+
 
 class RiskModel(BaseModel):
     """Immutable settings with finite, explicit values."""
@@ -23,9 +26,9 @@ class Distance(RiskModel):
     @model_validator(mode="after")
     def check_units(self) -> Self:
         """Enforce sensible percentage and multiple bounds."""
-        if self.kind == "percent" and self.value > 100:
+        if self.kind == "percent" and self.value > MAX_PERCENT:
             raise ValueError("Percentage must be at most 100")
-        if self.kind in {"atr", "r"} and self.value > 100:
+        if self.kind in {"atr", "r"} and self.value > _MAX_DISTANCE_MULTIPLE:
             raise ValueError("Multiplier must be at most 100")
         return self
 
@@ -62,7 +65,7 @@ class Sizing(RiskModel):
     @model_validator(mode="after")
     def check_percent(self) -> Self:
         """Bound equity allocation and risk budgets."""
-        if self.kind in {"equity", "risk"} and self.value > 100:
+        if self.kind in {"equity", "risk"} and self.value > MAX_PERCENT:
             raise ValueError("Equity or risk allocation must be at most 100%")
         return self
 
@@ -81,9 +84,21 @@ class Execution(RiskModel):
     @model_validator(mode="after")
     def check_slippage(self) -> Self:
         """Reject percentage slippage that would erase the fill price."""
-        if self.slippage_unit == "percent" and self.slippage >= 100:
+        if self.slippage_unit == "percent" and self.slippage >= MAX_PERCENT:
             raise ValueError("Slippage must be below 100%")
         return self
+
+
+def _count_settings(value: object) -> int:
+    if isinstance(value, dict):
+        return sum(_count_settings(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return sum(map(_count_settings, value))
+    return int(value is not None)
+
+
+def _distance_parameters(spec: Distance | None) -> int:
+    return 0 if spec is None else 2 + int(spec.kind == "atr")
 
 
 class Risk(RiskModel):
@@ -163,7 +178,7 @@ class Risk(RiskModel):
             raise ValueError("R multiples and risk-based sizing require a stop loss")
 
     def _check_position_limits(self) -> None:
-        if sum(target.fraction_pct for target in self.targets) > 100:
+        if sum(target.fraction_pct for target in self.targets) > MAX_PERCENT:
             raise ValueError("Profit target fractions must total at most 100%")
         if self.breakeven_after_first and not self.targets:
             raise ValueError("Breakeven after target 1 requires a profit target")
@@ -177,29 +192,19 @@ class Risk(RiskModel):
     def parameter_count(self) -> int:
         """Count active exit parameters and changes to portfolio and execution defaults."""
 
-        def count(value: object) -> int:
-            if isinstance(value, dict):
-                return sum(count(item) for item in value.values())
-            if isinstance(value, (list, tuple)):
-                return sum(map(count, value))
-            return int(value is not None)
-
-        def distance(spec: Distance | None) -> int:
-            return 0 if spec is None else 2 + int(spec.kind == "atr")
-
-        exits = distance(self.stop) + sum(
-            distance(target) + 1 for target in self.targets
+        exits = _distance_parameters(self.stop) + sum(
+            _distance_parameters(target) + 1 for target in self.targets
         )
         if self.trail:
             exits += (
-                distance(self.trail)
+                _distance_parameters(self.trail)
                 + 1
-                + distance(self.trail.activation)
+                + _distance_parameters(self.trail.activation)
                 + int(self.trail.kind == "step")
             )
         if self.breakeven:
-            exits += distance(self.breakeven.trigger) + 1
-        return exits + count(
+            exits += _distance_parameters(self.breakeven.trigger) + 1
+        return exits + _count_settings(
             self.model_dump(
                 exclude_defaults=True,
                 exclude={
@@ -274,7 +279,7 @@ class Risk(RiskModel):
         stop = self.stop
         if self._fixed_target_wrong_side(short):
             return "The fixed target must be above the fixed stop for longs and below it for shorts."
-        if stop and stop.kind == "percent" and stop.value == 100 and not short:
+        if stop and stop.kind == "percent" and stop.value == MAX_PERCENT and not short:
             return "A long position needs a stop above zero. Set the stop below 100%."
         if short and self._has_unreachable_target():
             return (
@@ -284,7 +289,8 @@ class Risk(RiskModel):
 
     def _has_unreachable_target(self) -> bool:
         return any(
-            target.kind == "percent" and target.value == 100 for target in self.targets
+            target.kind == "percent" and target.value == MAX_PERCENT
+            for target in self.targets
         )
 
     def _fixed_target_wrong_side(self, short: bool) -> bool:

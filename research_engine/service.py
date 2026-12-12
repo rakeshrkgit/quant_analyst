@@ -44,6 +44,29 @@ def research_storage() -> Path:
     return Path(override) if override else DEFAULT_STORAGE
 
 
+def _research_input(
+    idea: str,
+    market: MarketData | None,
+    asset_override: str | None,
+    seed: int | None,
+    cache: Path,
+    offline: bool,
+) -> tuple[MarketData, int]:
+    config = sample_settings()
+    chosen_seed = config.seed if seed is None else seed
+    if market is None:
+        asset = parse_idea(idea, asset_override=asset_override).asset
+        market = load_market(
+            asset,
+            config.end,
+            config.sessions,
+            chosen_seed,
+            cache,
+            None if offline else configured_provider(),
+        )
+    return market, chosen_seed
+
+
 def research_and_export(
     idea: str,
     output: Path,
@@ -59,18 +82,9 @@ def research_and_export(
     risk: Risk | None = None,
 ) -> tuple[Research, ReportPaths]:
     """Resolve a daily data input, run research, and export all formats."""
-    config = sample_settings()
-    chosen_seed = config.seed if seed is None else seed
-    if market is None:
-        asset = parse_idea(idea, asset_override=asset_override).asset
-        market = load_market(
-            asset,
-            config.end,
-            config.sessions,
-            chosen_seed,
-            cache,
-            None if offline else configured_provider(),
-        )
+    market, chosen_seed = _research_input(
+        idea, market, asset_override, seed, cache, offline
+    )
     result = run_research(
         idea,
         market,

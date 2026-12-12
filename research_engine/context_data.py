@@ -9,6 +9,9 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+_NIFTY_100_MEMBER_COUNT = 100
+_MINIMUM_PRICE_SESSIONS = 2
+
 IST = timezone(timedelta(hours=5, minutes=30))
 Positive = Annotated[float, Field(gt=0)]
 Nonnegative = Annotated[float, Field(ge=0)]
@@ -98,7 +101,10 @@ class Breadth(ObservationBase):
             raise ValueError(
                 "Breadth requires effective membership on the observation session"
             )
-        if self.universe == "NIFTY 100" and len(self.members) != 100:
+        if (
+            self.universe == "NIFTY 100"
+            and len(self.members) != _NIFTY_100_MEMBER_COUNT
+        ):
             raise ValueError(
                 "NIFTY 100 requires 100 member identifiers, with null for missing prices"
             )
@@ -116,7 +122,10 @@ class Prices(ObservationBase):
     @model_validator(mode="after")
     def validate_closes(self) -> Self:
         """Require final session provenance to match the stored bars."""
-        if len(self.closes) < 2 or max(self.closes) != self.session:
+        if (
+            len(self.closes) < _MINIMUM_PRICE_SESSIONS
+            or max(self.closes) != self.session
+        ):
             raise ValueError(
                 "Price series requires at least two closes ending on its session"
             )

@@ -7,10 +7,26 @@ from math import prod
 
 from backtest.engine import Result
 from backtest.options import VOLATILITY_SESSIONS, realized_volatility
-from backtest.statistics import SESSIONS_PER_YEAR, Metrics, daily_returns
+from backtest.statistics import (
+    MINIMUM_BACKTEST_SESSIONS,
+    SESSIONS_PER_YEAR,
+    Metrics,
+    daily_returns,
+)
 from research_engine.indicators import Bar
 from research_engine.regimes import market_regimes
 from validation.resampling import worst_streak
+
+_DRAWDOWN_THRESHOLD = 0.25
+_SHARPE_THRESHOLD = 0.5
+_CONCENTRATION_THRESHOLD = 0.6
+
+
+STRESS_WINDOW = 5
+HIGH_VOLATILITY_FLOOR = 0.2
+CONCENTRATION_TRADE_COUNT = 3
+_STRESS_PERIOD_COUNT = 3
+_WORST_TRADE_COUNT = 5
 
 
 @dataclass(frozen=True)
@@ -67,15 +83,16 @@ def _stress(
     result: Result, bars: Sequence[Bar], dates: Sequence[date]
 ) -> tuple[Stress, ...]:
     candidates = sorted(
-        (bars[end].close / bars[end - 5].close - 1, end) for end in range(5, len(bars))
+        (bars[end].close / bars[end - STRESS_WINDOW].close - 1, end)
+        for end in range(STRESS_WINDOW, len(bars))
     )
     periods: list[Stress] = []
     occupied: set[int] = set()
     for return_, end in candidates:
-        span = set(range(end - 4, end + 1))
+        span = set(range(end - STRESS_WINDOW + 1, end + 1))
         if return_ >= 0 or occupied & span:
             continue
-        start = end - 5
+        start = end - STRESS_WINDOW
         strategy_return = (
             result.equity[end] / result.equity[start] - 1
             if result.equity[start]
@@ -83,14 +100,18 @@ def _stress(
         )
         periods.append(Stress(dates[start], dates[end], return_, strategy_return))
         occupied.update(span)
-        if len(periods) == 3:
+        if len(periods) == _STRESS_PERIOD_COUNT:
             break
     return tuple(periods)
 
 
 def _volatility_regimes(bars: Sequence[Bar]) -> list[str]:
     return [
-        "Warm-up" if index < VOLATILITY_SESSIONS else "High" if vol >= 0.2 else "Low"
+        "Warm-up"
+        if index < VOLATILITY_SESSIONS
+        else "High"
+        if vol >= HIGH_VOLATILITY_FLOOR
+        else "Low"
         for index, vol in enumerate(realized_volatility(bars)[:-1])
     ]
 
@@ -104,7 +125,11 @@ def _occupied_regimes(result: Result, trend: Sequence[str]) -> int:
 
 def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> Risk:
     """Measure strategy outcomes in lagged market regimes and observed stress periods."""
-    if len(result.equity) != len(bars) or len(bars) != len(dates) or len(bars) < 2:
+    if (
+        len(result.equity) != len(bars)
+        or len(bars) != len(dates)
+        or len(bars) < MINIMUM_BACKTEST_SESSIONS
+    ):
         raise ValueError("Risk dates, daily bars and equity must align")
     returns = daily_returns(result.equity)
     trades = [trade.net_return for trade in result.trades]
@@ -112,9 +137,9 @@ def analyze_risk(result: Result, bars: Sequence[Bar], dates: Sequence[date]) -> 
     trend = market_regimes(bars)[1:]
     vol_regime = _volatility_regimes(bars)
     return Risk(
-        sum(gains[:3]) / sum(gains) if gains else None,
+        sum(gains[:CONCENTRATION_TRADE_COUNT]) / sum(gains) if gains else None,
         worst_streak(trades),
-        tuple(sorted(value for value in trades if value < 0)[:5]),
+        tuple(sorted(value for value in trades if value < 0)[:_WORST_TRADE_COUNT]),
         _stress(result, bars, dates),
         _conditional(returns, trend),
         _conditional(returns, vol_regime),
@@ -127,18 +152,18 @@ def suggestions(metrics: Metrics, risk: Risk) -> tuple[str, ...]:
     """Suggest development-only experiments with a measurable trigger."""
     rules = (
         (
-            metrics.max_drawdown >= 0.25,
-            f"Drawdown {metrics.max_drawdown:.2%} reached the 25% threshold",
+            metrics.max_drawdown >= _DRAWDOWN_THRESHOLD,
+            f"Drawdown {metrics.max_drawdown:.2%} reached the {_DRAWDOWN_THRESHOLD:.0%} threshold",
             "test an ATR-based exposure filter",
         ),
         (
-            metrics.sharpe < 0.5,
-            f"Sharpe {metrics.sharpe:.3f} fell below 0.5",
+            metrics.sharpe < _SHARPE_THRESHOLD,
+            f"Sharpe {metrics.sharpe:.3f} fell below {_SHARPE_THRESHOLD:g}",
             "test a volatility regime filter",
         ),
         (
-            (risk.top_trade_share or 0.0) >= 0.6,
-            f"Trade concentration {(risk.top_trade_share or 0.0):.2%} reached the 60% threshold",
+            (risk.top_trade_share or 0.0) >= _CONCENTRATION_THRESHOLD,
+            f"Trade concentration {(risk.top_trade_share or 0.0):.2%} reached the {_CONCENTRATION_THRESHOLD:.0%} threshold",
             "test a minimum volume filter",
         ),
     )

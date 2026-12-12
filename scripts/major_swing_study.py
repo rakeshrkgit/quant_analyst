@@ -13,7 +13,7 @@ from backtest.engine import prepare_execution
 from backtest.statistics import Metrics
 from backtest.store import connect
 from dsl.rules import Strategy
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.catalog_rules import Daily
 from research_engine.major_swings import (
     CANDIDATES,
@@ -115,26 +115,27 @@ def _table(rows: list[Observation]) -> list[str]:
     return lines
 
 
+_RESULT_COLUMNS = (
+    "period",
+    "side",
+    "strategy",
+    "asset",
+    "swings",
+    "entries_near_start",
+    "exits_near_end",
+    "both_same_trade",
+    "mean_swing_capture",
+    "trades",
+    "cagr",
+    "sharpe",
+    "max_drawdown",
+)
+
+
 def _write_results(path: Path, rows: list[Observation]) -> None:
     with path.open("w", newline="", encoding="utf-8") as handle:
         csv = writer(handle)
-        csv.writerow(
-            (
-                "period",
-                "side",
-                "strategy",
-                "asset",
-                "swings",
-                "entries_near_start",
-                "exits_near_end",
-                "both_same_trade",
-                "mean_swing_capture",
-                "trades",
-                "cagr",
-                "sharpe",
-                "max_drawdown",
-            )
-        )
+        csv.writerow(_RESULT_COLUMNS)
         for row in rows:
             c, m = row.capture, row.metrics
             csv.writerow(
@@ -189,14 +190,7 @@ def _write(
     _write_results(output / "results.csv", rows)
     dates = markets[0].dates
     content = [
-        "---",
-        "type: Research Report",
-        "title: Major swing capture study",
-        "---",
-        "# Major Swing Capture Study",
-        "",
-        NOTICE,
-        "",
+        *markdown_heading("Major swing capture study", "Major Swing Capture Study"),
         f"Yahoo Finance adjusted daily OHLCV. {len(dates):,} common sessions from {dates[0]} to {dates[-1]}.",
         "Stocks: " + ", ".join(market.asset for market in markets) + ".",
         f"Development ends {dates[end - 1]}. The historical later-period check begins {dates[end]}.",

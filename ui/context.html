@@ -41,14 +41,9 @@
 </main>
 <footer class="site-footer">Research output only. Not investment advice. NSE and Yahoo Finance data are for informational, noncommercial research where authorized.</footer>
 <script>
-(() => {
+{
   const el = id => document.getElementById(id);
-  if (window.location.protocol === "file:") {
-    el("local-file-help").hidden = false;
-    el("dashboard").hidden = true;
-    document.querySelector("main > a").href = "http://127.0.0.1:8000/";
-    return;
-  }
+  const DAY_MS = 24 * 60 * 60 * 1000;
   const percent = value => value == null ? "Unavailable" : (100 * value).toFixed(2) + "%";
   const display = value => value == null ? "Unavailable" : Array.isArray(value) ? value.join(", ") || "Unavailable"
     : typeof value === "number" ? Number(value.toFixed(4)).toString() : value;
@@ -107,10 +102,9 @@
         [percent(s.completed_week),display(s.completed_week_rank)],s.status]));
     chart();
   }
-  function chart() {
-    if (!brief) return;
-    const cutoff = new Date(Date.parse(brief.as_of) - Number(el("window").value)*86400000).toISOString().slice(0, 10);
-    const traces = [
+  function chartTraces() {
+    const cutoff = new Date(Date.parse(brief.as_of) - Number(el("window").value)*DAY_MS).toISOString().slice(0, 10);
+    return [
       ["NIFTY close", brief.nifty.data?.history, "close", "y"],
       ["NSE advance share", brief.exchange_breadth.data?.history, "advance_share", "y2"],
       [brief.breadth.data?.universe + " advance share", brief.breadth.data?.history, "advance_share", "y2"]
@@ -118,6 +112,10 @@
       const rows = (values || []).filter(x => x.session >= cutoff && x[key] != null);
       return rows.length ? [{name, x:rows.map(r=>r.session), y:rows.map(r=>r[key]), yaxis, mode:"lines+markers"}] : [];
     });
+  }
+  function chart() {
+    if (!brief) return;
+    const traces = chartTraces();
     const target = el("chart");
     const status = el("chart-status");
     if (!traces.length || !window.Plotly) {
@@ -164,38 +162,50 @@
         ? "Could not reach the local server. Start it and reload this page." : error.message;
     }
   }
-  el("as-of").value = new Date().toISOString();
-  el("filters").addEventListener("submit", load);
-  el("window").addEventListener("change", chart);
-  new MutationObserver(chart).observe(document.documentElement, {attributeFilter:["data-theme"]});
-  const journal = el("journal");
-  const record = journal.querySelector("button");
-  record.addEventListener("click", event => {
-    if (event.detail > 1) event.preventDefault();
-  });
-  journal.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (record.disabled) return;
-    record.disabled = true;
-    const result = el("journal-status");
-    result.textContent = "Recording hypothesis…";
-    try {
-      const response = await fetch("/api/market-context/hypotheses", {method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
-      const data = await response.json();
-      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the hypothesis fields.");
-      result.textContent = "Recorded hypothesis #" + data.id + " for review " + data.due;
-    } catch (error) {
-      result.textContent = error.message;
-    } finally {
-      record.disabled = false;
-    }
-  });
-  const script = document.createElement("script");
-  script.src = "/market-context/plotly.js";
-  script.addEventListener("load", chart);
-  document.head.append(script);
-  load();
-})();
+  function bindJournal() {
+    const journal = el("journal");
+    const record = journal.querySelector("button");
+    record.addEventListener("click", event => {
+      if (event.detail > 1) event.preventDefault();
+    });
+    journal.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (record.disabled) return;
+      record.disabled = true;
+      const result = el("journal-status");
+      result.textContent = "Recording hypothesis…";
+      try {
+        const response = await fetch("/api/market-context/hypotheses", {method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the hypothesis fields.");
+        result.textContent = "Recorded hypothesis #" + data.id + " for review " + data.due;
+      } catch (error) {
+        result.textContent = error.message;
+      } finally {
+        record.disabled = false;
+      }
+    });
+  }
+  function start() {
+    el("as-of").value = new Date().toISOString();
+    el("filters").addEventListener("submit", load);
+    el("window").addEventListener("change", chart);
+    new MutationObserver(chart).observe(document.documentElement, {attributeFilter:["data-theme"]});
+    bindJournal();
+    const script = document.createElement("script");
+    script.src = "/market-context/plotly.js";
+    script.addEventListener("load", chart);
+    document.head.append(script);
+    load();
+  }
+  if (window.location.protocol === "file:") {
+    el("local-file-help").hidden = false;
+    el("dashboard").hidden = true;
+    document.querySelector("main > a").href = "http://127.0.0.1:8000/";
+  } else {
+    start();
+  }
+}
 </script>
 </html>

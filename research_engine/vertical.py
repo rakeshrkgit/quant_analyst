@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from math import prod
 
 from backtest.engine import Trade, execute
+from backtest.statistics import MINIMUM_BACKTEST_SESSIONS
 from codegen import signals as codegen
 from dsl.rules import ENTRY, EXIT, Parameters, Strategy
 from research_engine.indicators import Bar
@@ -46,7 +47,7 @@ def run_ema_slice(
     """Run the supported idea and summarize closed-trade returns."""
     if idea.strip().lower() != ENTRY:
         raise ValueError("Only the fixed EMA idea is supported in this slice")
-    if len(opens) != len(closes) or len(opens) < 2:
+    if len(opens) != len(closes) or len(opens) < MINIMUM_BACKTEST_SESSIONS:
         raise ValueError("Open and close prices must align across at least two bars")
     strategy = Strategy(
         parameters=Parameters(costs_bps=costs_bps, slippage_bps=slippage_bps)

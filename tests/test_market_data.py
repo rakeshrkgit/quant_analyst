@@ -66,12 +66,25 @@ def test_cache_replays_real_provenance_offline(tmp_path: Path) -> None:
     assert online.requests == 1
 
 
-def test_provider_failure_and_corrupt_cache_fall_back(tmp_path: Path) -> None:
+def test_provider_failure_and_corrupt_cache_fall_back(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     load_market("NIFTY", END, 20, 9, tmp_path, MockProvider())
     next(tmp_path.glob("*.json")).write_text("invalid data")
     fallback = load_market("NIFTY", END, 20, 9, tmp_path, UnavailableProvider())
     assert fallback == synthetic_market("NIFTY", END, 20, seed=9)
+    assert "OSError" in caplog.text and "ValueError" in caplog.text
+    assert "network unavailable" not in caplog.text
     assert load_market("RELIANCE.NS", END, 20, 9, tmp_path) != fallback
+
+
+def test_unexpected_provider_error_is_not_silently_replaced(tmp_path: Path) -> None:
+    class BrokenProvider:
+        def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
+            raise AssertionError("provider invariant")
+
+    with pytest.raises(AssertionError, match="provider invariant"):
+        load_market("NIFTY", END, 20, 9, tmp_path, BrokenProvider())
 
 
 @pytest.mark.parametrize("cached", [False, True])

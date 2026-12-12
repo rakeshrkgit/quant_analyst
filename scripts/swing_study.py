@@ -9,12 +9,15 @@ from pathlib import Path
 from backtest.engine import Result, execute_reversals
 from backtest.statistics import Metrics
 from backtest.store import connect
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.market_data import MarketData, YahooProvider
 from research_engine.service import DEFAULT_OUTPUT, research_storage
 from research_engine.swing import swing_crossings
 from validation.ledger import Holdout, init_ledger, record_trial, reveal_holdout
 from validation.windows import split_index
+
+_FEBRUARY = 2
+_NON_LEAP_FEBRUARY_LAST_DAY = 28
 
 WINDOWS = (1, 2, 3, 5, 8)
 
@@ -115,6 +118,51 @@ def _limitations(tested: Holdout, control: Holdout, asset: str) -> list[str]:
     return lines
 
 
+_COMPARISON_HEADER = (
+    "| Rule | CAGR | Sharpe | Max drawdown | Trades |\n|---|---:|---:|---:|---:|"
+)
+
+
+def _comparison_lines(
+    market: MarketData,
+    end: int,
+    selected: int,
+    development: dict[int, Result],
+    baseline: Result,
+    tested: Holdout,
+    control: Holdout,
+) -> list[str]:
+    return [
+        "## Development",
+        "",
+        _COMPARISON_HEADER,
+        _line("EMA crossover only", baseline.metrics),
+        *(_line(f"Swing r={right}", run.metrics) for right, run in development.items()),
+        "",
+        f"## Final Holdout ({market.dates[end]} to {market.dates[-1]})",
+        "",
+        _COMPARISON_HEADER,
+        _line("EMA crossover only", control.metrics),
+        _line(f"Swing r={selected}", tested.metrics),
+        "",
+    ]
+
+
+def _study_overview(market: MarketData, end: int, selected: int) -> list[str]:
+    return [
+        *markdown_heading(
+            "Swing and EMA crossover study", "Swing and EMA Crossover Study"
+        ),
+        f"{market.provider} · {market.asset} · {len(market.bars):,} bars · "
+        f"{market.dates[0]} to {market.dates[-1]}. {market.adjustment}.",
+        "",
+        *_METHOD,
+        f"Development ends {market.dates[end - 1]}. Window {selected} had the highest development "
+        "Sharpe among the logged candidates. Search makes its development Sharpe optimistic.",
+        "",
+    ]
+
+
 def _write(
     market: MarketData,
     output: Path,
@@ -126,35 +174,11 @@ def _write(
     control: Holdout,
 ) -> Path:
     output.mkdir(parents=True, exist_ok=True)
-    head = "| Rule | CAGR | Sharpe | Max drawdown | Trades |\n|---|---:|---:|---:|---:|"
     lines = [
-        "---",
-        "type: Research Report",
-        "title: Swing and EMA crossover study",
-        "---",
-        "# Swing and EMA Crossover Study",
-        "",
-        NOTICE,
-        "",
-        f"{market.provider} · {market.asset} · {len(market.bars):,} bars · "
-        f"{market.dates[0]} to {market.dates[-1]}. {market.adjustment}.",
-        "",
-        *_METHOD,
-        f"Development ends {market.dates[end - 1]}. Window {selected} had the highest development "
-        "Sharpe among the logged candidates. Search makes its development Sharpe optimistic.",
-        "",
-        "## Development",
-        "",
-        head,
-        _line("EMA crossover only", baseline.metrics),
-        *(_line(f"Swing r={right}", run.metrics) for right, run in development.items()),
-        "",
-        f"## Final Holdout ({market.dates[end]} to {market.dates[-1]})",
-        "",
-        head,
-        _line("EMA crossover only", control.metrics),
-        _line(f"Swing r={selected}", tested.metrics),
-        "",
+        *_study_overview(market, end, selected),
+        *_comparison_lines(
+            market, end, selected, development, baseline, tested, control
+        ),
         "These are descriptive results for one underlying. Short borrow costs and availability "
         "are unmodeled. The interpolated signal level does not establish an executable price.",
     ]
@@ -178,7 +202,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     end = args.end_date
-    day = min(end.day, 28) if end.month == 2 else end.day
+    day = (
+        min(end.day, _NON_LEAP_FEBRUARY_LAST_DAY) if end.month == _FEBRUARY else end.day
+    )
     start = args.start_date or date(end.year - 20, end.month, day)
     try:
         market = YahooProvider().fetch_range(args.asset, start, end)

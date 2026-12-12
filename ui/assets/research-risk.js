@@ -131,7 +131,7 @@
     number(be,"Exit if unprofitable after sessions","Close at session end once this minimum is reached and the trade is not profitable. Leave blank for Off.",
       risk,"unprofitable_after",1,2500,1);
   }
-  function sizingAndLimits() {
+  function positionSizing() {
     const block = group("Position sizing");
     const sizing = risk.sizing;
     choose(block,"Sizing method","Set order size by units, cash, portfolio equity or the initial stop distance.",
@@ -142,6 +142,9 @@
     number(block,"Starting capital (INR)","Initial simulated portfolio value.",risk,"starting_capital",Number.MIN_VALUE,1000000000000);
     number(block,"Lot size","Whole units per exchange lot. Enter the lot size applicable to your instrument.",sizing,"lot_size",1,100000,1);
     number(block,"Maximum exposure (× equity)","Caps gross exposure when an order is placed. One means no leverage.",sizing,"exposure",Number.MIN_VALUE,10);
+  }
+  function sizingAndLimits() {
+    positionSizing();
     const limits = group("Trade management");
     number(limits,"Max concurrent positions","Number of separately managed entry lots for this scrip.",risk,"max_positions",1,10,1);
     toggle(limits,"Allow pyramiding","Allow a fresh entry signal to add another lot while a position is open.",

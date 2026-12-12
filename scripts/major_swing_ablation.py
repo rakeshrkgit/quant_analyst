@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import fmean, median
 
 from backtest.store import connect
-from reports.content import NOTICE
+from reports.content import markdown_heading
 from research_engine.catalog_rules import Daily
 from research_engine.major_swings import CONTROL
 from research_engine.market_data import SYNTHETIC_BANNER, MarketData, YahooProvider
@@ -25,6 +25,9 @@ from research_engine.swing_ablation import (
 )
 from scripts.universe_study import UNIVERSE, _common
 from validation.ledger import init_ledger
+
+_MIN_MEDIAN_TRADE_COUNT = 30
+_MIN_WINNING_FOLDS = 2
 
 BOUNDARIES = (date(2012, 1, 1), date(2015, 1, 1), date(2018, 1, 1), date(2021, 3, 1))
 BASELINE = CONTROL, "Original"
@@ -91,8 +94,11 @@ def _gates(base: list[Row], control: list[Row], stress: list[Row]) -> tuple[str,
         ),
         (median(v[1] for v in a) > median(v[1] for v in b), "better Sharpe"),
         (median(v[2] for v in a) <= median(v[2] for v in b) + 0.02, "drawdown limit"),
-        (median(v[3] for v in a) >= 30, "30 trades"),
-        (wins >= 2, "two winning folds"),
+        (
+            median(v[3] for v in a) >= _MIN_MEDIAN_TRADE_COUNT,
+            f"{_MIN_MEDIAN_TRADE_COUNT} trades",
+        ),
+        (wins >= _MIN_WINNING_FOLDS, "two winning folds"),
         (_positive_stress(stress), "positive stressed CAGR"),
         (
             _without_best_has_higher_sharpe(current, comparator, top),
@@ -190,54 +196,56 @@ def _table(rows: list[Row]) -> list[str]:
     return lines
 
 
+_RESULT_COLUMNS = (
+    "fold",
+    "asset",
+    "side",
+    "entry",
+    "exit",
+    "cost_case",
+    "cagr",
+    "sharpe",
+    "max_drawdown",
+    "trades",
+    "exposure",
+    "giveback",
+    "swings",
+    "entry_hits",
+    "exit_hits",
+    "both_hits",
+    "mean_overlap_capture",
+    "spanned_swings",
+)
+
+
+def _csv_row(r: Row) -> tuple[object, ...]:
+    t, m = r.result.timing, r.result.result.metrics
+    return (
+        r.fold,
+        r.asset,
+        r.side,
+        *r.rule,
+        r.case,
+        m.cagr,
+        m.sharpe,
+        m.max_drawdown,
+        m.trade_count,
+        r.result.exposure,
+        r.result.giveback,
+        t.swings,
+        t.entries,
+        t.exits,
+        t.both,
+        t.capture / max(1, t.swings),
+        r.result.spanning,
+    )
+
+
 def _csv(output: Path, rows: list[Row]) -> None:
     with (output / "results.csv").open("w", newline="", encoding="utf-8") as file:
         csv = writer(file)
-        csv.writerow(
-            (
-                "fold",
-                "asset",
-                "side",
-                "entry",
-                "exit",
-                "cost_case",
-                "cagr",
-                "sharpe",
-                "max_drawdown",
-                "trades",
-                "exposure",
-                "giveback",
-                "swings",
-                "entry_hits",
-                "exit_hits",
-                "both_hits",
-                "mean_overlap_capture",
-                "spanned_swings",
-            )
-        )
-        for r in rows:
-            t, m = r.result.timing, r.result.result.metrics
-            csv.writerow(
-                (
-                    r.fold,
-                    r.asset,
-                    r.side,
-                    *r.rule,
-                    r.case,
-                    m.cagr,
-                    m.sharpe,
-                    m.max_drawdown,
-                    m.trade_count,
-                    r.result.exposure,
-                    r.result.giveback,
-                    t.swings,
-                    t.entries,
-                    t.exits,
-                    t.both,
-                    t.capture / max(1, t.swings),
-                    r.result.spanning,
-                )
-            )
+        csv.writerow(_RESULT_COLUMNS)
+        csv.writerows(_csv_row(row) for row in rows)
 
 
 _Selection = tuple[tuple[str, str], dict[tuple[str, str], tuple[str, ...]]]
@@ -285,25 +293,10 @@ _STUDY_FOOTER = (
 )
 
 
-def _write_report(
-    output: Path,
-    panel: list[MarketData],
-    development: list[Row],
-    later: list[Row],
-    long: _Selection,
-    short: _Selection,
-) -> Path:
+def _report_introduction(panel: list[MarketData], development: list[Row]) -> list[str]:
     dates = panel[0].dates
-    path = output / "report.md"
-    summary = [
-        "---",
-        "type: Research Report",
-        "title: Major swing ablation",
-        "---",
-        "# Major Swing Ablation",
-        "",
-        NOTICE,
-        "",
+    return [
+        *markdown_heading("Major swing ablation", "Major Swing Ablation"),
         f"{panel[0].provider}, {len(panel)} stocks, {dates[0]} through {dates[-1]}.",
         *([SYNTHETIC_BANNER] if any(market.synthetic for market in panel) else []),
         "The period from March 2021 was previously examined. There is no unused evaluation period in this run.",
@@ -320,6 +313,18 @@ def _write_report(
         "## Acceptance gates",
         "",
     ]
+
+
+def _write_report(
+    output: Path,
+    panel: list[MarketData],
+    development: list[Row],
+    later: list[Row],
+    long: _Selection,
+    short: _Selection,
+) -> Path:
+    path = output / "report.md"
+    summary = _report_introduction(panel, development)
     summary.extend(_gate_summary(long, short))
     summary += [
         "",
@@ -333,12 +338,9 @@ def _write_report(
     return path
 
 
-def study(markets: list[MarketData], output: Path, storage: Path) -> Path:
-    """Run chronological fixed-rule comparisons and preserve all trials."""
-    panel = _common(markets)
-    dates = panel[0].dates
-    models = [Daily(market) for market in panel]
-    cuts = [bisect_left(dates, day) for day in BOUNDARIES]
+def _development_rows(
+    models: list[Daily], dates: tuple[date, ...], cuts: list[int]
+) -> list[Row]:
     development = []
     for start, end in zip(cuts, cuts[1:]):
         for side in (1, -1):
@@ -348,16 +350,24 @@ def study(markets: list[MarketData], output: Path, storage: Path) -> Path:
                     models, side, rules, start, end, f"{dates[start]}–{dates[end - 1]}"
                 )
             )
-    long, long_gates = _select(development, 1)
-    short, short_gates = _select(development, -1)
+    return development
+
+
+def _later_rows(
+    models: list[Daily],
+    start: int,
+    end: int,
+    long: tuple[str, str],
+    short: tuple[str, str],
+) -> list[Row]:
     later = _partition(
         models,
         1,
         tuple(
             dict.fromkeys((long, BASELINE, (FAILED, "Original"), (BUY_HOLD, "Hold")))
         ),
-        cuts[-1],
-        len(dates),
+        start,
+        end,
         "Historical check",
     )
     later.extend(
@@ -365,11 +375,24 @@ def study(markets: list[MarketData], output: Path, storage: Path) -> Path:
             models,
             -1,
             tuple(dict.fromkeys((short, BASELINE, (FAILED, "Original")))),
-            cuts[-1],
-            len(dates),
+            start,
+            end,
             "Historical check",
         )
     )
+    return later
+
+
+def study(markets: list[MarketData], output: Path, storage: Path) -> Path:
+    """Run chronological fixed-rule comparisons and preserve all trials."""
+    panel = _common(markets)
+    dates = panel[0].dates
+    models = [Daily(market) for market in panel]
+    cuts = [bisect_left(dates, day) for day in BOUNDARIES]
+    development = _development_rows(models, dates, cuts)
+    long, long_gates = _select(development, 1)
+    short, short_gates = _select(development, -1)
+    later = _later_rows(models, cuts[-1], len(dates), long, short)
     output.mkdir(parents=True, exist_ok=True)
     _csv(output, development + later)
     _record_rows(storage, panel, development + later)

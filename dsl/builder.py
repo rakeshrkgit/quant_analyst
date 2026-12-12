@@ -16,7 +16,14 @@ from dsl.registry import (
     resolve_indicator,
 )
 from dsl.risk import Risk
-from dsl.rules import OPERATORS, parse_comparison, parse_idea, validate
+from dsl.rules import (
+    MAX_STRATEGY_RULES,
+    MAX_STRATEGY_TEXT,
+    OPERATORS,
+    parse_comparison,
+    parse_idea,
+    validate,
+)
 
 LIMIT = 8
 
@@ -203,7 +210,7 @@ def _expand_branches(options: list[list[list[str]]], logic: str) -> list[list[st
 
 
 def _check_expansion(branches: list[list[str]], warnings: list[str]) -> None:
-    if sum(map(len, branches)) > 48:
+    if sum(map(len, branches)) > MAX_STRATEGY_RULES:
         raise ValueError(
             "The grouping expands into too many comparisons. Simplify the groups."
         )
@@ -243,6 +250,26 @@ def _compile_sides(
     return compiled, errors
 
 
+def _compiled_text(
+    draft: Draft, compiled: dict[str, tuple[str, str]]
+) -> tuple[str, str, str]:
+    entry, opening = compiled["entry"]
+    exit_, closing = compiled["exit"]
+    text = f"{draft.direction.title()} {draft.asset} when {entry}; exit when {exit_}"
+    return text, opening, closing
+
+
+def _strategy_issue(text: str, warnings: list[str]) -> str | None:
+    if len(text) > MAX_STRATEGY_TEXT:
+        return "The compiled strategy is too long. Simplify the groups."
+    result = validate(parse_idea(text))
+    if not result.valid:
+        if "contradictory" in result.reason:
+            warnings.append("The contradictory conjunction cannot trigger")
+        return result.reason
+    return None
+
+
 def compile_draft(draft: Draft) -> dict[str, Any]:
     """Return exact parser text, the matching summary, and per-section issues."""
     warnings: list[str] = []
@@ -253,21 +280,9 @@ def compile_draft(draft: Draft) -> dict[str, Any]:
         risk_error := draft.risk.direction_error(draft.direction == "short")
     ):
         return {"errors": {"risk": risk_error}, "warnings": warnings}
-    entry, opening = compiled["entry"]
-    exit_, closing = compiled["exit"]
-    text = f"{draft.direction.title()} {draft.asset} when {entry}; exit when {exit_}"
-    if len(text) > 2000:
-        return {
-            "errors": {
-                "strategy": "The compiled strategy is too long. Simplify the groups."
-            },
-            "warnings": warnings,
-        }
-    result = validate(parse_idea(text))
-    if not result.valid:
-        if "contradictory" in result.reason:
-            warnings.append("The contradictory conjunction cannot trigger")
-        return {"errors": {"strategy": result.reason}, "warnings": warnings}
+    text, opening, closing = _compiled_text(draft, compiled)
+    if issue := _strategy_issue(text, warnings):
+        return {"errors": {"strategy": issue}, "warnings": warnings}
     management = " " + draft.risk.summary() if draft.risk else ""
     if draft.risk:
         warnings.extend(draft.risk.warnings())

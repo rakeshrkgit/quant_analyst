@@ -10,7 +10,7 @@ from backtest.options import (
     Contract,
     realized_volatility,
 )
-from backtest.statistics import Metrics, summarize
+from backtest.statistics import MINIMUM_BACKTEST_SESSIONS, Metrics, summarize
 from codegen.signals import Signal, compile_strategy, signals
 from dsl.rules import Parameters, Strategy, StrategyType
 from research_engine.indicators import Bar
@@ -69,7 +69,7 @@ def _valid_bar(bar: Bar) -> bool:
 
 
 def _check_inputs(bars: Sequence[Bar], strategy: Strategy) -> float:
-    if len(bars) < 2:
+    if len(bars) < MINIMUM_BACKTEST_SESSIONS:
         raise ValueError("Prices and signals must align across at least two bars")
     if not all(map(_valid_bar, bars)):
         raise ValueError("Prices must be finite and positive")
@@ -236,6 +236,15 @@ def _next_open(
     return cash, pos
 
 
+def _equity_result(equity: list[float], trades: list[Trade], seed: int) -> Result:
+    return Result(
+        tuple(equity),
+        tuple(trades),
+        summarize(equity, [t.net_return for t in trades]),
+        seed,
+    )
+
+
 def _execute(
     market: PreparedExecution,
     flags: Sequence[Signal],
@@ -257,23 +266,12 @@ def _execute(
         cash, pos = _next_open(
             market, pos, bar, index, cash, volatility, enter, leave, trades
         )
+        terminal = index == terminal_index
         cash, pos = _settle_session(
-            market,
-            pos,
-            bar,
-            index,
-            cash,
-            volatility,
-            trades,
-            index == terminal_index,
+            market, pos, bar, index, cash, volatility, trades, terminal
         )
         equity.append(cash)
-    return Result(
-        tuple(equity),
-        tuple(trades),
-        summarize(equity, [t.net_return for t in trades]),
-        seed,
-    )
+    return _equity_result(equity, trades, seed)
 
 
 def execute(
@@ -373,9 +371,4 @@ def execute_reversals(
             pos, side, bar.close, index, cash, friction, trades, index == len(bars) - 1
         )
         equity.append(cash)
-    return Result(
-        tuple(equity),
-        tuple(trades),
-        summarize(equity, [t.net_return for t in trades]),
-        42,
-    )
+    return _equity_result(equity, trades, 42)

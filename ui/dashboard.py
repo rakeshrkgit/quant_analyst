@@ -10,22 +10,26 @@ from fastapi.responses import FileResponse
 
 from research_engine.context_data import IST
 from research_engine.mcp_client import MCPFailure, NSEClient
+from research_engine.nse_data import MAX_BULK_SYMBOLS
 from research_engine.services import deep_dive, pulse, rotation, watchlist
 from research_engine.services.dashboard import Widget, Widgets, list_widget
 
 Page = Literal["pulse", "watchlist", "research", "rotation"]
+_TRADING_WEEKDAYS = 5
+_REGULAR_OPEN = time(9, 15)
+_REGULAR_CLOSE = time(15, 30)
 
 
 def symbols(value: str) -> list[str]:
     """Normalize and enforce NSE's bulk-quote cap."""
     supplied = [item for part in value.split(",") if (item := part.strip())]
     if any(not item.isascii() for item in supplied):
-        raise HTTPException(422, "Enter up to 50 NSE symbols")
+        raise HTTPException(422, f"Enter up to {MAX_BULK_SYMBOLS} NSE symbols")
     items = list(dict.fromkeys(item.upper() for item in supplied))
-    if len(items) > 50 or any(
+    if len(items) > MAX_BULK_SYMBOLS or any(
         not re.fullmatch(r"[A-Z0-9&-]{1,25}", item) for item in items
     ):
-        raise HTTPException(422, "Enter up to 50 NSE symbols")
+        raise HTTPException(422, f"Enter up to {MAX_BULK_SYMBOLS} NSE symbols")
     return items
 
 
@@ -68,18 +72,14 @@ async def _fetch_widget(views: Widgets, widget: str) -> Widget:
         ) from error
 
 
-def _mount_dashboard_pages(router: APIRouter, client: NSEClient) -> None:
-    @router.get("/nse-dashboard", include_in_schema=False)
-    @router.get("/nse-dashboard/{page}", include_in_schema=False)
-    def page_file(page: Page = "pulse") -> FileResponse:
-        return FileResponse(
-            Path(__file__).with_name("dashboard.html"), media_type="text/html"
-        )
-
+def _mount_dashboard_session(router: APIRouter, client: NSEClient) -> None:
     @router.get("/api/nse-dashboard/session")
     async def session() -> dict[str, str | bool | None]:
         now = datetime.now(IST)
-        regular = now.weekday() < 5 and time(9, 15) <= now.time() < time(15, 30)
+        regular = (
+            now.weekday() < _TRADING_WEEKDAYS
+            and _REGULAR_OPEN <= now.time() < _REGULAR_CLOSE
+        )
         try:
             feed = await client.call("cm_get_data_status")
             stamps = [
@@ -95,6 +95,17 @@ def _mount_dashboard_pages(router: APIRouter, client: NSEClient) -> None:
             "scheduled_open": regular,
             "feed_as_of": latest,
         }
+
+
+def _mount_dashboard_pages(router: APIRouter, client: NSEClient) -> None:
+    @router.get("/nse-dashboard", include_in_schema=False)
+    @router.get("/nse-dashboard/{page}", include_in_schema=False)
+    def page_file(page: Page = "pulse") -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("dashboard.html"), media_type="text/html"
+        )
+
+    _mount_dashboard_session(router, client)
 
     @router.get("/api/nse-dashboard/search")
     async def search(q: str = Query(min_length=1, max_length=32)) -> Widget:

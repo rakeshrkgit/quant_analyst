@@ -69,3 +69,6 @@ title: Research analyst tasks
 - [x] When both research slots are occupied or report storage fails, the app shall return a retryable error and release each occupied slot when its request ends.
 - [x] When an API request contains invalid null, empty, negative, oversized, or malformed values, the app shall return serializable validation errors. When text and identifiers are valid, it shall preserve free text and normalize only supported NSE symbols.
 - [x] When a historical snapshot contains missing values, invalid numeric data, or duplicate dates, replay shall reject the snapshot before executing research.
+- [x] When a provider or cache has a recoverable failure, the loader shall record its category and preserve the fallback. Unexpected programming errors shall surface.
+- [x] When the dashboard or Explorer downloads an artifact, both shall use the same download implementation. Research messages shall use the same named thresholds as their conditions.
+- [x] When the length and numeric-literal audits run, source functions shall be measured against the strict 30-line limit and material numeric policies shall be named.

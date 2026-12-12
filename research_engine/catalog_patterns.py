@@ -8,6 +8,11 @@ from typing import Any
 
 from research_engine.trend_bands import supertrend as supertrend
 
+_NO_OVERLAP_WAVE = 4
+_SECOND_WAVE_PHASE = 2
+_THIRD_WAVE_PHASE = 3
+_PIVOT_CLUSTER_TOLERANCE = 0.01
+_MIN_CLUSTER_POINTS = 2
 pd = import_module("pandas")
 
 
@@ -54,8 +59,12 @@ def _active_pivots(
 
 def _cluster_price(recent: list[Pivot]) -> float:
     latest = recent[-1].price if recent else 0
-    peers = [p.price for p in recent if abs(p.price / latest - 1) <= 0.01]
-    return sum(peers) / len(peers) if len(peers) >= 2 else float("nan")
+    peers = [
+        p.price for p in recent if abs(p.price / latest - 1) <= _PIVOT_CLUSTER_TOLERANCE
+    ]
+    return (
+        sum(peers) / len(peers) if len(peers) >= _MIN_CLUSTER_POINTS else float("nan")
+    )
 
 
 def _append_alternating(
@@ -84,6 +93,24 @@ class Patterns:
         self._events: dict[tuple[int, int], list[Pivot | None]] = {}
         self._trend: dict[tuple[int, float], dict[str, Any]] = {}
 
+    def _pattern_functions(self) -> dict[str, Callable[..., Any]]:
+        return {
+            "visible_cloud_edge": self.cloud,
+            "TENKAN": self.midpoint,
+            "KIJUN": self.midpoint,
+            "SUPERTREND": self.supertrend,
+            "rejection_wick": self.wick,
+            "near_prior_extreme": self.near_extreme,
+            "robust_zscore": robust_zscore,
+            "confirmed_head_shoulders": self.shoulders,
+            "confirmed_double_extreme": self.double,
+            "confirmed_second_extreme_sweep": self.second_sweep,
+            "confirmed_wave2_retracement": lambda lo, hi, d: self.wave(lo, hi, d, 2),
+            "confirmed_wave4_no_overlap": lambda lo, hi, d: self.wave(lo, hi, d, 4),
+            "confirmed_ABC": self.abc,
+            "confirmed_XABCD": self.harmonic,
+        }
+
     def functions(self) -> dict[str, Callable[..., Any]]:
         """Expose only catalog primitives."""
         return {
@@ -102,20 +129,7 @@ class Patterns:
             "recent_failed_breakout": self.failed_breakout,
             "latest_confirmed_breakout_close": lambda n, d: self.breakout(n, d)[0],
             "bars_since_breakout": lambda n, d: self.breakout(n, d)[1],
-            "visible_cloud_edge": self.cloud,
-            "TENKAN": self.midpoint,
-            "KIJUN": self.midpoint,
-            "SUPERTREND": self.supertrend,
-            "rejection_wick": self.wick,
-            "near_prior_extreme": self.near_extreme,
-            "robust_zscore": robust_zscore,
-            "confirmed_head_shoulders": self.shoulders,
-            "confirmed_double_extreme": self.double,
-            "confirmed_second_extreme_sweep": self.second_sweep,
-            "confirmed_wave2_retracement": lambda lo, hi, d: self.wave(lo, hi, d, 2),
-            "confirmed_wave4_no_overlap": lambda lo, hi, d: self.wave(lo, hi, d, 4),
-            "confirmed_ABC": self.abc,
-            "confirmed_XABCD": self.harmonic,
+            **self._pattern_functions(),
         }
 
     def events(self, left: int, right: int) -> list[Pivot | None]:
@@ -362,7 +376,7 @@ class Patterns:
                 abs(c.price - b.price), abs(b.price - a.price), (lower, upper)
             ):
                 return None
-            if number == 4 and (
+            if number == _NO_OVERLAP_WAVE and (
                 (c.price - p[1].price) * side <= 0
                 or (p[2].price - p[0].price) * side <= 0
             ):
@@ -465,9 +479,9 @@ def _swing_step(
         return 1, peak, False
     if phase == 1:
         return 2, signed, False
-    if phase == 2:
+    if phase == _SECOND_WAVE_PHASE:
         return 3 if signed < prior else 2, max(peak, signed), False
-    if phase == 3 and signed > peak:
+    if phase == _THIRD_WAVE_PHASE and signed > peak:
         return 0, peak, True
     return phase, peak, False
 

@@ -15,6 +15,8 @@ from typing import Any
 
 from research_engine.nse_data import Server, run_tool
 
+_PROVIDER_ATTEMPTS = 3
+
 LOG = logging.getLogger("uvicorn.error").getChild("nse_mcp")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,6 +45,22 @@ def decode(reply: dict[str, Any]) -> Any:
         json.loads(row["text"]) for row in reply["content"] if row.get("type") == "text"
     ]
     return items[0] if len(items) == 1 else items
+
+
+def _log_result(
+    tool: str, digest: str, started: float, hit: bool, error: str | None
+) -> None:
+    LOG.info(
+        json.dumps(
+            {
+                "tool": tool,
+                "args_hash": digest,
+                "latency_ms": round((monotonic() - started) * 1000),
+                "cache_hit": hit,
+                "error": error,
+            }
+        )
+    )
 
 
 class NSEClient:
@@ -106,20 +124,10 @@ class NSEClient:
             error = type(exc).__name__
             raise MCPFailure(tool, str(exc) or "NSE request timed out") from exc
         finally:
-            LOG.info(
-                json.dumps(
-                    {
-                        "tool": tool,
-                        "args_hash": digest,
-                        "latency_ms": round((monotonic() - started) * 1000),
-                        "cache_hit": hit,
-                        "error": error,
-                    }
-                )
-            )
+            _log_result(tool, digest, started, hit, error)
 
     async def _fetch(self, server: Server, tool: str, arguments: dict[str, Any]) -> Any:
-        for attempt in range(3):
+        for attempt in range(_PROVIDER_ATTEMPTS):
             try:
                 payload = decode(
                     await asyncio.to_thread(run_tool, server, tool, arguments)
@@ -128,7 +136,7 @@ class NSEClient:
                     raise ValueError(str(payload["error"]))
                 return payload
             except OSError:
-                if attempt == 2:
+                if attempt == _PROVIDER_ATTEMPTS - 1:
                     raise
                 await asyncio.sleep(0.4 * 2**attempt)
         raise AssertionError("Unreachable retry state")

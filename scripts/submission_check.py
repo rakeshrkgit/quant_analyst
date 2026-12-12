@@ -12,6 +12,9 @@ from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+_MIN_STAGE_REFERENCES = 2
+_MIN_GUIDE_CHARACTERS = 1500
+
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = ("Understand", "Plan", "Set Up", "Build", "Test", "Debug", "Review", "Ship")
 FILES = (
@@ -41,7 +44,7 @@ def lifecycle_valid() -> bool:
                 if (path.parent / target).is_file()
             }
         )
-        >= 2
+        >= _MIN_STAGE_REFERENCES
         for body in parts[2::2]
     )
 
@@ -80,6 +83,15 @@ def _has_successful_mypy(jobs: list[dict[str, Any]]) -> bool:
     )
 
 
+def _ci_json(path: str) -> dict[str, Any]:
+    request = Request(
+        f"{CI_API}{path}", headers={"User-Agent": "quant-analyst-submission"}
+    )
+    with urlopen(request, timeout=15) as response:
+        payload: dict[str, Any] = loads(response.read())
+    return payload
+
+
 def verified_ci_types() -> bool:
     """Accept only a successful mypy step on the exact clean checkout."""
     if subprocess.call(["git", "diff", "--quiet", "HEAD", "--"], cwd=ROOT):
@@ -89,21 +101,11 @@ def verified_ci_types() -> bool:
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
     ).strip()
     try:
-        request = Request(
-            f"{CI_API}/workflows/ci.yml/runs?head_sha={sha}",
-            headers={"User-Agent": "quant-analyst-submission"},
-        )
-        with urlopen(request, timeout=15) as response:
-            runs = loads(response.read())["workflow_runs"]
+        runs = _ci_json(f"/workflows/ci.yml/runs?head_sha={sha}")["workflow_runs"]
         for run in runs:
             if run["head_sha"] != sha or run["conclusion"] != "success":
                 continue
-            request = Request(
-                f"{CI_API}/runs/{int(run['id'])}/jobs",
-                headers={"User-Agent": "quant-analyst-submission"},
-            )
-            with urlopen(request, timeout=15) as response:
-                jobs = loads(response.read())["jobs"]
+            jobs = _ci_json(f"/runs/{int(run['id'])}/jobs")["jobs"]
             if _has_successful_mypy(jobs):
                 print(f"Verified GitHub Actions mypy result for {sha}.")
                 return True
@@ -128,20 +130,13 @@ def _print_publication_blockers() -> None:
                 print(line)
 
 
-def main() -> int:
-    """Report every mandatory result and human-owned publication step."""
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--ci-proof",
-        action="store_true",
-        help="Verify the current commit's public mypy CI step.",
-    )
-    args = parser.parse_args()
+def _checks(require_ci: bool) -> dict[str, Callable[[], bool]]:
     agents = ROOT / "AGENTS.md"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     checks: dict[str, Callable[[], bool]] = {
         "AGENTS.md operating guide": lambda: (
-            agents.is_file() and len(agents.read_text(encoding="utf-8")) >= 1500
+            agents.is_file()
+            and len(agents.read_text(encoding="utf-8")) >= _MIN_GUIDE_CHARACTERS
         ),
         "Evidence audit": lambda: command("scripts/evidence_audit.py"),
         "Eight lifecycle stages": lifecycle_valid,
@@ -158,9 +153,22 @@ def main() -> int:
             "-m", "ruff", "format", "--check", "--output-format", "concise", "."
         ),
         "Full pytest and coverage": coverage_gate,
-        "mypy": lambda: type_gate(args.ci_proof),
+        "mypy": lambda: type_gate(require_ci),
         "Secret and protected-file scan": lambda: command("scripts/secret_scan.py"),
     }
+    return checks
+
+
+def main() -> int:
+    """Report every mandatory result and human-owned publication step."""
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--ci-proof",
+        action="store_true",
+        help="Verify the current commit's public mypy CI step.",
+    )
+    args = parser.parse_args()
+    checks = _checks(args.ci_proof)
     results = {name: check() for name, check in checks.items()}
     print("\n| Check | Result |\n|---|---|")
     for name, passed in results.items():

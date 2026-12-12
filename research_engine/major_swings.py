@@ -9,6 +9,8 @@ from codegen.signals import Signal
 from research_engine.catalog_rules import Daily
 from research_engine.indicators import Bar
 
+_BREAKOUT_MAX_WAIT_SESSIONS = 10
+
 CANDIDATES = (
     "Confirmed pivot reclaim",
     "RSI stretch recovery",
@@ -115,6 +117,24 @@ def _score_leg(
     return entry_hit, exit_hit, both_hit, best
 
 
+def _swing_trade_prices(
+    bars: Sequence[Bar],
+    trades: Sequence[Trade],
+    side: int,
+    friction: float,
+    long_allocation: float,
+) -> list[tuple[Trade, float, float]]:
+    return [
+        (
+            trade,
+            *fills(
+                bars, trade, side, friction=friction, long_allocation=long_allocation
+            ),
+        )
+        for trade in trades
+    ]
+
+
 def score_swings(
     bars: Sequence[Bar],
     legs: Sequence[Swing],
@@ -127,15 +147,7 @@ def score_swings(
     """Score one trade near both endpoints and the best single-trade swing fraction."""
     count = entries = exits = both = 0
     total = 0.0
-    prices = [
-        (
-            trade,
-            *fills(
-                bars, trade, side, friction=friction, long_allocation=long_allocation
-            ),
-        )
-        for trade in trades
-    ]
+    prices = _swing_trade_prices(bars, trades, side, friction, long_allocation)
     for leg in legs:
         if leg.side != side:
             continue
@@ -155,7 +167,11 @@ def _pivot_entries(daily: Daily, side: int) -> list[bool]:
     for i, pivot in enumerate(daily.patterns.events(3, 3)):
         if pivot:
             armed = i if pivot.side == -side else None
-        fire = armed is not None and i - armed <= 10 and breakout[i]
+        fire = (
+            armed is not None
+            and i - armed <= _BREAKOUT_MAX_WAIT_SESSIONS
+            and breakout[i]
+        )
         if fire:
             armed = None
         result.append(fire)

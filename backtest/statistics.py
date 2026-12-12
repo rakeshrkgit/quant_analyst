@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from math import sqrt
 from statistics import fmean, stdev
 
+MINIMUM_BACKTEST_SESSIONS = 2
+
 SESSIONS_PER_YEAR = 252
 
 
