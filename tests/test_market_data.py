@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from json import dumps
 from pathlib import Path
@@ -76,6 +77,19 @@ def test_provider_failure_and_corrupt_cache_fall_back(
     assert "OSError" in caplog.text and "ValueError" in caplog.text
     assert "network unavailable" not in caplog.text
     assert load_market("RELIANCE.NS", END, 20, 9, tmp_path) != fallback
+
+
+def test_invalid_provider_bars_fall_back_without_poisoning_cache(
+    tmp_path: Path,
+) -> None:
+    class InvalidProvider(MockProvider):
+        def fetch(self, asset: str, end: date, sessions: int) -> MarketData:
+            sample = super().fetch(asset, end, sessions)
+            invalid = replace(sample.bars[0], volume=-1)
+            return replace(sample, bars=(invalid, *sample.bars[1:]))
+
+    assert load_market("NIFTY", END, 20, 9, tmp_path, InvalidProvider()).synthetic
+    assert not list(tmp_path.glob("*.json"))
 
 
 def test_unexpected_provider_error_is_not_silently_replaced(tmp_path: Path) -> None:

@@ -153,6 +153,16 @@ def test_hosted_access_guard_covers_research_data_and_reports(tmp_path: Path) ->
     assert run(_request(app, "/reports/1/csv", authorization=valid))[0] == 404
 
 
+def test_health_ignores_malformed_basic_credentials(tmp_path: Path) -> None:
+    app = create_app(storage=tmp_path / "runs.sqlite3", access_password=tmp_path.name)
+    malformed = b"Basic !!!"
+    assert run(_request(app, "/healthz", authorization=malformed))[0] == 200
+    assert run(_request(app, "/", authorization=malformed))[0] == 401
+    paths = app.openapi()["paths"]
+    assert "security" not in paths["/healthz"]["get"]
+    assert paths["/api/research"]["post"]["security"]
+
+
 def test_research_capacity_and_storage_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

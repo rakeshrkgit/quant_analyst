@@ -118,14 +118,18 @@ def _cache_key(asset: str, end: date, sessions: int) -> str:
     return sha256(f"1:{asset}:{end}:{sessions}".encode()).hexdigest() + ".json"
 
 
+def _validate_bars(bars: Sequence[Bar]) -> None:
+    for bar in bars:
+        prices = (bar.open, bar.high, bar.low, bar.close, bar.volume)
+        if _provider_bar(prices) != bar:
+            raise ValueError("Market bars contain inconsistent daily prices")
+
+
 def read_market_snapshot(path: Path) -> MarketData:
     """Replay an archived market cache file without a provider or fallback."""
     try:
         market = _ADAPTER.validate_json(path.read_bytes())
-        for bar in market.bars:
-            prices = (bar.open, bar.high, bar.low, bar.close, bar.volume)
-            if _provider_bar(prices) != bar:
-                raise ValueError("Snapshot contains inconsistent daily bars")
+        _validate_bars(market.bars)
     except ValueError as error:
         raise ValueError(f"Invalid market snapshot: {path}") from error
     return market
@@ -156,6 +160,7 @@ def _fetch(
 ) -> MarketData | None:
     try:
         result = provider.fetch(asset, end, sessions)
+        _validate_bars(result.bars)
     except (ImportError, KeyError, OSError, ValueError) as error:
         _LOG.warning(
             "Market provider unavailable (%s); using synthetic data",

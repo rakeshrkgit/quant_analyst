@@ -72,3 +72,5 @@ title: Research analyst tasks
 - [x] When a provider or cache has a recoverable failure, the loader shall record its category and preserve the fallback. Unexpected programming errors shall surface.
 - [x] When the dashboard or Explorer downloads an artifact, both shall use the same download implementation. Research messages shall use the same named thresholds as their conditions.
 - [x] When the length and numeric-literal audits run, source functions shall be measured against the strict 30-line limit and material numeric policies shall be named.
+- [x] When a health request carries malformed Basic credentials, the public probe shall still respond successfully while protected routes reject those credentials.
+- [x] When a market adapter returns invalid OHLCV, the loader shall use the synthetic fallback and shall leave the invalid data out of the cache.
