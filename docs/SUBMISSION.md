@@ -27,6 +27,7 @@ The browser audit exercised representative strategies and NSE tools. Historical 
 
 ## Supporting documents
 
+- [Judging evidence pull request](https://github.com/rakeshrkgit/quant_analyst/pull/1) with the scheduled workflow and skill evidence, and a requested Codex review.
 - [Final evidence pack and requirements mapping](../evidence_pack/final_submission.md)
 - [Lifecycle and Codex usage evidence](LIFECYCLE.md)
 - [Submission scorecard](../SUBMISSION_SCORECARD.md)
