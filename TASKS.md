@@ -74,3 +74,5 @@ title: Research analyst tasks
 - [x] When the length and numeric-literal audits run, source functions shall be measured against the strict 30-line limit and material numeric policies shall be named.
 - [x] When a health request carries malformed Basic credentials, the public probe shall still respond successfully while protected routes reject those credentials.
 - [x] When a market adapter returns invalid OHLCV, the loader shall use the synthetic fallback and shall leave the invalid data out of the cache.
+- [x] When stock closes lag the index, the context brief shall show the most recent covered basket session with its actual date and shall avoid comparing it with the newer index session.
+- [x] When a dashboard widget shows a retrieval timestamp, the browser shall label it as retrieval time. When live Market Context is open, the browser shall request only real observations.

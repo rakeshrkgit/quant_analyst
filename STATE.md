@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Final submission UI audit (2026-12-12) — seven screens checked in Firefox at 1440 and 390 pixels using real NSE and Yahoo Finance data. Live exports, Market Context filters and both NSE Explorer sources passed. The live monitor no longer offers synthetic observations, lagged basket breadth keeps its actual session, and dashboard retrieval times are labeled explicitly. The WCAG A/AA automated scan found no violations in either theme. Windows verification passed with 335 tests, 20 opt-in skips and 92% coverage.
+
 - Senior review follow-up (2026-12-12) — the public health probe sits outside the protected application router, and the market loader validates provider bars before using or caching them. Regression tests cover malformed Basic headers, the OpenAPI security boundary and invalid provider OHLCV. An isolated Windows rerun passed with 334 tests, 20 opt-in skips and 92% coverage after an earlier demo smoke timeout. Ruff, strict mypy, the link check, evidence audit and secret scan passed.
 
 - Maintenance audit follow-up (2026-12-12) — all 783 Python and 270 JavaScript production functions are shorter than 30 physical lines. Ruff reports zero `PLR2004` findings in Python source. The market loader logs recoverable failure categories, and Edge verified the shared dashboard CSV and Explorer JSON download paths. Windows verification passed with 332 tests, 20 opt-in skips and 91% combined coverage. Ruff lint and formatting, strict mypy, local links and the evidence audit passed.

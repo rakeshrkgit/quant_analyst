@@ -20,7 +20,7 @@
   <form id="filters">
     <label>As of (ISO date-time with offset)<input id="as-of" size="28" required></label>
     <label>Chart history<select id="window"><option value="7">1 week</option><option value="30" selected>1 month</option><option value="90">3 months</option></select></label>
-    <label class="checkbox-field">Use synthetic observations<input type="checkbox" id="synthetic"></label>
+    <label class="checkbox-field" id="synthetic-control" hidden>Use synthetic observations<input type="checkbox" id="synthetic"></label>
     <button>Load brief</button>
   </form>
   <p id="status" role="status"></p><p id="banner" hidden>SYNTHETIC DATA - results are not evidence of real-market performance.</p>
@@ -141,7 +141,7 @@
     const query = new URLSearchParams({
       as_of:el("as-of").value, include_options:false
     });
-    if (event) query.set("synthetic", el("synthetic").checked);
+    if (event && !el("synthetic-control").hidden) query.set("synthetic", el("synthetic").checked);
     el("status").textContent = "Loading observations…";
     try {
       const response = await fetch("/api/market-context?" + query);
@@ -197,6 +197,9 @@
     script.src = "/market-context/plotly.js";
     script.addEventListener("load", chart);
     document.head.append(script);
+    fetch("/healthz").then(response => response.json()).then(health => {
+      el("synthetic-control").hidden = health.data_mode !== "synthetic";
+    }).catch(() => {});
     load();
   }
   if (window.location.protocol === "file:") {

@@ -55,3 +55,5 @@ Test the serialized error response when request validation rejects Infinity or N
 Measure Python and both inline and external JavaScript by parsed function spans. Recheck source file lengths after extracting helpers. Verify the dashboard CSV and NSE Explorer JSON through actual browser download events when changing the shared download helper.
 
 Test public health probes with malformed authorization headers. A route exemption after security dependency resolution cannot protect the probe if the parser has already rejected the header. Test provider adapters at the loader boundary as well as testing archived snapshots.
+
+During live UAT, check provider observation dates independently of response retrieval times. Yahoo can return closes from different sessions for an index and its constituent stocks. Capture both ends of the comparison and keep lagged basket readings out of same-session alerts.

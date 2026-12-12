@@ -18,7 +18,9 @@ from research_engine.context_panels import (
     OBSERVATION_STALE_DAYS,
     difference,
     history_by_session,
+    market_movement,
     panel,
+    price_return,
     stamp,
 )
 from scripts.universe_study import UNIVERSE
@@ -94,20 +96,6 @@ def _flows(items: list[Flows], day: date) -> dict[str, Any]:
     return panel(groups, latest, day)
 
 
-def _movement(members: dict[str, float | None]) -> dict[str, Any]:
-    values = [value for value in members.values() if value is not None]
-    up, down = sum(value > 0 for value in values), sum(value < 0 for value in values)
-    return {
-        "up": up,
-        "down": down,
-        "unchanged": len(values) - up - down,
-        "covered": len(values),
-        "members": len(members),
-        "ratio": up / down if down else None,
-        "advance_share": up / len(values) if values else None,
-    }
-
-
 def _recorded_breadth(items: list[Breadth], day: date) -> dict[str, Any]:
     universe = (
         "NIFTY 100"
@@ -126,7 +114,8 @@ def _recorded_breadth(items: list[Breadth], day: date) -> dict[str, Any]:
         ]
     )
     entries = [
-        {"session": str(item.session), **_movement(item.members)} for item in history
+        {"session": str(item.session), **market_movement(item.members)}
+        for item in history
     ]
     return panel(
         {"universe": universe, **entries[-1], "history": entries},
@@ -143,9 +132,9 @@ def _basket_history(
     history_rows = []
     for first, last in zip(dates, dates[1:]):
         members = {
-            symbol: _return(prices.get(symbol), first, last) for symbol in UNIVERSE
+            symbol: price_return(prices.get(symbol), first, last) for symbol in UNIVERSE
         }
-        history_rows.append({"session": str(last), **_movement(members)})
+        history_rows.append({"session": str(last), **market_movement(members)})
     return history_rows
 
 
@@ -154,7 +143,7 @@ def _latest_breadth_input(prices: dict[str, Prices], start: date, end: date) -> 
         (
             series
             for symbol, series in prices.items()
-            if symbol in UNIVERSE and _return(series, start, end) is not None
+            if symbol in UNIVERSE and price_return(series, start, end) is not None
         ),
         key=lambda row: utc_key(row.observed_at),
     )
@@ -170,26 +159,25 @@ def _breadth(
         return panel(None, None, day)
     dates = sorted(index.closes)
     history_rows = _basket_history(prices, dates)
-    current = history_rows[-1]
+    offset = max(
+        (i for i, row in enumerate(history_rows) if row["covered"]), default=-1
+    )
+    current = history_rows[offset]
     if not current["covered"]:
         return panel({"universe": "Ten-stock research basket", **current}, None, day)
-    latest_price = _latest_breadth_input(prices, dates[-2], dates[-1])
+    start, session = dates[offset : offset + 2]
+    latest_price = _latest_breadth_input(prices, start, session)
     result = panel(
         {"universe": "Ten-stock research basket", **current, "history": history_rows},
         index,
         day,
-        insufficient=current["covered"] < current["members"],
+        insufficient=session != dates[-1] or current["covered"] < current["members"],
+        session=session,
     )
     result["source"]["observed_at"] = max(
         utc_key(index.observed_at), utc_key(latest_price.observed_at)
     )
     return result
-
-
-def _return(series: Prices | None, start: date, end: date) -> float | None:
-    if series is None or start not in series.closes or end not in series.closes:
-        return None
-    return series.closes[end] / series.closes[start] - 1
 
 
 PeriodBounds = dict[str, tuple[date, date] | None]
@@ -247,7 +235,9 @@ def _sector_row(
     }
     for key, pair in periods.items():
         row[key] = (
-            difference(_return(series, *pair), _return(index, *pair)) if pair else None
+            difference(price_return(series, *pair), price_return(index, *pair))
+            if pair
+            else None
         )
     row["status"] = _sector_status(series, day, row, periods)
     return row
@@ -390,13 +380,13 @@ def _nifty_panel(index: Prices | None, day: date) -> dict[str, Any]:
     nifty = (
         {
             "close": index.closes[dates[-1]],
-            "daily_return": _return(index, dates[-2], dates[-1]),
-            "five_session_return": _return(
+            "daily_return": price_return(index, dates[-2], dates[-1]),
+            "five_session_return": price_return(
                 index, dates[-(_SHORT_TREND_SESSIONS + 1)], dates[-1]
             )
             if len(dates) > _SHORT_TREND_SESSIONS
             else None,
-            "twenty_session_return": _return(
+            "twenty_session_return": price_return(
                 index, dates[-(_LONG_TREND_SESSIONS + 1)], dates[-1]
             )
             if len(dates) > _LONG_TREND_SESSIONS

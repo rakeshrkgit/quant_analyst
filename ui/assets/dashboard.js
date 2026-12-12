@@ -39,6 +39,10 @@
     if (value==="Unavailable") return "unavailable";
     return String(value).includes("T") ? clock.format(new Date(value)) + " IST" : value + " session";
   }
+  function dataStamp(value) {
+    if (value === "Unavailable") return "Data timestamp unavailable";
+    return (value.includes("T") ? "Retrieved " : "Data as of ") + stamp(value);
+  }
   function action(parent, text, call) {
     const button = add(parent,"button",text); button.type="button"; button.onclick=call; return button;
   }
@@ -202,7 +206,7 @@
       try {
         const data=await read(api+"/"+page+"/"+key+"?"+query);
         if(sequence!==revision)return;
-        body.replaceChildren();add(body,"p","Data as of "+stamp(data.as_of),"muted");
+        body.replaceChildren();add(body,"p",dataStamp(data.as_of),"muted");
         if(data.note)add(body,"p",data.note,"muted");
         if(data.failures.length){
           add(body,"p",data.failures.join(" · "),"dashboard-error");action(body,"Retry",retry);

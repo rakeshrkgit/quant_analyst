@@ -39,6 +39,40 @@ def test_nifty_trend_uses_completed_closes() -> None:
     assert data["drawdown_from_20_session_high"] == pytest.approx(114 / 119 - 1)
 
 
+def test_basket_keeps_latest_covered_session_when_stock_closes_lag() -> None:
+    prior = str(SESSION - timedelta(days=1))
+    earlier = str(SESSION - timedelta(days=2))
+    prices = {
+        "kind": "prices",
+        "provider": "fixture",
+        "synthetic": False,
+        "adjustment": "Adjusted",
+        "observed_at": "2026-11-26T11:00:00Z",
+    }
+    observations = parse_import(
+        [
+            {
+                **prices,
+                "symbol": "NIFTY",
+                "session": str(SESSION),
+                "closes": {earlier: 100, prior: 101, str(SESSION): 102},
+            },
+            {
+                **prices,
+                "symbol": "TCS.NS",
+                "session": prior,
+                "closes": {earlier: 50, prior: 55},
+            },
+        ]
+    )
+    brief = build_context(observations, datetime(2026, 11, 26, 12, tzinfo=timezone.utc))
+    assert brief["breadth"]["source"]["session"] == prior
+    assert brief["breadth"]["status"] == "insufficient history"
+    assert brief["breadth"]["data"]["covered"] == 1
+    assert brief["breadth"]["data"]["up"] == 1
+    assert not brief["alerts"]
+
+
 def test_exchange_advance_share_uses_latest_visible_revision() -> None:
     record = {
         "kind": "exchange_breadth",
