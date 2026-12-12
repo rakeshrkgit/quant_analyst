@@ -10,7 +10,7 @@ Quant Analyst evaluates daily NSE trading rules against benchmarks, uncertainty 
 
 1. Open the captioned walkthrough and follow the comparison between the engineered fixture and the EMA 9/25 example. Both reports use labeled synthetic inputs and demonstrate how the system reports sparse trades, benchmark uncertainty, and weak holdout results. [Walkthrough and sample reports](https://rakeshrkgit.github.io/quant_analyst/#review-title)
 2. Download the source or browse the pipeline, execution engine, and protected holdout tests. [Source archive](https://codeload.github.com/rakeshrkgit/quant_analyst/zip/refs/heads/codex/main-build) · [Architecture](../ARCHITECTURE.md) · [Holdout tests](../tests/test_ledger.py)
-3. Run `docker compose up --build` from the source directory and open `http://localhost:8000` for a reproducible example. The container defaults to synthetic inputs. [Runbook](RELEASE_STEPS.md)
+3. Run the [one-command release check](../README.md#run-the-release-check) from the extracted source. It uses synthetic observations and returns a JSON result. For interactive inspection, run `docker compose up --build` and open `http://localhost:8000`. [Runbook](RELEASE_STEPS.md)
 
 ## Verification evidence
 

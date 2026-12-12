@@ -133,6 +133,13 @@ jobs:
           .venv/bin/python -m pip install -r requirements.txt
           .venv/bin/python demo.py --offline
           for extension in md html pdf; do test -s "reports_output/run-1/report.$extension"; done
+      - name: Run the grader command from a source ZIP
+        run: |
+          git archive --format=zip --output="$RUNNER_TEMP/grader.zip" "$GITHUB_SHA"
+          unzip -q "$RUNNER_TEMP/grader.zip" -d "$RUNNER_TEMP/grader-source"
+          cd "$RUNNER_TEMP/grader-source"
+          trap 'docker compose down --volumes' EXIT
+          docker compose run --build --rm --no-deps research python -m scripts.grade_release
       - name: Build and smoke-test the Compose release
         id: compose
         run: |

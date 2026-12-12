@@ -4,6 +4,8 @@ title: Build state
 ---
 # Build State
 
+- Automated grading release check (2026-12-12) — the README and submission guide expose a one-command Compose check and Python fallback. The check runs a synthetic research request on an isolated loopback server, downloads all four report formats and returns a JSON result. The Python fallback passed twice from an extracted ZIP in a fresh pinned environment. Linux CI runs the exact Compose command from an extracted source ZIP. The final Windows suite passed with 339 tests, 20 opt-in skips and 91% combined coverage.
+
 - Submission attribution update (2026-12-12) — the evidence pack records the project owner's GPT-6.2 Sol Light attribution and uses linked outputs for the eight lifecycle stages. Exact-commit CI and the public Render brief were reverified for `f95cc58`.
 
 - Render Market Context refresh (2026-12-12) — live Render startup and periodic refresh populate the hosted archive directly from Yahoo Finance and NSE, with provider timestamps and replay cutoffs preserved. A fresh local archive using the Render startup path produced 21 real observations. Synthetic deployments skip the refresh.

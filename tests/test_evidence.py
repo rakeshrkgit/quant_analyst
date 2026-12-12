@@ -13,7 +13,8 @@ def test_final_submission_maps_every_requirement_and_milestone() -> None:
     ids = set(re.findall(r"\bREQ-\d{3}\b", requirements))
     assert ids and ids == set(re.findall(r"\bREQ-\d{3}\b", submission))
     for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", submission):
-        assert (evidence / target).is_file(), target
+        if not target.startswith("https://"):
+            assert (evidence / target).is_file(), target
     for phase in range(1, 10):
         assert (evidence / f"phase-{phase:02}.md").is_file()
         assert (

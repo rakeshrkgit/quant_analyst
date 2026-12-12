@@ -14,6 +14,8 @@ data/*
 !scripts/
 scripts/*
 !scripts/__init__.py
+!scripts/grade_release.py
+!scripts/smoke_live.py
 !scripts/universe_study.py
 !ui/
 !validation/

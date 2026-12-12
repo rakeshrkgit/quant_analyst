@@ -8,6 +8,18 @@ Backtests can look convincing after repeated tuning. Quant Analyst reserves a pr
 
 [Submission guide](docs/SUBMISSION.md) · [Captioned demo](https://rakeshrkgit.github.io/quant_analyst/#review-title) · [Download source ZIP](https://codeload.github.com/rakeshrkgit/quant_analyst/zip/refs/heads/codex/main-build) · [Codex evidence pack](evidence_pack/final_submission.md)
 
+## Run the release check
+
+Extract the source ZIP and run this command from its root with Docker Engine and Docker Compose v2 available. The first build needs internet access to fetch the pinned image and dependencies. Verification uses synthetic observations and needs no credentials or market-data access.
+
+```sh
+docker compose run --build --rm --no-deps research python -m scripts.grade_release
+```
+
+The check starts an isolated local app, submits one research run, and downloads HTML, Markdown, PDF, and CSV. Exit code `0` and a final JSON line containing `"status": "pass"` indicate success. If Docker is unavailable, create the [Python 3.13 environment](#run-the-offline-demo) and run `python -m scripts.grade_release` with that environment's interpreter.
+
+## Explore the demo
+
 Start with the two public reports. The engineered fixture beats its development benchmark on 18 trades and has zero holdout trades. The EMA 9/25 case has 24 holdout trades and a −20.59% holdout CAGR. Both cases use synthetic data to illustrate how the validation works. [Compare the reports](https://rakeshrkgit.github.io/quant_analyst/#sample-title)
 
 Run `docker compose up --build` and open `http://localhost:8000` for the synthetic web app.

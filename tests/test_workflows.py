@@ -108,6 +108,16 @@ def test_static_checks_enforce_formatter_lint_and_strict_types() -> None:
     assert "python -m mypy ." in commands
 
 
+def test_grader_command_is_documented_and_exercised_from_release_image() -> None:
+    root = WORKFLOWS.parents[1]
+    command = "docker compose run --build --rm --no-deps research python -m scripts.grade_release"
+    assert command in (root / "README.md").read_text(encoding="utf-8")
+    assert command in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "!scripts/grade_release.py" in (root / ".dockerignore").read_text(
+        encoding="utf-8"
+    )
+
+
 def test_workflows_use_linux_and_offline_schedules() -> None:
     """Check YAML syntax, triggers, required commands and upload steps."""
     workflows = {
